@@ -99,3 +99,28 @@ dependencies {
     debugImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// Robolectric lädt die Android-Jars sonst erst im Test selbst von Maven Central, ohne
+// Wiederholung und ohne Gradle-Cache; in der CI scheiterte das am 2026-11-28 mit HTTP 429.
+// Hier holt Gradle sie (mit Wiederholung, gradle.properties), Robolectric läuft offline.
+// Die Versionen gehören zu Robolectric 4.17 und den SDKs der Tests (SDK 34 und 36); fehlt nach
+// einem Update oder einem neuen SDK eines, scheitert der Test mit dem Namen des Jars.
+// Eine Konfiguration je Jar: In einer gemeinsamen bliebe nur die höchste Version.
+val robolectricSdk = listOf(
+    "14-robolectric-10818077-i7",
+    "16-robolectric-13921718-i7",
+).map { version ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$version"),
+    ).apply { isTransitive = false }
+}
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
+val syncRobolectricSdk by tasks.registering(Sync::class) {
+    robolectricSdk.forEach { from(it) }
+    into(robolectricSdkDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(syncRobolectricSdk)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+}
