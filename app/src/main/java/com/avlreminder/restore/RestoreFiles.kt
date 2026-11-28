@@ -303,11 +303,13 @@ enum class BackupTable(val sql: String) {
     PROOF("proof"),
     PREP_ANSWER("prep_answer"),
     PLACE("place"),
+    PLACE_WIFI("place_wifi"),
     CHECKLIST_ITEM("checklist_item"),
     ITEM_DONE("item_done"),
     SUGGESTION("suggestion"),
     BLOCKER("blocker"),
     TEMPLATE("template"),
+    SHOPPING_ITEM("shopping_item"),
 }
 
 /**

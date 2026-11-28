@@ -272,6 +272,20 @@ class RestoreFilesTest {
         }
     }
 
+    // KRITISCH: jede Tabelle der App steht im Vergleich; eine neue (z. B. die Einkaufsliste, Anf. 7.23 E0)
+    // darf nicht still fehlen, sonst zeigt die Wiederherstellung „gleich“, obwohl sie Daten ersetzt.
+    @Test
+    fun everyTableOfTheAppIsCompared() {
+        // One row, so that Room really creates the file.
+        val file = database(File(tmp.root, "alle.db"), "eins")
+        val tables = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c ->
+                buildSet { while (c.moveToNext()) add(c.getString(0)) }
+            }
+        } - setOf("room_master_table", "android_metadata", "sqlite_sequence")
+        assertEquals(tables, BackupTable.entries.map { it.sql }.toSet())
+    }
+
     @Test
     fun settingsAreComparedByTheirValuesOnly() {
         val a = """{"version":1,"values":{"theme":"DARK","dwell":"5"}}"""

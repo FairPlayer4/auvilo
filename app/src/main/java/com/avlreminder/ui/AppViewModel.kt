@@ -33,6 +33,9 @@ import com.avlreminder.core.usecases.ReminderSort
 import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.core.usecases.Today
 import com.avlreminder.data.OverviewTimes
+import com.avlreminder.core.rules.ShoppingAdd
+import com.avlreminder.core.rules.ShoppingList
+import com.avlreminder.core.rules.ShoppingView
 import com.avlreminder.data.SuggestionEntity
 import com.avlreminder.data.SuggestionStatus
 import com.avlreminder.data.TemplateEntity
@@ -146,6 +149,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val reminderSort: StateFlow<ReminderSort> = state(ReminderSort.NEXT_DUE, graph.settings.reminderSort)
 
     val suggestions: StateFlow<List<SuggestionEntity>> = state(emptyList(), graph.db.suggestions().observe())
+
+    /** The shopping list in the order shown (Anf. 7.23 E0). */
+    val shopping: StateFlow<ShoppingView> = state(ShoppingView(emptyList(), emptyList()), graph.shopping.observe().map(ShoppingList::view))
 
     val alert: StateFlow<AlertSettings> = state(AlertSettings(), graph.settings.alert)
 
@@ -337,6 +343,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val statusAt = if (old?.status == suggestion.status) suggestion.statusAt
         else if (suggestion.status == SuggestionStatus.OPEN) null else graph.now()
         viewModelScope.launch { graph.db.suggestions().update(suggestion.copy(text = suggestion.text.trim(), statusAt = statusAt)) }
+    }
+
+    /** [onResult] says whether it was new, came back or was there already (E0c). */
+    fun addShopping(text: String, onResult: (ShoppingAdd) -> Unit) {
+        viewModelScope.launch { onResult(graph.shopping.add(text)) }
+    }
+
+    fun setShoppingDone(id: Long, done: Boolean) {
+        viewModelScope.launch { graph.shopping.setDone(id, done) }
+    }
+
+    fun deleteShopping(id: Long) {
+        viewModelScope.launch { graph.shopping.delete(id) }
+    }
+
+    fun deleteShoppingDone() {
+        viewModelScope.launch { graph.shopping.deleteDone() }
     }
 
     fun deleteSuggestion(id: Long) {

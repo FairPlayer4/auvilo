@@ -44,6 +44,8 @@ import com.avlreminder.core.model.Proof
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.alarm.AlarmPause
 import com.avlreminder.core.rules.AlertSettings
+import com.avlreminder.core.rules.ShoppingAdd
+import com.avlreminder.core.rules.ShoppingView
 import com.avlreminder.core.rules.Blockers
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
@@ -67,6 +69,7 @@ import com.avlreminder.ui.screens.PermissionItem
 import com.avlreminder.ui.screens.ReminderForm
 import com.avlreminder.ui.screens.RemindersScreen
 import com.avlreminder.ui.screens.SettingsScreen
+import com.avlreminder.ui.screens.ShoppingScreen
 import com.avlreminder.ui.screens.StatsScreen
 import com.avlreminder.ui.screens.SuggestButton
 import com.avlreminder.ui.screens.TopActions
@@ -105,6 +108,8 @@ data class AppState(
     val reminderSort: ReminderSort = ReminderSort.NEXT_DUE,
     /** Open ones first (Anf. 7.24). */
     val suggestions: List<SuggestionEntity> = emptyList(),
+    /** Open and ticked-off items (Anf. 7.23 E0). */
+    val shopping: ShoppingView = ShoppingView(emptyList(), emptyList()),
     val overview: OverviewTimes = OverviewTimes(),
     /** Blockers per reminder, open and solved (S5). */
     val blockers: Map<Long, List<Blocker>> = emptyMap(),
@@ -145,6 +150,13 @@ interface AppActions {
     fun addSuggestion(text: String, important: Boolean, screen: String, reminderId: Long?) {}
     fun updateSuggestion(suggestion: SuggestionEntity) {}
     fun deleteSuggestion(id: Long) {}
+    /** Adds to the shopping list; [onResult] says whether it was new, came back or was there (E0c). */
+    fun addShopping(text: String, onResult: (ShoppingAdd) -> Unit) {}
+    /** Sets, does not toggle: a second tap changes nothing (E0b). */
+    fun setShoppingDone(id: Long, done: Boolean) {}
+    fun deleteShopping(id: Long) {}
+    /** "Erledigte entfernen" (E0d). */
+    fun deleteShoppingDone() {}
     /** Hands the text to another app of the user's choice. */
     fun share(text: String) {}
     fun setOverview(times: OverviewTimes) {}
@@ -181,6 +193,8 @@ object Routes {
     const val REMINDERS = "reminders"
     const val SETTINGS = "settings"
     const val SUGGESTIONS = "suggestions"
+    /** The shopping list (Anf. 7.23 E0). */
+    const val SHOPPING = "shopping"
     /** The introduction (Anf. 7.28 PS15). */
     const val INTRO = "intro"
     const val NEW = "edit:0"
@@ -208,7 +222,7 @@ fun AvlAppUi(
     /** Screen name and reminder for the open suggestion dialog. */
     var suggestFrom by rememberSaveable { mutableStateOf<Pair<String, Long?>?>(null) }
     val date = now.atZone(zone).toLocalDate()
-    val tab = route in listOf(Routes.TODAY, Routes.HISTORY, Routes.REMINDERS)
+    val tab = route in listOf(Routes.TODAY, Routes.HISTORY, Routes.REMINDERS, Routes.SHOPPING)
     fun go(to: String) {
         problems = emptyList()
         route = to
@@ -241,6 +255,7 @@ fun AvlAppUi(
                         Triple(Routes.TODAY, "Heute", AvlIcons.Today),
                         Triple(Routes.HISTORY, "Verlauf", AvlIcons.History),
                         Triple(Routes.REMINDERS, "Reminder", AvlIcons.List),
+                        Triple(Routes.SHOPPING, "Einkauf", AvlIcons.Cart),
                     ).forEach { (r, label, icon) ->
                         NavigationBarItem(selected = route == r, onClick = { go(r) }, icon = { Icon(icon, null) }, label = { Text(label) })
                     }
@@ -306,6 +321,13 @@ fun AvlAppUi(
                     places = state.places,
                 )
                 TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Reminder") }) { go(Routes.SETTINGS) }
+            }
+            route == Routes.SHOPPING -> Box(m) {
+                ShoppingScreen(
+                    state.shopping, onAdd = actions::addShopping, onSetDone = actions::setShoppingDone,
+                    onDelete = actions::deleteShopping, onDeleteDone = actions::deleteShoppingDone,
+                )
+                TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Einkauf") }) { go(Routes.SETTINGS) }
             }
             route == Routes.SETTINGS -> Box(m) {
                 SettingsScreen(

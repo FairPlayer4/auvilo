@@ -39,8 +39,8 @@ android {
         applicationId = "com.avlreminder"
         minSdk = 34
         targetSdk = 37
-        versionCode = 36
-        versionName = "1.4a1"
+        versionCode = 37
+        versionName = "1.4a2"
         buildConfigField("String", "CLOUD_SERVER_URL", "\"$cloudServerUrl\"")
         buildConfigField("String", "CLOUD_WEB_CLIENT_ID", "\"$cloudWebClientId\"")
     }

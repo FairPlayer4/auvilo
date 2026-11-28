@@ -168,6 +168,27 @@ MUTANTS = [
            "if (check.audible) CHANNEL_CHECK else CHANNEL_CHECK_QUIET",
            "CHANNEL_CHECK",
            ("wear:com.avlreminder.wear.PhoneListenerTest",)),
+    Mutant("M26", "Einkaufsliste: anders geschrieben kommt derselbe Artikel doppelt (7.23 E0c)",
+           CORE + "rules/Shopping.kt",
+           "fun key(text: String): String = clean(text).lowercase(Locale.GERMAN)",
+           "fun key(text: String): String = clean(text)",
+           ("core:com.avlreminder.core.rules.ShoppingTest", "app:com.avlreminder.data.ShoppingStoreTest")),
+    Mutant("M27", "Einkaufsliste: abhaken schaltet um, ein zweiter Tipp holt den Artikel zurück (E0b)",
+           CORE + "rules/Shopping.kt",
+           "        done == item.done -> item
+",
+           "",
+           ("core:com.avlreminder.core.rules.ShoppingTest", "app:com.avlreminder.data.ShoppingStoreTest")),
+    Mutant("M28", "Einkaufsliste: ein erledigter Artikel kommt beim Eintippen nicht zurück (E0c)",
+           APP + "data/Shopping.kt",
+           "is ShoppingAdd.Reopened -> dao.update(ShoppingItemEntity.of(result.item))",
+           "is ShoppingAdd.Reopened -> {}",
+           ("app:com.avlreminder.data.ShoppingStoreTest", "app:com.avlreminder.ui.ShoppingUiTest")),
+    Mutant("M29", "Einkaufsliste: Erledigte entfernen ohne Rückfrage (E0d)",
+           APP + "ui/screens/Shopping.kt",
+           "TextButton(onClick = { confirmClear = true })",
+           "TextButton(onClick = { onDeleteDone() })",
+           ("app:com.avlreminder.ui.ShoppingUiTest",)),
 ]
 
 

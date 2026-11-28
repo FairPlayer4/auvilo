@@ -740,6 +740,23 @@ warten) und ist keine eigenständige Verwaltungs-App. **[V3 – vielleicht nie]*
   importiert nur das Ergebnis. Das liegt in der Verantwortung des Nutzers, nicht
   der App. Import mit Vorschau und Bestätigung.
 - **Einkaufsliste:**
+  - E0 **Einfache Fassung vorgezogen** (Kevin, 2026-11-28: „würde mir aktuell sehr
+    helfen“) **[V1.4a2]**: eine Liste nur für einen selbst, ohne Inventar, Geschäfte,
+    Uhr und Teilen. Eigener Tab *Einkauf*.
+    - E0a **Schnell eintragen:** ein Feld oben; Enter oder *+* trägt ein, das Feld
+      bleibt offen für den nächsten Artikel. Menge steht im Text („2× Milch“).
+    - E0b **Abhaken statt löschen:** Antippen hakt ab, der Artikel rutscht nach unten
+      unter *Erledigt* (zuletzt abgehakt zuerst). Ein Fehltipp ist mit einem zweiten
+      Tipp behoben: Antippen unter *Erledigt* setzt ihn wieder auf die Liste.
+    - E0c **Kein Artikel doppelt:** Ist ein Artikel mit gleichem Text schon offen,
+      kommt er nicht noch einmal dazu; steht er unter *Erledigt*, kommt er von dort
+      zurück. Groß- und Kleinschreibung und Leerzeichen zählen nicht. So werden die
+      erledigten Artikel zur Liste der häufigen Einkäufe.
+    - E0d **Löschen:** einzeln unter *Erledigt* (×) oder alle erledigten mit
+      *Erledigte entfernen* nach Rückfrage.
+    - Artikel sind privat wie Reminder-Inhalte (8.4): nicht ins Diagnose-Log, nicht in
+      die exportierten Testdaten; im Cloud-Backup und in der Sicherungsdatei sind sie
+      dabei.
   - E1 Einkaufsliste in der App; Artikel kommen von Hand, aus dem Inventar (I5) oder
     aus Remindern.
   - E2 **Geschäfts-Trigger** (wie der Trigger für Zuhause, T2): Ankunft in einem
@@ -1518,6 +1535,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-11-28 | **Einfache Einkaufsliste vorgezogen als V1.4a2**, vor den Abläufen (Kevin: „Lass uns die Einkaufsliste bauen, das würde mir aktuell sehr helfen“; nach Empfehlung „Ja, so bauen“): eigener Tab, abhaken statt löschen, kein Artikel doppelt, erledigte kommen beim Eintippen zurück (7.23 E0). Geschäfts-Trigger (E2) bleibt eigene Etappe, weil er GPS für fremde Orte braucht (7.30); Geschäftstyp, Uhr (E3), Teilen (E4) und Inventar später |
 | 2026-11-23 | **Umzug nach `FairPlayer4/auvilo`** (7.34, Kevin: „Ja, Umstellung“): Historie bereinigt (OV5) und neu gepusht, Backend nach `FairPlayer4/auvilo-backend`; alte Repos bleiben privat als Archiv. CI wieder auf `develop` und bei PRs, Backend ohne Deploy-Key aus dem öffentlichen Repo (OV6, ersetzt „CI nur nach dem Merge auf `main`“ vom 2026-11-13). Lokale Ordner, `applicationId` und Paketname bleiben |
 | 2026-11-23 | **OV5 vorbereitet** (7.34, Kevin: „rein privates Projekt und ich habe mit dem Arbeitgeber schon ausgemacht das kein Urheberrecht besteht“; „Ja, Probelauf“): Rechte des Arbeitgebers geklärt. Vorschlag: beide Repos neu als `auvilo` und `auvilo-backend`, erst privat, Umstellung und Veröffentlichen an einem Tag. Probelauf grün, mit Gegenprobe, auch für den echten Reminder-Titel (Kevin: „Du darfst meine Reminder Titel sehen (da ist nix kritisches dabei)“; Ziel ist nur, dass er aus der Historie verschwindet) |
 | 2026-11-21 | **Logo ohne „AVL“: Glocke mit Haken** (Kevin: „Aus meiner Sicht passt das Logo weiterhin.“, dann nach vier Vorschlägen: „A übernehmen“): Glocke, Farben und Haken bleiben, nur „A“ und „L“ fallen weg; schon jetzt statt erst vor dem Store-Antrag, auf Handy und Uhr (7.28 PS11, playstore.md N1, `docs/logo-entwuerfe.html` Vorschlag A). Umgesetzt in V1.4a1 |
@@ -1637,6 +1655,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.3c14 | – | Umbau-Etappe gegen die Trends aus Review-Lauf 7, ohne neues Verhalten (Kap. 9, 2026-11-19): Zeitregeln im Core (Probealarm, Verschiebe-Ziele, Notaus-Dauer; E30), Stolperdrähte `TimeRuleTest` und `DocQuoteTest`, Knöpfe gegen Doppeltipp (E31), Vertrag `countPostponed` (E32), Schutzfilter gestrichen (E24), Mutations-Suite `tools/mutate.py`, Abnahmeliste in CLAUDE.md (design.md 1, 11.1, 14) |
 | V1.4a | 2026-11-21 | Watch-App für die Sitzung (7.14 G5–G10 ohne Schritte): Ansicht mit Timer und Antworten, Nachfragen auf der Uhr, *Ich starte jetzt*, Kachel, laufende Aktivität, nur mit dem Handy in der Nähe (G9b); Modul `:wear` (design.md 17) |
 | V1.4a1 | – | Logo ohne „AVL“: Glocke mit Haken, auf Handy und Uhr (7.28 PS11) |
+| V1.4a2 | – | Einfache Einkaufsliste: Tab *Einkauf*, abhaken statt löschen, kein Artikel doppelt (7.23 E0, design.md 11.7); Schema 12. Dazu: Der Vergleich vor dem Wiederherstellen zählt auch die WLANs der Orte (`place_wifi`, fehlte seit Schema 9) |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
@@ -1648,7 +1667,8 @@ Was schon umgesetzt ist, steht in 10.1.
    nutzt, Rückfragen bei Schlupflöchern. Fehler aus dem Alltag als Fix auf `develop`.
    Die Umbau-Etappe V1.3c14 ist fertig (10.1).
 2. **V1.4a Watch-App für die Sitzung** ist umgesetzt (10.1, design.md 17), Gerätetests
-   K44–K48 stehen aus.
+   K44–K48 stehen aus. Dazwischen **V1.4a2 einfache Einkaufsliste** (7.23 E0, Kap. 9,
+   2026-11-28).
 3. **Jetzt: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
    dazu ein Vollbild zur Zeit mit *+1 wartet* (7.3) und Knöpfe je Art mit *Rest später*
    (7.4). Bisher als V1.3c geplant; die Sitzung hat sich im Training bewährt (Skizze am
@@ -1658,8 +1678,9 @@ Was schon umgesetzt ist, steht in 10.1.
    Checklisten-Punkte, G8b Audio).
    - Kandidat zum Vorziehen: Aufsteh-Wecker (7.22) als PoC mit Schritten – sinnvoll ab
      V1.4 (Schritte auf der Uhr), eine Handy-only-Variante auch früher.
-   - Möglicher Kandidat: Einkaufsliste nur für einen selbst mit Geschäfts-Trigger (7.23,
-     E1–E3), ohne Inventar, KI und Abgleich. Nicht festgelegt.
+   - Möglicher Kandidat: Geschäfts-Trigger für die Einkaufsliste (7.23 E2), braucht GPS
+     für fremde Orte (7.30); dazu Geschäftstyp pro Artikel und Abhaken auf der Uhr (E3).
+     Nicht festgelegt.
 5. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
    - Unabhängig davon: **Repo veröffentlichen** (7.34), in den nächsten Wochen oder
      Monaten; OV1–OV3 schon vorher.

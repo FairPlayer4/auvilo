@@ -13,7 +13,8 @@ What it does:
   "Startklar" answers, blockers, template names, place names, WLAN names) with filler of the
   same length.
   Fixed words with a meaning in the app ("Ja, sofort", skip reasons, resolutions) stay;
-- drops media (photo and audio paths, motivation audio), the suggestions (Anf. 7.24) and the
+- drops media (photo and audio paths, motivation audio), the suggestions (Anf. 7.24), the
+  shopping list (Anf. 7.23 E0) and the
   coordinates of places (moved to a made-up spot) and the BSSIDs of their WLANs (made-up
   ones, Anf. 7.29: WLAN names and BSSIDs are private);
 - at the end checks that no original free text of 4 or more characters is left in the output.
@@ -53,7 +54,7 @@ FREE = {
     "place_wifi": {"ssid": "WLAN"},
 }
 MEDIA = {"reminder": ["motivationAudio"], "proof": ["filePath"]}
-DROP_TABLES = {"suggestion", "room_master_table", "android_metadata", "sqlite_sequence"}
+DROP_TABLES = {"suggestion", "shopping_item", "room_master_table", "android_metadata", "sqlite_sequence"}
 
 WORDS = ("lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor "
          "incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud").split()

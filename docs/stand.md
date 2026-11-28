@@ -1,9 +1,15 @@
 # Stand und nächste Schritte
 
-Stand: 2026-11-21. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
+Stand: 2026-11-28. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
+- **V1.4a2** (`versionCode` 37) gebaut, noch nicht installiert: einfache Einkaufsliste,
+  vierter Tab *Einkauf* (Anf. 7.23 E0, design.md 11.7). Enthält V1.4a1. **Migration auf
+  Schema 12** (neue Tabelle `shopping_item`), Sicherung vorher automatisch
+  (`avlreminder-v11-…db`). Erst das Handy, dann die Uhr (gleicher Stand, an der Uhr ändert
+  sich nur das Logo aus V1.4a1). Am Gerät prüfen: Start ohne Fehler, Alarme neu geplant,
+  Artikel eintragen, abhaken, mit anderer Schreibweise zurückholen, *Erledigte entfernen*.
 - **V1.4a1** (`versionCode` 36) gebaut, noch nicht installiert: nur das Logo ohne „AVL“,
   Glocke mit Haken (7.28 PS11), auf Handy und Uhr. Keine Migration. Erst das Handy, dann
   die Uhr; am Gerät prüfen: Symbol im Launcher, in den App-Infos und auf der Uhr.
@@ -87,7 +93,7 @@ Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (B
    Chronometer?), K31, K32. In den nächsten Tagen im `diag.log` prüfen, dass keine Ankunft mehr direkt nach
    „app start“ kommt und die erste Prüfung eines Zeitraums pünktlich ist (`late=`).
 2. **V1.4a Watch-App** umgesetzt (design.md 17), installiert am 2026-11-21; Gerätetests K44–K48.
-   Als Nächstes V1.4b Abläufe (7.12, bisher
+   Dazwischen V1.4a2 Einkaufsliste (7.23 E0, gebaut). Als Nächstes V1.4b Abläufe (7.12, bisher
    V1.3c; die Sitzung hat sich im Training bewährt), dann Checklisten überarbeiten
    (7.13 C9, Kevin macht sich dazu nach den Abläufen Gedanken). Offen aus V1.3c: Vorlagen
    mit Sitzung.

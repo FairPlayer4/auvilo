@@ -38,11 +38,13 @@ fun BackupTable.label(): String = when (this) {
     BackupTable.PROOF -> "Nachweise"
     BackupTable.PREP_ANSWER -> "Vorbereitung"
     BackupTable.PLACE -> "Orte"
+    BackupTable.PLACE_WIFI -> "WLANs der Orte"
     BackupTable.CHECKLIST_ITEM -> "Checklisten"
     BackupTable.ITEM_DONE -> "Abgehakte Punkte"
     BackupTable.SUGGESTION -> "Verbesserungen"
     BackupTable.BLOCKER -> "Hindernisse"
     BackupTable.TEMPLATE -> "Vorlagen"
+    BackupTable.SHOPPING_ITEM -> "Einkaufsliste"
 }
 
 /** One line per differing table, without contents (W-2). */

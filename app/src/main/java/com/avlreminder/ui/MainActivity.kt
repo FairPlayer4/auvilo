@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.avlreminder.core.usecases.ReminderSort
 import com.avlreminder.data.OverviewTimes
+import com.avlreminder.core.rules.ShoppingAdd
 import com.avlreminder.data.SuggestionEntity
 import com.avlreminder.AndroidDeviceState
 import com.avlreminder.alarm.AlarmActivity
@@ -190,6 +191,7 @@ class MainActivity : ComponentActivity() {
             val reminderSort by vm.reminderSort.collectAsStateWithLifecycle()
             val overview by vm.overview.collectAsStateWithLifecycle()
             val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+            val shopping by vm.shopping.collectAsStateWithLifecycle()
             val blockers by vm.blockers.collectAsStateWithLifecycle()
             val templates by vm.templates.collectAsStateWithLifecycle()
             val snoozeHints by vm.snoozeHints.collectAsStateWithLifecycle()
@@ -215,7 +217,7 @@ class MainActivity : ComponentActivity() {
                             today, reminders.orEmpty(), openByReminder, history, proofs, theme, permissions, prep.orEmpty(), alert, dnd,
                             places = places.orEmpty(), formReady = reminders != null && prep != null && places != null,
                             appVersion = graph.appVersion, arrivalHint = !arrivalHintSeen, dwellMinutes = dwell, itemsDone = itemsDone,
-                            reminderSort = reminderSort, suggestions = suggestions, overview = overview,
+                            reminderSort = reminderSort, suggestions = suggestions, shopping = shopping, overview = overview,
                             blockers = blockers, templates = templates, snoozeHints = snoozeHints,
                             claudeAccess = claudeAccess, cloud = cloud.takeIf { CloudConfig.configured() }, local = local,
                             // Only on a fresh install: never in front of existing reminders (Anf. 7.28 PS15).
@@ -359,6 +361,10 @@ class MainActivity : ComponentActivity() {
             vm.addSuggestion(text, important, screen, reminderId)
         override fun updateSuggestion(suggestion: SuggestionEntity) = vm.updateSuggestion(suggestion)
         override fun deleteSuggestion(id: Long) = vm.deleteSuggestion(id)
+        override fun addShopping(text: String, onResult: (ShoppingAdd) -> Unit) = vm.addShopping(text, onResult)
+        override fun setShoppingDone(id: Long, done: Boolean) = vm.setShoppingDone(id, done)
+        override fun deleteShopping(id: Long) = vm.deleteShopping(id)
+        override fun deleteShoppingDone() = vm.deleteShoppingDone()
         override fun discard(occurrenceId: Long) = vm.discard(occurrenceId)
         override fun reopen(occurrenceId: Long) = vm.reopen(occurrenceId) { result ->
             android.widget.Toast.makeText(this@MainActivity, com.avlreminder.alarm.Undo.message(result), android.widget.Toast.LENGTH_LONG).show()

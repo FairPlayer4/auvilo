@@ -18,7 +18,8 @@
 │             Benachrichtigungen, Übersicht, Vorab-Reminder, Kamera, Audio│
 │  location/  Geofence, WLAN, Prüf-Alarme der Orte, Standortprüfung       │
 │  system/    Boot/Update/Zeitänderung, Diagnose-Log                      │
-│  data/      Room-DB, Repository, DataStore-Einstellungen, Vorschläge    │
+│  data/      Room-DB, Repository, DataStore-Einstellungen, Vorschläge,   │
+│             Einkaufsliste (ShoppingStore)                               │
 │  claude/    Schnittstelle für Claude (Provider nur im Debug-Build)      │
 │  cloud/, restore/  Cloud-Backup, Wiederherstellen, Tageskopien (16.)    │
 │  watch/     Zustand an die Watch-App, Befehle von ihr (17.)             │
@@ -29,7 +30,7 @@
 │  rules/     ScheduleRules, Lifecycle, Escalation, Presets/Validation,   │
 │             Proofs, WeeklyGoals, Stats, Deadlines, Blockers, Sessions,  │
 │             ArrivalWindow, PlaceChecks, Checklists, Snoozing,           │
-│             VoiceReminders                                              │
+│             VoiceReminders, ShoppingList                                │
 │  ports/     ReminderRepository, AlarmPort, PlaceAlarmPort, GeofencePort,│
 │             LocationPort, WifiPort, DeviceStatePort, PreNoticePort      │
 │  usecases/  ReminderEngine (Fassade) mit Scheduler (+ Arrivals,         │
@@ -174,6 +175,7 @@ eine Fälligkeit an `countedAt`: eine Sitzung an ihrem Start, sonst an `resolved
 | `place_wifi` | Zugangspunkte eines Orts: `bssid`, `ssid` nur zur Anzeige; privat (6.) |
 | `template` | Vorlagen (11.3) |
 | `suggestion` | Verbesserungsvorschläge (11.6), ohne Fremdschlüssel |
+| `shopping_item` | Einkaufsliste (11.7): Text, `addedAt`, `doneAt` (gesetzt = erledigt), ohne Fremdschlüssel |
 
 Globale Einstellungen liegen im DataStore: Darstellung, Alarmzeiten (`loudFrom` 18:00,
 `dayEnd` 23:00), Nachfrage-Schwelle, Verweildauer, Übersicht, Sortierung der Liste.
@@ -595,8 +597,9 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   Rest auf morgen, Auf morgen, Später, Verschieben, Auslassen; Nachweis als eigener
   Schritt. Als *Nachfrage* einer Sitzung die Antworten statt Erledigt/Später.
 - **Sitzung:** großer Timer, die vier Antworten, die vorgeschlagene hervorgehoben (3.1).
+- **Einkauf:** Einkaufsliste (11.7).
 - **Einstellungen:** Vorschläge, Darstellung, Alarmzeiten, Nachfragen, Vorlagen,
-  Übersicht, Zuhause, Berechtigungen. Zahnrad auf allen Tabs.
+  Übersicht, Zuhause, Berechtigungen. Zahnrad auf allen vier Tabs.
 - **Knöpfe mit Engine-Aufruf** (*Probealarm stellen*, *Hier festlegen*) sperren mit
   `rememberBusy`, bis das Ergebnis da ist; der Mutex in `withEngine` reiht einen zweiten
   Tipp nur ein (E31, V1.3c14).
@@ -680,6 +683,29 @@ Glühbirne oben rechts auf jedem Bildschirm, im Alarm ein Textknopf ganz unten (
 läuft weiter). Gespeichert mit Bildschirm, Reminder, App-Version; Status offen /
 umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
 
+### 11.7 Einkaufsliste (V1.4a2, Anf. 7.23 E0)
+Vierter Tab *Einkauf*, nur für einen selbst. Außerhalb der Engine: Kein Alarm hängt daran,
+deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Regeln stehen in
+`:core` (`ShoppingList`, Test `ShoppingTest`).
+- **Eintragen:** ein Feld, *Fertig* auf der Tastatur oder *+*; das Feld leert sich sofort
+  (ein zweiter Tipp findet nichts) und die Tastatur bleibt offen. Der Text wird bereinigt
+  (Leerzeichen, höchstens `ShoppingList.MAX_TEXT` Zeichen, z. B. 80).
+- **Nichts doppelt** (`ShoppingList.add`): gleicher Schlüssel = gleicher Text ohne Groß- und
+  Kleinschreibung und doppelte Leerzeichen. Offen: bleibt, mit Hinweis unter dem Feld.
+  Erledigt: kommt mit dem neuen Text zurück, ebenfalls mit Hinweis (`ShoppingAdd.hint`).
+  `ShoppingStore` liest und schreibt unter einem Mutex in einer Transaktion,
+  damit zwei schnelle Eingaben nicht beide „noch nicht da“ sehen.
+- **Abhaken:** die ganze Zeile; `setDone` setzt statt umzuschalten, ein zweiter Tipp vor dem
+  Neuzeichnen ändert nichts. Zurück auf die Liste zählt als jetzt eingetragen.
+- **Reihenfolge** (`ShoppingList.view`): offene neueste zuerst, erledigte zuletzt abgehakt
+  zuerst; *Erledigt* ist aufgeklappt und lässt sich einklappen.
+- **Löschen:** × nur bei erledigten, *Erledigte entfernen* nach Rückfrage.
+- **Privat** wie Reminder-Inhalte: kein Eintrag im Diagnose-Log, `export_testdata.py`
+  lässt die Tabelle weg. Cloud-Backup und Sicherungsdatei enthalten sie (die ganze
+  Datenbank), der Vergleich vor dem Wiederherstellen zählt sie als *Einkaufsliste*.
+- Später (7.23): Geschäfts-Trigger (E2, braucht GPS für fremde Orte, 7.30), Geschäftstyp pro
+  Artikel, Abhaken auf der Uhr (E3), *Als Text teilen*, Schnittstelle für Claude.
+
 ## 12. Android-Anbindung
 
 | Thema | Lösung |
@@ -696,7 +722,7 @@ umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
 
 ## 13. Daten, Migration, Diagnose
 
-- **Room** mit exportierten Schemas (`app/schemas/`), aktuell Version 11. Jede Version hat
+- **Room** mit exportierten Schemas (`app/schemas/`), aktuell Version 12. Jede Version hat
   eine explizite Migration (`AvlDatabase.MIGRATIONS`), kein destruktiver Fallback;
   Migrationen möglichst nur mit `ADD COLUMN` und neuen Tabellen.
 - **Fremdschlüssel mit `ON DELETE CASCADE`:** `occurrence`, `blocker`, `checklist_item`,
@@ -714,6 +740,7 @@ umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
   `place_wifi`. Migration 9→10: `reminder.session…` (leer = keine Sitzung),
   `occurrence.startedAt`/`nextCheckAt`/`finalCallAt`. Migration 10→11:
   `reminder.postponePeriod` und `template.postponePeriod` (Standard `OCCURRENCE`, Z2b).
+  Migration 11→12: neue Tabelle `shopping_item` (11.7).
   Ereignistypen und Auflösungen stehen
   als Name in der Datenbank; neue brauchen keine Migration.
 - **Einstellungen** (DataStore): Wochenend-Zeiten als eigene Schlüssel (fehlen = wie
@@ -775,7 +802,9 @@ umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
   Liste begründeter Ausnahmen, die genau stimmen muss: `ClockRuleTest` (Systemuhr),
   `TimeRuleTest` (Zeitrechnung in `:app`, 1.), `DocQuoteTest` (App-Texte, die die Doku
   wörtlich zitiert, z. B. der Standort-Hinweis in playstore-erklaerungen.md). Für Trends
-  aus den Reviews, die trotz Fixes wiederkamen (V1.3c14).
+  aus den Reviews, die trotz Fixes wiederkamen (V1.3c14). Dazu prüft
+  `RestoreFilesTest.everyTableOfTheAppIsCompared`, dass jede Tabelle der Datenbank in
+  `BackupTable` steht (V1.4a2; fand gleich `place_wifi`, das seit Schema 9 im Vergleich fehlte).
 - **Mutations-Suite** `tools/mutate.py`: feste Mutanten (`--list`) an Stellen, die schon einmal
   kaputt waren oder nur über Android erreichbar sind, je mit den Tests, die rot werden
   müssen. Erst die Gegenprobe (unverändert grün, echte Testzahl), dann je Mutant nur seine

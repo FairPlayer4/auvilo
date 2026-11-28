@@ -15,7 +15,7 @@ import java.time.format.DateTimeFormatter
     entities = [
         ReminderEntity::class, OccurrenceEntity::class, EventEntity::class, ProofEntity::class, PrepAnswerEntity::class,
         PlaceEntity::class, PlaceWifiEntity::class, ChecklistItemEntity::class, ItemDoneEntity::class, SuggestionEntity::class,
-        BlockerEntity::class, TemplateEntity::class,
+        BlockerEntity::class, TemplateEntity::class, ShoppingItemEntity::class,
     ],
     version = AvlDatabase.VERSION,
 )
@@ -23,12 +23,13 @@ import java.time.format.DateTimeFormatter
 abstract class AvlDatabase : RoomDatabase() {
     abstract fun dao(): AvlDao
     abstract fun suggestions(): SuggestionDao
+    abstract fun shopping(): ShoppingDao
 
     companion object {
         const val NAME = "avlreminder.db"
 
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
-        const val VERSION = 11
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+        const val VERSION = 12
 
         fun create(context: Context): AvlDatabase {
             val backups = File(context.filesDir, "backup")

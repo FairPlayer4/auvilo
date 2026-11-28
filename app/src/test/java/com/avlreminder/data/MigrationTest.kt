@@ -180,6 +180,39 @@ class MigrationTest {
         )
     }
 
+    private fun createV11() = create(11) { db ->
+        db.execSQL(
+            "INSERT INTO reminder (id, title, character, strictness, scheduleType, timeMinutes, weekdays, proof, postponeLimit, active, createdAt, " +
+                "proofPhoto, ignoreDnd, snoozeMinutes, solvedBlockerIsMinimum, arrivalLead, arrivalBuffer, arrivalCheck, postponePeriod) " +
+                "VALUES (1, 'Training', 'OVERCOME', 'NORMAL', 'DAILY', 1080, 0, 'CONFIRM', 3, 1, 0, 0, 0, '10', 0, 90, 5, 20, 'WEEK')",
+        )
+    }
+
+    // KRITISCH: Die Einkaufsliste kommt als neue, leere Tabelle dazu; alles andere bleibt (Anf. 7.23 E0).
+    @Test
+    fun version11KeepsDataAndGetsAnEmptyShoppingList() = runTest {
+        createV11()
+        val db = open()
+        try {
+            val training = RoomReminderRepository(db).reminder(1)!!
+            assertEquals("Training", training.title)
+            assertEquals(PostponePeriod.WEEK, training.postponePeriod)
+            assertTrue(db.shopping().all().isEmpty())
+            val store = ShoppingStore(db) { Instant.parse("2026-11-28T09:00:00Z") }
+            store.add("Milch")
+            assertEquals(listOf("Milch"), db.shopping().all().map { it.text })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun backupIsTakenBeforeTheUpgradeFromVersion11() {
+        createV11()
+        val dir = File(context.filesDir, "backup-test-11").apply { deleteRecursively() }
+        assertTrue(AvlDatabase.backupBeforeMigration(file, dir)!!.name.startsWith("avlreminder-v11-"))
+    }
+
     // KRITISCH: Bestehende Reminder und Vorlagen zählen das Verschiebe-Limit weiter pro Termin (Z2b, 2026-11-13).
     @Test
     fun version10KeepsDataAndCountsPostponingPerOccurrence() = runTest {
