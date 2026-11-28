@@ -12,8 +12,11 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
 - [docs/geraetetest.md](docs/geraetetest.md) – Kerntests auf dem echten Gerät (Archiv pro Version: `geraetetest-archiv.md`)
 - [docs/backend.md](docs/backend.md) – Backend (`../avlreminder-backend`) aus Sicht der App
 - [docs/cloud-entscheidungen.md](docs/cloud-entscheidungen.md) – Entscheidungen zum Cloud-Backup (A-, W-, R-) und Einrichtung
+- [docs/rueckmeldung-entwurf.md](docs/rueckmeldung-entwurf.md) – Diagnose und Vorschläge senden, Verschlüsselung (Anf. 7.36, noch keine Etappe)
+- [docs/playstore.md](docs/playstore.md) – was für den Play Store fehlt (Lückenliste); Entwürfe der Console-Erklärungen in [playstore-erklaerungen.md](docs/playstore-erklaerungen.md)
 - [docs/entwicklungsumgebung.md](docs/entwicklungsumgebung.md) – Toolchain und Pfade auf Kevins Rechner
-- Module: `core` (reine Kotlin-Logik, Kover-Abdeckung), `app` (Android, Compose, Room)
+- Module: `core` (reine Kotlin-Logik, Kover-Abdeckung), `app` (Android, Compose, Room),
+  `wear` (Watch-App für die Sitzung, Wear OS, optional; design.md 17)
 
 ## Zusammenarbeit
 - Kevin entwickelt die Anforderungen iterativ mit Claude: Feedback und Rückfragen geben,
@@ -25,12 +28,27 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
 - Eine Etappe ist erst fertig, wenn ihr Entwurf in die Themen von `design.md` eingearbeitet
   und der Entwurfsabschnitt gelöscht ist; `stand.md` und Kap. 10.1 nachziehen.
 
+## Abnahme jeder Etappe (V1.3c14, gegen wiederkehrende Review-Funde)
+- Regeln (Zeiten, Limits, was erlaubt ist) stehen in `:core` mit Test. `TimeRuleTest` und
+  `ClockRuleTest` nur mit Begründung erweitern; wird eine Stelle frei, die Zahl senken.
+- Jeder neue Weg über eine Android-Komponente (Activity-Ergebnis, Berechtigung, Receiver,
+  Dienst) hat einen Test durch die echte Komponente; wartet er auf einen Systemdialog, auch
+  einen mit Neuaufbau (`scenario.recreate()`).
+- Knöpfe mit Engine-Aufruf nutzen `rememberBusy`, mit einem Test, der zweimal tippt.
+- Neue Wege bekommen einen Mutanten in `tools/mutate.py`.
+- Zitiert die Doku App-Texte wörtlich, prüft sie `DocQuoteTest`. Zahlen nennt die Doku als
+  Konstante mit Beispiel, statt den Wert herzuleiten.
+
 ## Bauen und testen (Git Bash)
 ```bash
-./gradlew -q :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew -q :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+  :wear:testDebugUnitTest :wear:lintDebug :wear:assembleDebug
 ```
-- Vor einem PR nach `main` zusätzlich `-PbackendStreng=true` (wie die CI): bricht ab,
-  wenn der Backend-Stand nicht zu `gradle/backend-commit.txt` passt.
+- Die CI baut mit `-PbackendStreng=true`: bricht ab, wenn der Backend-Stand nicht zu
+  `gradle/backend-commit.txt` passt. Lokal braucht man das nur, um einen roten Lauf
+  nachzustellen. Vor einem PR nach `main` die Mutations-Suite
+  `python -I -X utf8 tools/mutate.py` (etwa 20 min, im Hintergrund, Netz wie
+  Gradle): Gegenprobe grün, alle Mutanten entdeckt; das Ergebnis in den PR-Text.
 - `JAVA_HOME` und `ANDROID_HOME` sind auf dem Rechner gesetzt, nichts exportieren
   (Pfade in entwicklungsumgebung.md).
 - Gradle, adb und `git push` brauchen in Claude Code Netz/Geräte außerhalb der Sandbox.
@@ -53,6 +71,21 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
 - Ohne Rückfrage erlaubt: lesende Geräteinfos, App installieren/deinstallieren, Logs
   lesen, App-Berechtigungen setzen. Alles andere vorher fragen, auch `logcat -c`.
 - Immer `adb install -r`, **nie vorher deinstallieren** (sonst sind Kevins Daten weg).
+- Vor der Installation die Version auf dem Handy prüfen (`adb shell dumpsys package com.avlreminder`)
+  und mit `stand.md` abgleichen; dort kann eine installierte Version fehlen (2026-11-15).
+- **Nach jeder Installation bzw. Gerätesitzung Kevin erinnern, USB-Debugging auszuschalten**
+  (*Einstellungen → Entwickleroptionen*; Kevin, 2026-11-15). Solange es an ist, kann ein
+  freigegebener Rechner per USB voll auf das Handy zugreifen. Für die nächste Installation
+  schaltet Kevin es wieder ein.
+- **Debugging über WLAN** geht für Handy und Uhr (Kevin, 2026-11-21), nur im WLAN zu Hause:
+  Kevin nennt IP:Port und Code aus *Gerät mit Kopplungscode koppeln*, dann `adb pair`; den
+  Port zum Verbinden zeigt `adb mdns services` (`_adb-tls-connect`), dann `adb connect`.
+  Danach Kevin erinnern, *Debugging über WLAN* auszuschalten (wie USB-Debugging oben).
+- **Uhr** (Watch-App, design.md 17): nur über WLAN, dieselben Regeln wie beim Handy: erst
+  nach Kevins Go, `adb install -r`, nie deinstallieren; erst die Handy-App, dann die Uhr,
+  beide aus demselben Stand. Danach Kevin erinnern, auf der Uhr *ADB-Debugging* und
+  *Debugging über WLAN* auszuschalten. Mehrere Geräte: `adb -s <serial>`; die Uhr startet
+  mit `am start -n com.avlreminder/com.avlreminder.wear.WatchActivity`.
 - Starten mit `adb shell am start -n com.avlreminder/.ui.MainActivity`, **nie mit `adb shell monkey`** (schaltet die Auto-Rotation ein, 2026-11-08).
 - Bei Gerätetests genau sagen, wann Kevin sperren, entsperren oder etwas tun soll.
   Simulationen danach zurücksetzen.
@@ -74,15 +107,24 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
   ```
 
 ## Git
-- Remote `origin`: GitHub `FairPlayer4/avlreminder` (privat). `develop` ist der
-  Hauptarbeitsbranch, dazu Feature-Branches (`feature/v1.x`); dort nach eigenem Ermessen committen und pushen.
+- Remote `origin`: GitHub `FairPlayer4/auvilo` (öffentlich, seit 2026-11-23, Historie
+  bereinigt nach 7.34 OV5; das alte private Repo `FairPlayer4/avlreminder` ist das Archiv
+  mit den PRs und Commits davor, Zuordnung alt→neu in `E:\src\umzug-auvilo\commit-map.txt`).
+  Der lokale Ordner heißt weiter `avlreminder`. `develop` ist der
+  Arbeitsbranch; dort nach eigenem Ermessen committen und pushen.
+- **Feature-Branches nur nach Kevins Bestätigung anlegen** (sonst kommt er durcheinander,
+  2026-11-15); ohne Bestätigung direkt auf `develop` arbeiten.
 - `main` nur per Pull Request, nie direkt pushen. Nach einer abgeschlossenen Etappe
   einen PR anbieten (`gh pr create`, Basis `main`; ohne `gh` die Compare-URL
-  `https://github.com/FairPlayer4/avlreminder/compare/main...<branch>` nennen).
-- GitHub Actions baut und testet nur nach dem Merge auf `main` (`.github/workflows/build.yml`,
-  gleicher Befehl wie lokal; Debug-APK als Artefakt am Lauf), nicht bei PRs und nicht auf
-  `develop` (GitHub-Minuten, Kap. 9, 2026-11-13). Vor einem PR nach `main` deshalb lokal
-  mit `-PbackendStreng=true` bauen, alles grün, und nach dem Merge den Lauf ansehen.
-  Andere Branches nur bei Bedarf von Hand (`gh workflow run build.yml --ref <branch>`).
+  `https://github.com/FairPlayer4/auvilo/compare/main...<branch>` nennen).
+- GitHub Actions baut und testet auf `main`, `develop` und bei PRs (`.github/workflows/build.yml`,
+  gleicher Befehl wie lokal; Debug-APK als Artefakt am Lauf; wieder seit dem öffentlichen
+  Repo, 2026-11-23, PRs aus Forks erst nach Freigabe). **Die CI ist die maßgebliche
+  Prüfung** (Kevin, 2026-11-24): nach einem Push den Lauf abwarten, nach `main` nur mit
+  grüner PR-CI mergen, nach dem Merge den Lauf ansehen. Lokal gebaut wird trotzdem vor
+  jedem Push, weil daraus die APK fürs Handy entsteht.
   Wird das Repo öffentlich, wieder bei PRs bauen.
+- Release-Kandidat: Ein Tag `vX` auf `main` (gleich dem `versionName`) baut signiertes AAB und
+  APK als Artefakt (`.github/workflows/release.yml`, playstore.md B9). Tags nur nach Kevins Go;
+  die Release-APK kommt nicht auf sein Handy (andere Signatur).
 - Commit-Nachrichten auf Deutsch, Präfix mit Version (z. B. `V1.2b: …`).

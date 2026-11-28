@@ -60,35 +60,47 @@ interface CloudActions {
     fun answerBrake(yes: Boolean) {}
     fun deleteBackup() {}
     fun signOut() {}
-    fun deleteCloudData() {}
+    fun deleteAccount() {}
+    fun cancelDeletion() {}
+    fun resetPhone() {}
+
+    /** A mail asking for an invitation, with the account's identifier (Anf. 7.28 PS16). */
+    fun askInvitation(identifier: String?) {}
 }
 
 /**
  * "Cloud-Backup (experimentell)" (A-14): setting up, backing up, checking and restoring
- * (cloud-entscheidungen.md W, R-3), deleting and sending a diagnosis.
+ * (cloud-entscheidungen.md W, R-3), deleting the backup or the account (backend B1) and sending
+ * a diagnosis.
  */
 @Composable
 fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
     val c = Avl.colors
     val phase = status.phase
     var asking by remember { mutableStateOf(false) }
-    var deletingCloud by remember { mutableStateOf(false) }
+    var deletingAccount by remember { mutableStateOf(false) }
     var resettingPhone by remember { mutableStateOf(false) }
     var deletingBackup by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
     var diagnosing by remember { mutableStateOf(false) }
+    val unlocked = phase is CloudPhase.Ready && phase.unlocked
+    // A device that is not unlocked has requested already; asking again changes nothing.
+    val canDeleteAccount = (phase is CloudPhase.Ready || phase == CloudPhase.NotSetUp) && (unlocked || status.deletion == null)
     val busy = phase is CloudPhase.Busy || phase is CloudPhase.ShowKey || phase is CloudPhase.AskKey || phase is CloudPhase.AskOverwrite ||
         phase is CloudPhase.AskRestore || phase is CloudPhase.AskBrake
     Column(Modifier.padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(headline(phase), color = c.text, fontSize = 15.sp, fontWeight = if (phase is CloudPhase.Ready) FontWeight.SemiBold else null)
-                Text("Ende-zu-Ende verschlüsselt, Server in der EU", color = c.muted, fontSize = 13.sp)
+                Text("Ende-zu-Ende verschlüsselt, Server in der EU, nur auf Einladung", color = c.muted, fontSize = 13.sp)
             }
             Switch(
                 phase != CloudPhase.Off, { on -> if (on) asking = true else actions.setEnabled(false) },
                 Modifier.testTag("cloudSwitch"), enabled = !busy,
             )
+        }
+        if (status.deletion != null && (phase is CloudPhase.Ready || phase == CloudPhase.NotSetUp)) {
+            DeletionPending(status.deletion, unlocked, actions)
         }
         when (phase) {
             CloudPhase.Off -> Unit
@@ -114,6 +126,11 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
             is CloudPhase.Ready -> {
                 Text("Fingerabdruck ${phase.fingerprint}", Modifier.padding(top = 8.dp).testTag("cloudFingerprint"), color = c.text, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
                 Text("Gerät ${phase.device.take(12)}", color = c.muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                // KRITISCH: in full and selectable. The server knows neither name nor address, so a
+                // request for information (DSGVO Art. 15) can be matched only by this ID.
+                SelectionContainer {
+                    Text("Konto-ID ${phase.account}", Modifier.testTag("cloudAccountId"), color = c.muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                }
                 Text(
                     phase.lastBackup?.let { "Zuletzt gesichert: ${shortTime(it)}" } ?: "Noch nicht gesichert",
                     Modifier.padding(top = 4.dp).testTag("cloudLastBackup"), color = c.text, fontSize = 14.sp,
@@ -171,9 +188,9 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
                 TextButton(onClick = { resettingPhone = true }, Modifier.testTag("cloudResetPhone")) {
                     Text("Nur dieses Handy zurücksetzen", color = c.strict)
                 }
-            } else {
-                TextButton(onClick = { deletingCloud = true }, Modifier.testTag("cloudDeleteAll")) {
-                    Text("Cloud-Daten löschen", color = c.strict)
+            } else if (canDeleteAccount) {
+                TextButton(onClick = { deletingAccount = true }, Modifier.testTag("cloudDeleteAccount")) {
+                    Text("Konto löschen", color = c.strict)
                 }
             }
         }
@@ -182,6 +199,12 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
         // can be copied and passed on.
         status.error?.let {
             SelectionContainer { Text(it, Modifier.padding(top = 6.dp).testTag("cloudError"), color = c.strict, fontSize = 14.sp) }
+        }
+        status.invitation?.let { invitation ->
+            OutlinedButton(
+                onClick = { actions.askInvitation(invitation.identifier) },
+                Modifier.padding(top = 8.dp).testTag("cloudAskInvitation"),
+            ) { Text("Einladung per E-Mail anfragen") }
         }
     }
     if (asking) {
@@ -192,7 +215,8 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
                 Text(
                     "Experimentell. Nach der Anmeldung mit Google entstehen Schlüssel auf diesem Handy; Reminder und " +
                         "Einstellungen verlassen es nur verschlüsselt. Ohne Netz oder bei Ausfall des Servers läuft die " +
-                        "App normal weiter.",
+                        "App normal weiter.\n\nDas Cloud-Backup gibt es nur auf Einladung. Ist dein Google-Konto noch " +
+                        "nicht freigegeben, kannst du nach der Anmeldung per E-Mail darum bitten.",
                 )
             },
             confirmButton = { TextButton(onClick = { actions.setEnabled(true); asking = false }, Modifier.testTag("cloudOk")) { Text("Einschalten") } },
@@ -241,7 +265,7 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
                 Text(
                     (last?.let { "Löscht die Sicherung vom ${shortTime(it)} auf dem Server. " } ?: "Löscht die Sicherung auf dem Server. ") +
                         "Auch die älteren Fassungen der letzten 7 Tage werden gelöscht, das lässt sich nicht rückgängig machen. " +
-                        "Der Schlüssel bleibt; automatisch gesichert wird erst wieder nach „Jetzt sichern“.",
+                        "Der Schlüssel bleibt; automatisch gesichert wird erst wieder nach „Jetzt sichern“. Danach mit der Displaysperre bestätigen.",
                 )
             },
             confirmButton = {
@@ -252,7 +276,7 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
             dismissButton = { TextButton(onClick = { deletingBackup = false }) { Text("Abbrechen") } },
         )
     }
-    if (deletingCloud) DeleteCloudData(onDone = { deletingCloud = false }, actions)
+    if (deletingAccount) DeleteAccount(unlocked, onDone = { deletingAccount = false }, actions)
     if (resettingPhone) {
         AlertDialog(
             onDismissRequest = { resettingPhone = false },
@@ -266,7 +290,7 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { resettingPhone = false; actions.deleteCloudData() }, Modifier.testTag("cloudResetPhoneOk")) {
+                TextButton(onClick = { resettingPhone = false; actions.resetPhone() }, Modifier.testTag("cloudResetPhoneOk")) {
                     Text("Zurücksetzen", color = c.strict)
                 }
             },
@@ -275,40 +299,69 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
     }
 }
 
-/** The word to type before "Cloud-Daten löschen" (R-3). */
+/** The word to type before "Konto löschen" (backend B1, R-3). */
 const val DELETE_WORD = "löschen"
 
 /**
- * "Cloud-Daten löschen" (R-3): deletes the backups of every device of the account for good, so it
- * asks for the word [DELETE_WORD] and says that "Dieses Gerät abmelden" is the way for a test device.
+ * "Konto löschen" (backend B1): deletes everything of the account on the server, for every device,
+ * so it asks for the word [DELETE_WORD] and says that "Dieses Gerät abmelden" is the way for a test
+ * device. [unlocked]: the server deletes at once; otherwise it may only take a request.
  */
 @Composable
-private fun DeleteCloudData(onDone: () -> Unit, actions: CloudActions) {
+private fun DeleteAccount(unlocked: Boolean, onDone: () -> Unit, actions: CloudActions) {
     val c = Avl.colors
     var typed by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Cloud-Daten endgültig löschen?") },
+        title = { Text("Konto endgültig löschen?") },
         text = {
             Column {
                 Text(
-                    "Löscht auf dem Server die Sicherung mit allen älteren Fassungen und das Schlüssel-Backup, für alle Geräte " +
-                        "dieses Kontos, und sperrt dort dieses Handy. Das lässt sich nicht rückgängig machen. Reminder und " +
-                        "Einstellungen auf diesem Handy bleiben. Nur dieses Handy abmelden geht mit „Dieses Gerät abmelden“.",
+                    "Löscht auf dem Server das Konto mit der Sicherung und allen älteren Fassungen, dem Schlüssel-Backup, " +
+                        "den Diagnosen und allen Geräten, auch den anderen Handys dieses Kontos. Das lässt sich nicht " +
+                        "rückgängig machen. Reminder und Einstellungen auf diesem Handy bleiben. Nur dieses Handy abmelden " +
+                        "geht mit „Dieses Gerät abmelden“.",
                 )
-                Text("Zum Bestätigen „$DELETE_WORD“ eingeben.", Modifier.padding(top = 8.dp), color = c.text, fontSize = 14.sp)
+                if (!unlocked) {
+                    Text(
+                        "Ist dieses Gerät nicht freigeschaltet, beantragt es die Löschung nur: Der Server löscht nach 7 Tagen, " +
+                            "bis dahin kann jedes freigeschaltete Gerät abbrechen.",
+                        Modifier.padding(top = 8.dp).testTag("cloudDeleteRequestOnly"), color = c.text, fontSize = 14.sp,
+                    )
+                }
+                Text("Zum Bestätigen „$DELETE_WORD“ eingeben, danach die Displaysperre.", Modifier.padding(top = 8.dp), color = c.text, fontSize = 14.sp)
                 OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth().testTag("cloudDeleteWord"), singleLine = true)
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onDone(); actions.deleteCloudData() },
-                Modifier.testTag("cloudDeleteAllOk"),
+                onClick = { onDone(); actions.deleteAccount() },
+                Modifier.testTag("cloudDeleteAccountOk"),
                 enabled = typed.trim().equals(DELETE_WORD, ignoreCase = true),
             ) { Text("Endgültig löschen", color = c.strict) }
         },
         dismissButton = { TextButton(onClick = onDone) { Text("Abbrechen") } },
     )
+}
+
+/**
+ * A deletion of the account is requested (backend B1), here or elsewhere: perhaps by someone with
+ * the Google account but without an unlocked device. An unlocked device can cancel it.
+ */
+@Composable
+private fun DeletionPending(at: Instant, unlocked: Boolean, actions: CloudActions) {
+    val c = Avl.colors
+    Text(
+        "Löschung des Kontos beantragt: Ab ${shortTime(at)} löscht der Server alles.",
+        Modifier.padding(top = 8.dp).testTag("cloudDeletion"), color = c.strict, fontSize = 14.sp,
+    )
+    if (unlocked) {
+        OutlinedButton(onClick = actions::cancelDeletion, Modifier.padding(top = 4.dp).testTag("cloudCancelDeletion")) {
+            Text("Löschung abbrechen")
+        }
+    } else {
+        Text("Abbrechen kann nur ein freigeschaltetes Gerät des Kontos.", Modifier.testTag("cloudCancelElsewhere"), color = c.muted, fontSize = 13.sp)
+    }
 }
 
 /** The result of "Sicherung prüfen" (W-2). */
@@ -370,14 +423,21 @@ private fun SecureScreen() {
     }
 }
 
+/** Protecting the password manager itself: where the biggest risk lies (A-15, 2026-11-15). */
+private const val PROTECT_THE_MANAGER =
+    "Den Passwortmanager selbst mit seinem Wiederherstellungscode auf Papier schützen: Dort liegt das größte Risiko."
+
 /**
- * A new recovery key; nothing is stored until it is kept (Einrichtung, KRITISCH). In the password
- * service ([saved], 7.33) one tap confirms; written down only, a second question makes sure.
+ * A new recovery key; nothing is stored until it is kept (Einrichtung, KRITISCH). The main way is
+ * an end-to-end encrypted password manager (A-15, 2026-11-15): used every day, it is not lost as
+ * easily as paper. In it ([saved], 7.33) one tap confirms; written down only, a second question
+ * makes sure.
  */
 @Composable
 private fun ShowKey(key: String, saved: Boolean, actions: CloudActions) {
     val c = Avl.colors
     var sure by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf(false) }
     SecureScreen()
     if (saved) {
         Text(
@@ -386,14 +446,14 @@ private fun ShowKey(key: String, saved: Boolean, actions: CloudActions) {
             Modifier.padding(top = 8.dp).testTag("cloudKeySaved"), color = c.text, fontSize = 14.sp,
         )
         Text(
-            "Im Google Passwortmanager ist er nur mit eingeschalteter Geräteverschlüsselung Ende-zu-Ende geschützt. " +
-                "Zusätzlich auf Papier aufschreiben ist am sichersten.",
-            Modifier.padding(top = 4.dp), color = c.muted, fontSize = 13.sp,
+            "$PROTECT_THE_MANAGER Im Google Passwortmanager ist der Schlüssel nur mit eingeschalteter " +
+                "Geräteverschlüsselung Ende-zu-Ende geschützt.",
+            Modifier.padding(top = 4.dp).testTag("cloudProtectManager"), color = c.muted, fontSize = 13.sp,
         )
     } else {
         Text(
-            "Diesen Wiederherstellungsschlüssel im Passwortmanager speichern oder auf Papier aufschreiben. Ohne ihn " +
-                "sind die gesicherten Daten weg, wenn das Handy verloren geht. Nicht fotografieren.",
+            "Diesen Wiederherstellungsschlüssel im Passwortmanager speichern. Ohne ihn sind die gesicherten Daten " +
+                "weg, wenn das Handy verloren geht. Nicht fotografieren.",
             Modifier.padding(top = 8.dp), color = c.text, fontSize = 14.sp,
         )
     }
@@ -402,12 +462,30 @@ private fun ShowKey(key: String, saved: Boolean, actions: CloudActions) {
         if (saved) {
             Button(onClick = { actions.confirmKey(true) }, Modifier.testTag("cloudDone")) { Text("Fertig") }
         } else {
-            Button(onClick = { sure = true }, Modifier.testTag("cloudWritten")) { Text("Aufgeschrieben") }
+            Button(onClick = { hint = true }, Modifier.testTag("cloudSaveKey")) { Text("Im Passwortmanager speichern") }
         }
         OutlinedButton(onClick = { actions.confirmKey(false) }, Modifier.testTag("cloudKeyCancel")) { Text("Abbrechen") }
     }
     if (!saved) {
-        TextButton(onClick = actions::saveKey, Modifier.testTag("cloudSaveKey")) { Text("Im Passwortmanager speichern") }
+        TextButton(onClick = { sure = true }, Modifier.testTag("cloudWritten")) { Text("Ohne Passwortmanager: auf Papier aufgeschrieben") }
+    }
+    if (hint) {
+        // KRITISCH (7.33 WS4): said before the password service sees the key, not after.
+        AlertDialog(
+            onDismissRequest = { hint = false },
+            title = { Text("Vor dem Speichern") },
+            text = {
+                Text(
+                    "Sicher ist der Schlüssel nur in einem Passwortmanager mit Ende-zu-Ende-Verschlüsselung, z. B. " +
+                        "Bitwarden oder 1Password; im Google Passwortmanager nur mit eingeschalteter " +
+                        "Geräteverschlüsselung. Ohne sie kann, wer das Google-Konto übernimmt, ein eigenes Gerät " +
+                        "freischalten und alle gesicherten Daten entschlüsseln.\n\n$PROTECT_THE_MANAGER",
+                    Modifier.testTag("cloudSaveHint"),
+                )
+            },
+            confirmButton = { TextButton(onClick = { hint = false; actions.saveKey() }, Modifier.testTag("cloudSaveKeyOk")) { Text("Speichern") } },
+            dismissButton = { TextButton(onClick = { hint = false }) { Text("Zurück") } },
+        )
     }
     if (sure) {
         AlertDialog(

@@ -6,13 +6,13 @@ import com.avlreminder.graph
 import com.avlreminder.ui.screens.CloudActions
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.net.toUri
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -27,11 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.avlreminder.core.usecases.ReminderSort
 import com.avlreminder.data.OverviewTimes
+import com.avlreminder.core.rules.ShoppingAdd
 import com.avlreminder.data.SuggestionEntity
 import com.avlreminder.AndroidDeviceState
 import com.avlreminder.alarm.AlarmActivity
 import com.avlreminder.alarm.AudioPlayer
 import com.avlreminder.alarm.AudioRecorder
+import com.avlreminder.alarm.ExactAlarms
 import com.avlreminder.alarm.Notifications
 import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.Reminder
@@ -40,7 +42,12 @@ import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.data.ThemeMode
 import com.avlreminder.location.hasBackgroundLocation
+import com.avlreminder.restore.ChosenFile
+import com.avlreminder.restore.ExportFile
+import com.avlreminder.system.Contact
+import com.avlreminder.system.Battery
 import com.avlreminder.location.hasLocation
+import com.avlreminder.ui.screens.LocationDisclosureDialog
 import com.avlreminder.ui.screens.PermissionItem
 import com.avlreminder.ui.theme.AvlTheme
 import com.avlreminder.ui.theme.isDark
@@ -48,6 +55,9 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 
+// Lint reads the declared androidx.fragment 1.1.0 of a transitive dependency; resolved is 1.5.7,
+// and this is a ComponentActivity, not a FragmentActivity, so the check does not apply.
+@SuppressLint("InvalidFragmentVersionForActivityResult")
 class MainActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_NEW = "new"
@@ -61,6 +71,9 @@ class MainActivity : ComponentActivity() {
 
         private const val STATE_LAUNCH = "launch"
         private const val STATE_ROUTE = "startRoute"
+        private const val STATE_FILE = "chosenFile"
+        private const val STATE_THEN_BACKGROUND = "thenBackground"
+        private const val STATE_FILE_EXPORT = "chosenExport"
 
         /** Opens the settings (tap on a notification of the cloud backup). */
         fun openSettings(context: Context): Intent =
@@ -74,13 +87,70 @@ class MainActivity : ComponentActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 
-    private val vm: AppViewModel by viewModels()
+    private val vm: AppViewModel by viewModels { AppViewModel.Factory }
     private var permissions by mutableStateOf(emptyList<PermissionItem>())
     private var startRoute by mutableStateOf(Routes.TODAY)
     private var launch by mutableIntStateOf(0)
 
+    /**
+     * The file Android's dialog chose for the export file (Anf. 7.28 PS14); the password comes
+     * afterwards in the app ([LocalRestore.choose], Review 2026-11-18). Kept over a process death:
+     * the choice is offered again instead of leaving an empty file behind.
+     */
+    private var chosenFile: android.net.Uri? = null
+    private var chosenExport = false
+
+    private val createExport = registerForActivityResult(ActivityResultContracts.CreateDocument(ExportFile.MIME)) { uri ->
+        if (uri != null) choose(uri, export = true)
+    }
+
+    private val openImport = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) choose(uri, export = false)
+    }
+
+    /** Hands the chosen file to [LocalRestore]; app context only, the choice outlives this activity. */
+    private fun choose(uri: android.net.Uri, export: Boolean) {
+        chosenFile = uri
+        chosenExport = export
+        val resolver = applicationContext.contentResolver
+        val name = displayName(uri)
+        graph.local.choose(
+            if (export) {
+                ChosenFile.Export(
+                    name,
+                    write = { bytes -> checkNotNull(resolver.openOutputStream(uri, "wt")) { "no output stream" }.use { it.write(bytes) } },
+                    delete = { android.provider.DocumentsContract.deleteDocument(resolver, uri) },
+                )
+            } else {
+                ChosenFile.Import(name) { checkNotNull(resolver.openInputStream(uri)) { "no input stream" }.use { it.readBytes() } }
+            },
+        )
+    }
+
+    /** The file's name as Android's file dialog shows it. */
+    private fun displayName(uri: android.net.Uri): String =
+        runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull() ?: "Sicherungsdatei"
+
+    /** Google Play's prominent disclosure before Android's location dialog (Anf. 7.28 PS13). */
+    private var locationDisclosure by mutableStateOf(false)
+
+    /** After the disclosure: once the position is granted, "Immer erlauben" is asked right after (Review 2026-11-18). */
+    private var thenBackground = false
+
     /** Precise position first; "Immer erlauben" can only be asked for afterwards. */
-    private val requestLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refreshPermissions() }
+    private val requestLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        // An empty result is a cancelled request, not an answer: the plan to ask for the background stays.
+        if (result.isNotEmpty()) {
+            val next = thenBackground && result[Manifest.permission.ACCESS_FINE_LOCATION] == true
+            thenBackground = false
+            if (next) return@registerForActivityResult requestPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        }
+        refreshPermissions()
+    }
 
     private val requestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         refreshPermissions()
@@ -95,7 +165,14 @@ class MainActivity : ComponentActivity() {
             handle(intent)
         } else {
             launch = savedInstanceState.getInt(STATE_LAUNCH)
+            thenBackground = savedInstanceState.getBoolean(STATE_THEN_BACKGROUND)
             startRoute = savedInstanceState.getString(STATE_ROUTE) ?: Routes.TODAY
+            // The process ended while the password was asked: ask again for the same file.
+            savedInstanceState.getParcelable(STATE_FILE, android.net.Uri::class.java)?.let { file ->
+                chosenFile = file
+                chosenExport = savedInstanceState.getBoolean(STATE_FILE_EXPORT)
+                if (graph.local.status.value.waiting == null) choose(file, chosenExport)
+            }
         }
         setContent {
             val theme by vm.theme.collectAsStateWithLifecycle()
@@ -108,11 +185,13 @@ class MainActivity : ComponentActivity() {
             val alert by vm.alert.collectAsStateWithLifecycle()
             val places by vm.places.collectAsStateWithLifecycle()
             val arrivalHintSeen by vm.arrivalHintSeen.collectAsStateWithLifecycle()
+            val introSeen by vm.introSeen.collectAsStateWithLifecycle()
             val dwell by vm.dwellMinutes.collectAsStateWithLifecycle()
             val itemsDone by vm.itemsDone.collectAsStateWithLifecycle()
             val reminderSort by vm.reminderSort.collectAsStateWithLifecycle()
             val overview by vm.overview.collectAsStateWithLifecycle()
             val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+            val shopping by vm.shopping.collectAsStateWithLifecycle()
             val blockers by vm.blockers.collectAsStateWithLifecycle()
             val templates by vm.templates.collectAsStateWithLifecycle()
             val snoozeHints by vm.snoozeHints.collectAsStateWithLifecycle()
@@ -138,15 +217,26 @@ class MainActivity : ComponentActivity() {
                             today, reminders.orEmpty(), openByReminder, history, proofs, theme, permissions, prep.orEmpty(), alert, dnd,
                             places = places.orEmpty(), formReady = reminders != null && prep != null && places != null,
                             appVersion = graph.appVersion, arrivalHint = !arrivalHintSeen, dwellMinutes = dwell, itemsDone = itemsDone,
-                            reminderSort = reminderSort, suggestions = suggestions, overview = overview,
+                            reminderSort = reminderSort, suggestions = suggestions, shopping = shopping, overview = overview,
                             blockers = blockers, templates = templates, snoozeHints = snoozeHints,
                             claudeAccess = claudeAccess, cloud = cloud.takeIf { CloudConfig.configured() }, local = local,
+                            // Only on a fresh install: never in front of existing reminders (Anf. 7.28 PS15).
+                            intro = !introSeen && reminders?.isEmpty() == true,
                         ),
                         actions = actions,
                         now = now,
                         zone = ZoneId.systemDefault(),
                         startRoute = startRoute,
                         recorder = { onRecorded -> AudioRecorder("motivation", "● Botschaft aufnehmen", onRecorded) },
+                    )
+                }
+                if (locationDisclosure) {
+                    LocationDisclosureDialog(
+                        onContinue = {
+                            locationDisclosure = false
+                            requestBackgroundLocation()
+                        },
+                        onLater = { locationDisclosure = false },
                     )
                 }
             }
@@ -157,6 +247,11 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_LAUNCH, launch)
         outState.putString(STATE_ROUTE, startRoute)
+        outState.putBoolean(STATE_THEN_BACKGROUND, thenBackground)
+        if (graph.local.status.value.waiting != null) {
+            outState.putParcelable(STATE_FILE, chosenFile)
+            outState.putBoolean(STATE_FILE_EXPORT, chosenExport)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -169,6 +264,15 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         AudioPlayer.stop()
+    }
+
+    /** A mail app with address, subject and maybe a text; without one the address is shown. */
+    private fun openMail(mail: android.content.Intent) {
+        try {
+            startActivity(mail)
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, Contact.NO_MAIL_APP, android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onResume() {
@@ -228,15 +332,28 @@ class MainActivity : ComponentActivity() {
             override fun restore() { graph.cloud.restore() }
             override fun answerRestore(yes: Boolean) = graph.cloud.answerRestore(yes)
             override fun answerBrake(yes: Boolean) = graph.cloud.answerBrake(yes)
-            override fun deleteBackup() { graph.cloud.deleteBackup() }
+            override fun deleteBackup() { graph.cloud.deleteBackup(this@MainActivity) }
             override fun signOut() { graph.cloud.signOut() }
-            override fun deleteCloudData() { graph.cloud.deleteCloudData() }
+            override fun deleteAccount() { graph.cloud.deleteAccount(this@MainActivity) }
+            override fun cancelDeletion() { graph.cloud.cancelDeletion() }
+            override fun resetPhone() { graph.cloud.resetPhone() }
+            override fun askInvitation(identifier: String?) = openMail(Contact.invitation(graph.appVersion, identifier))
         }
         override val local = object : com.avlreminder.ui.screens.LocalActions {
             override fun fromSnapshot(date: java.time.LocalDate) { graph.local.fromSnapshot(date) }
             override fun undo() { graph.local.undo() }
+            override fun exportFile() {
+                createExport.launch(ExportFile.fileName(java.time.LocalDate.now(graph.clock)))
+            }
+            override fun importFile() {
+                // The file has no type Android knows; any file can be chosen, the app checks it.
+                openImport.launch(arrayOf("*/*"))
+            }
+            override fun filePassword(password: CharArray) { graph.local.withPassword(password) }
+            override fun cancelFile() { graph.local.cancelChosen() }
             override fun answer(yes: Boolean) = graph.local.answer(yes)
             override fun dismiss() = graph.local.dismiss()
+            override fun dismissExported() = graph.local.dismissExported()
         }
         override fun answerSnoozeHint(reminderId: Long, choice: SnoozeHintChoice) = vm.answerSnoozeHint(reminderId, choice)
         override fun setArchived(reminderId: Long, archived: Boolean) = vm.setArchived(reminderId, archived)
@@ -244,6 +361,10 @@ class MainActivity : ComponentActivity() {
             vm.addSuggestion(text, important, screen, reminderId)
         override fun updateSuggestion(suggestion: SuggestionEntity) = vm.updateSuggestion(suggestion)
         override fun deleteSuggestion(id: Long) = vm.deleteSuggestion(id)
+        override fun addShopping(text: String, onResult: (ShoppingAdd) -> Unit) = vm.addShopping(text, onResult)
+        override fun setShoppingDone(id: Long, done: Boolean) = vm.setShoppingDone(id, done)
+        override fun deleteShopping(id: Long) = vm.deleteShopping(id)
+        override fun deleteShoppingDone() = vm.deleteShoppingDone()
         override fun discard(occurrenceId: Long) = vm.discard(occurrenceId)
         override fun reopen(occurrenceId: Long) = vm.reopen(occurrenceId) { result ->
             android.widget.Toast.makeText(this@MainActivity, com.avlreminder.alarm.Undo.message(result), android.widget.Toast.LENGTH_LONG).show()
@@ -261,6 +382,9 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent.createChooser(send, "Vorschläge teilen"))
         }
         override fun dismissArrivalHint() = vm.dismissArrivalHint()
+        override fun introDone() = vm.introDone()
+        override fun mailFeedback() = openMail(Contact.mail(graph.appVersion))
+        override fun probeAlarm(onResult: (java.time.LocalDateTime?) -> Unit) = vm.probeAlarm(onResult)
         override fun setPlaceHere(placeId: Long?, name: String, onResult: (PlaceSetResult) -> Unit) {
             if (hasLocation()) {
                 vm.setPlaceHere(placeId, name, onResult)
@@ -272,6 +396,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Precise position first; "Immer erlauben" follows in one go once it is granted. */
+    private fun requestBackgroundLocation() {
+        if (!hasLocation()) {
+            thenBackground = true
+            requestLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        } else {
+            requestPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        }
+    }
+
     private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     private fun openSettings(action: String) {
@@ -280,19 +414,27 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshPermissions() {
         val notifications = getSystemService(NotificationManager::class.java)
-        val power = getSystemService(PowerManager::class.java)
         val blocked = Notifications.channelsBlockedByDnd(this)
         val dndNeeded = vm.reminders.value.orEmpty().any { it.active && it.ignoreDnd }
         val locationNeeded = vm.reminders.value.orEmpty().any { it.active && it.arrival != null }
+        ExactAlarms.refresh(this)
         permissions = listOfNotNull(
+            // The core (Anf. 7.28 PS10): without it alarms come late and do not keep ringing.
+            PermissionItem(
+                ExactAlarms.LABEL, "Kernfunktion: ohne sie klingeln Alarme nicht pünktlich", ExactAlarms.allowed(this),
+                warning = ExactAlarms.WARNING,
+            ) {
+                startActivity(ExactAlarms.settings(this))
+            },
             PermissionItem("Benachrichtigungen", "ohne sie gibt es keinen Alarm", granted(Manifest.permission.POST_NOTIFICATIONS)) {
                 requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             },
             PermissionItem("Vollbild-Alarm", "für strenge Reminder", notifications.canUseFullScreenIntent()) {
                 openSettings(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
             },
-            PermissionItem("Akku nicht optimieren", "damit Android die App nicht schlafen legt", power.isIgnoringBatteryOptimizations(packageName)) {
-                openSettings(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            // Recommended only (Anf. 7.28 PS12): the app works without it, but without guarantee.
+            PermissionItem(Battery.LABEL, Battery.WHY, Battery.exempt(this), required = false) {
+                startActivity(Battery.settings(this))
             },
             PermissionItem("Kamera", "für Foto-Nachweise", granted(Manifest.permission.CAMERA), required = false) {
                 requestPermission.launch(Manifest.permission.CAMERA)
@@ -301,14 +443,11 @@ class MainActivity : ComponentActivity() {
                 requestPermission.launch(Manifest.permission.RECORD_AUDIO)
             },
             // Only asked for when a reminder waits for the arrival at home.
+            // Android's dialog only after the app's own disclosure (Anf. 7.28 PS13, playstore.md P5).
             if (!locationNeeded) null else PermissionItem(
                 "Standort „Immer erlauben“", "für die Ankunft an einem Ort (Standort und WLAN); bleibt auf dem Handy", hasBackgroundLocation(),
             ) {
-                if (!hasLocation()) {
-                    requestLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                } else {
-                    requestPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                }
+                locationDisclosure = true
             },
             // Only asked for when a reminder should ring despite "Nicht stören".
             if (!dndNeeded) null else PermissionItem(

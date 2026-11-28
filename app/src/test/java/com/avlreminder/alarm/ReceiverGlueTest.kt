@@ -33,6 +33,7 @@ import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofenceStatusCodes
 import kotlinx.coroutines.flow.first
 import com.avlreminder.location.WifiReceiver
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetwork
 import com.avlreminder.location.PlaceCheckReceiver
 import com.avlreminder.system.SystemReceiver
@@ -48,6 +49,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.time.Duration
@@ -60,6 +62,9 @@ import java.time.LocalTime
  * notification, alarm service or planned alarm. The engine itself is tested in core; here only
  * the wiring counts, so the checks do not depend on how loud something rings.
  */
+// Auch unter Android 14, dem niedrigsten unterstützten Stand (minSdk 34, playstore.md 3),
+// und unter Android 17, für das die App gebaut ist.
+@Config(sdk = [34, 37])
 @RunWith(AndroidJUnit4::class)
 class ReceiverGlueTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -93,9 +98,9 @@ class ReceiverGlueTest {
     private fun alarmFor(occurrenceId: Long) = Intent(context, AlarmReceiver::class.java)
         .putExtra(AndroidAlarmPort.EXTRA_OCCURRENCE, occurrenceId)
 
-    /** The receivers work asynchronously: waits until [done] holds, at most two seconds. */
+    /** The receivers work asynchronously: waits until [done] holds, at most ten seconds (the CI runner is slower). */
     private fun waitFor(what: String, done: suspend () -> Boolean) = runBlocking {
-        repeat(100) {
+        repeat(500) {
             if (done()) return@runBlocking
             Thread.sleep(20)
             ShadowLooper.idleMainLooper()
@@ -443,9 +448,26 @@ class ReceiverGlueTest {
         assertEquals(today, overview().triggerAtTime)
     }
 
+    // Anf. 7.28 PS10: planned inexact without "Wecker und Erinnerungen", exact again once granted.
+    @Test
+    fun grantingExactAlarmsPlansThemExactAgain() = runBlocking {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val id = repo.saveReminder(reminder())
+        occurrence(id, OccurrenceState.PLANNED, Duration.ofMinutes(-60))
+        graph.rebuild("without permission")
+        assertNull(alarmManager.nextAlarmClock)
+
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        broadcast(Intent(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED).setClass(context, SystemReceiver::class.java))
+        waitFor("planned exact") { alarmManager.nextAlarmClock != null }
+    }
+
     @Test
     fun theManifestDeliversBootTimeAndTimeZoneChangesToTheSystemReceiver() {
-        for (action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
+        for (action in listOf(
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+        )) {
             val receivers = context.packageManager.queryBroadcastReceivers(Intent(action).setPackage(context.packageName), 0)
             // The widget library has its own receiver for app updates.
             assertTrue(action, SystemReceiver::class.java.name in receivers.map { it.activityInfo.name })
