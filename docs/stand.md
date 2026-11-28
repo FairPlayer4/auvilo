@@ -4,12 +4,13 @@ Stand: 2026-11-28. Bei jedem größeren Schritt aktualisieren. Erledigtes steht 
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
-- **V1.4a2** (`versionCode` 37) gebaut, noch nicht installiert: einfache Einkaufsliste,
-  vierter Tab *Einkauf* (Anf. 7.23 E0, design.md 11.7). Enthält V1.4a1. **Migration auf
-  Schema 12** (neue Tabelle `shopping_item`), Sicherung vorher automatisch
-  (`avlreminder-v11-…db`). Erst das Handy, dann die Uhr (gleicher Stand, an der Uhr ändert
-  sich nur das Logo aus V1.4a1). Am Gerät prüfen: Start ohne Fehler, Alarme neu geplant,
-  Artikel eintragen, abhaken, mit anderer Schreibweise zurückholen, *Erledigte entfernen*.
+- **V1.4a2** (`versionCode` 37), am Handy installiert am 2026-11-28 über V1.4a (Debugging
+  über WLAN): einfache Einkaufsliste, vierter Tab *Einkauf* (Anf. 7.23 E0, design.md 11.7),
+  dazu das Logo aus V1.4a1. Migration auf Schema 12, Sicherung
+  `avlreminder-v11-20261128-204121.db`. Start ohne Fehler, Alarme neu geplant, Akku-Ausnahme
+  und *Wecker und Erinnerungen* weiter erteilt, Uhr in der Nähe (`watch nearby=true`).
+  **Uhr noch auf V1.4a** (Kevin: „Uhr erst später“); sie aus demselben Stand nachinstallieren.
+  Gerätetest K49.
 - **V1.4a1** (`versionCode` 36) gebaut, noch nicht installiert: nur das Logo ohne „AVL“,
   Glocke mit Haken (7.28 PS11), auf Handy und Uhr. Keine Migration. Erst das Handy, dann
   die Uhr; am Gerät prüfen: Symbol im Launcher, in den App-Infos und auf der Uhr.
@@ -125,6 +126,7 @@ Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (B
     mit Vorschau) geht ohne Backend ([rueckmeldung-entwurf.md](rueckmeldung-entwurf.md)).
 
 ## Beobachtungen aus der echten Nutzung
+- 2026-11-28, Kevin: „Sitzung hat gut funktioniert“ (Watch-App V1.4a im Alltag).
 - Ein Reminder klingelte am 2026-10-31 in Runden um 11:30 und 12:00; prüfen, ob das zur
   eingestellten Eskalation passt.
 - Morgen-Übersicht steht auf 8:00; vermutlich von Kevin so eingestellt.
