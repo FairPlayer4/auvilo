@@ -1048,6 +1048,17 @@ Vordergrund, nicht Reichweite.
     In der App umgesetzt in V1.3c12: Text „nur auf Einladung“ statt eines Fehlers, Knopf
     *Einladung per E-Mail anfragen* (Betreff „Einladung zum Cloud-Backup“, Kennung im Text),
     Hinweis unter dem Schalter und im Einschalt-Dialog.
+- PS17 **Release-Kandidat aus einem Tag (2026-11-28):** Ein Tag `vX` auf `main` (gleich dem
+  `versionName`) baut in GitHub Actions AAB und APK von Handy- und Watch-App, signiert mit
+  dem Upload-Schlüssel, als Artefakt am Lauf (Kevin: „ich würde gerne eine richtige APK bzw.
+  AAB als Artefakt generieren aus einem Release Tag. Nur als Vorbereitung für Playstore.“).
+  - Nur Vorbereitung: Es wird nichts hochgeladen; Kevins Handy bekommt weiter den lokalen
+    Debug-Build mit `adb install -r` (Kevin: „Auf meinem Handy würde ich weiterhin erstmal
+    lokal installieren“). Die Release-APK hat eine andere Signatur und kommt nicht auf sein
+    Handy, ein Wechsel ginge nur mit Deinstallieren.
+  - Ohne R8 (gleicher Code wie Debug); R8 mit eigenen Regeln und Gerätetest folgt mit B1.
+  - Schlüssel und Server-Werte nur als Secrets im Environment `release`, das nur Tags `v*`
+    erreichen; Einrichtung durch Kevin in playstore.md B2.
 - Was für den Play Store noch fehlt (Prüfung 2026-11-15, ergänzt 2026-11-18 um das
   Backend): [playstore.md](playstore.md).
 - Backend-Stand und was es für die App bedeutet: [backend.md](backend.md); Einbindung des
@@ -1535,6 +1546,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-11-28 | **Release-Kandidat aus einem Tag** (Kevin: „ich würde gerne eine richtige APK bzw. AAB als Artefakt generieren aus einem Release Tag. Nur als Vorbereitung für Playstore.“, nach Empfehlung gegen die Debug-APK aus `main`): Tag `vX` auf `main` → signiertes AAB und APK für Handy und Uhr als Artefakt (`.github/workflows/release.yml`), ohne R8, ohne Upload. Kevins Handy bleibt beim lokalen Debug-Build mit `adb install -r`, weil die Signatur sonst wechselt (7.28 PS17, playstore.md B1–B3, B9) |
 | 2026-11-28 | **Einfache Einkaufsliste vorgezogen als V1.4a2**, vor den Abläufen (Kevin: „Lass uns die Einkaufsliste bauen, das würde mir aktuell sehr helfen“; nach Empfehlung „Ja, so bauen“): eigener Tab, abhaken statt löschen, kein Artikel doppelt, erledigte kommen beim Eintippen zurück (7.23 E0). Geschäfts-Trigger (E2) bleibt eigene Etappe, weil er GPS für fremde Orte braucht (7.30); Geschäftstyp, Uhr (E3), Teilen (E4) und Inventar später |
 | 2026-11-23 | **Umzug nach `FairPlayer4/auvilo`** (7.34, Kevin: „Ja, Umstellung“): Historie bereinigt (OV5) und neu gepusht, Backend nach `FairPlayer4/auvilo-backend`; alte Repos bleiben privat als Archiv. CI wieder auf `develop` und bei PRs, Backend ohne Deploy-Key aus dem öffentlichen Repo (OV6, ersetzt „CI nur nach dem Merge auf `main`“ vom 2026-11-13). Lokale Ordner, `applicationId` und Paketname bleiben |
 | 2026-11-23 | **OV5 vorbereitet** (7.34, Kevin: „rein privates Projekt und ich habe mit dem Arbeitgeber schon ausgemacht das kein Urheberrecht besteht“; „Ja, Probelauf“): Rechte des Arbeitgebers geklärt. Vorschlag: beide Repos neu als `auvilo` und `auvilo-backend`, erst privat, Umstellung und Veröffentlichen an einem Tag. Probelauf grün, mit Gegenprobe, auch für den echten Reminder-Titel (Kevin: „Du darfst meine Reminder Titel sehen (da ist nix kritisches dabei)“; Ziel ist nur, dass er aus der Historie verschwindet) |

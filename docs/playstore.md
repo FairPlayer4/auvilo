@@ -51,16 +51,51 @@ betrifft P4.
 
 | # | Thema | Stand heute | Fehlt |
 |---|---|---|---|
-| B1 | Release-Build | kein `buildTypes`-Block, nur Debug wird gebaut und installiert | Release-Typ mit R8 (`isMinifyEnabled`, `isShrinkResources`), ProGuard-Regeln (Room, Glance, Credentials), Release-Tests auf dem Gerät |
-| B2 | Signatur | Debug-Schlüssel | Upload-Schlüssel erzeugen und sicher verwahren (nicht im Repo; Passwortmanager), Play App Signing, Signatur über Gradle-Properties/CI-Secrets |
-| B3 | Format | APK | Android App Bundle (`bundleRelease`) |
+| B1 | Release-Build | **Release-Typ seit 2026-11-28** (Anf. 7.28 PS17), ohne R8: gleicher Code wie Debug, nur ohne `debuggable` und ohne die Schnittstelle für Claude. Kevins Handy bekommt weiter Debug | R8 (`isMinifyEnabled`, `isShrinkResources`) mit ProGuard-Regeln (Room, Glance, Credentials, Tink, Protobuf, `googleid`, S3), Release-Tests auf dem Gerät, Mapping-Datei zum Artefakt |
+| B2 | Signatur | **Signatur über Gradle-Properties seit 2026-11-28** (`avlUploadStoreFile`, `avlUploadPassword`, Alias `upload`, gleich für Handy und Uhr); in der CI aus den Secrets des Environments `release`. Ohne die Werte bleibt der Release-Build unsigniert, Debug ist nicht berührt | **Kevin:** Upload-Schlüssel erzeugen, verwahren und als Secrets eintragen (unten, *Upload-Schlüssel einrichten*). Play App Signing beim ersten Upload |
+| B3 | Format | **AAB und APK seit 2026-11-28** aus `release.yml` (B9) | nichts; die APK ist für Tester ohne Play und den Emulator |
 | B4 | Variante ohne Backend | Backend-Client fest eingebunden (Composite Build), Cloud-Code in `cloud/` plus 8 Stellen außerhalb | **Entfällt seit 2026-11-18** (Play-Fassung mit Backend, Abschnitt 6). Der Play-Build braucht `../avlreminder-backend` auf dem festen Commit, wie heute die CI. Was für das Backend im Release dazukommt: S3 |
 | B5 | Diagnose-Log | schreibt Titel nach `files/diag` (design.md 13, Ausnahme Entwicklungsphase) | Im Release ohne Titel; Abruf ohne `run-as` (Teilen-Knopf o. ä.), sonst ist es für Fehlersuche bei Testern wertlos |
 | B6 | Schnittstelle für Claude | nur im Debug-Manifest | ok, im Release nicht vorhanden; im Flavor-Aufbau so lassen |
 | B7 | `applicationId` | `com.avlreminder` | **Nach dem ersten Hochladen nicht mehr änderbar.** Vorher entscheiden (siehe N1). Ein Wechsel heißt: neue App neben der Sideload-App, Daten über Export/Backup übertragen |
 | B8 | Versionen | `versionName` „1.3c3-backup5“ | Für den Store ein lesbares Schema; `versionCode` muss über alle Tracks steigen (bleibt wie heute) |
-| B9 | CI | baut Debug nach Merge auf `main` | Release-AAB signiert bauen und optional per Play Developer API in den internen Test hochladen |
+| B9 | CI | `build.yml` baut Debug auf `main`, `develop` und bei PRs (Artefakte `app-debug`, `wear-debug`, 14 Tage; andere Signatur als Kevins Build, also nicht für sein Handy). **Seit 2026-11-28 `release.yml`** (Anf. 7.28 PS17): Ein Tag `vX` auf `main` prüft Version und Tests und baut AAB und APK für Handy und Uhr, signiert mit dem Upload-Schlüssel, als Artefakt `auvilo-vX` (90 Tage, mit `SHA256SUMS.txt`) | Später optional per Play Developer API in den internen Test hochladen; bis dahin lädt Kevin das AAB von Hand hoch |
 | B10 | 16-KB-Seiten | nicht geprüft | CameraX bringt native Bibliotheken mit; mit APK-Analyzer bzw. Lint prüfen, dass sie 16 KB ausgerichtet sind |
+
+**Release-Kandidat aus einem Tag (B9, Anf. 7.28 PS17).** Nach dem Merge nach `main`:
+`git tag v1.4a2 origin/main`, dann `git push origin v1.4a2`. Der Lauf *Release* bricht ab,
+wenn der Tag nicht auf `main` liegt, nicht zum `versionName` von Handy und Uhr passt oder ein
+Secret fehlt. Er baut mit `-PbackendStreng=true`, prüft die Signatur mit `apksigner` und
+schreibt deren SHA-256 ins Log.
+- Die Release-APK kommt **nicht auf Kevins Handy**: andere Signatur als sein Debug-Build,
+  `install -r` scheitert, und Deinstallieren löscht seine Daten. Erst mit dem Wechsel auf die
+  Play-Fassung einmal neu installieren und aus der Sicherungsdatei oder dem Cloud-Backup
+  wiederherstellen.
+- Das Repo ist öffentlich: Jeder angemeldete GitHub-Nutzer kann die Artefakte laden. Darin
+  steht die Server-Adresse, wie später in jeder Store-Fassung; das Cloud-Backup bleibt auf
+  Einladung (S2).
+- „Mit Google anmelden“ geht in der Release-APK erst, wenn der SHA-1 des Upload-Schlüssels
+  im Android-Client des GCP-Projekts steht (S3).
+
+**Upload-Schlüssel einrichten (B2, macht Kevin, einmalig).** Den Schlüssel nicht im Repo
+anlegen; Datei und Passwort in den Passwortmanager. Wer ihn verliert, muss bei Google einen
+neuen Upload-Schlüssel beantragen; wer ihn verrät, ermöglicht fremde Uploads.
+1. Schlüssel erzeugen (PKCS12, Alias `upload`, ein Passwort für beides):
+   `& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore upload.p12 -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=AuViLo-Reminder"`
+2. In GitHub *Settings → Environments → New environment* `release`; unter *Deployment
+   branches and tags* „Selected branches and tags“ mit der Tag-Regel `v*`. So kommen nur
+   Läufe aus solchen Tags an die Secrets. Wer will, setzt sich als *Required reviewer*.
+3. Secrets im Environment (`gh` fragt das Passwort und die Werte ab):
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.p12")) | gh secret set AVL_UPLOAD_KEYSTORE_BASE64 --env release --repo FairPlayer4/auvilo`,
+   dann `gh secret set` für `AVL_UPLOAD_PASSWORD`, `AVL_CLOUD_SERVER_URL` und
+   `AVL_CLOUD_WEB_CLIENT_ID` mit denselben Optionen. Die Server-Werte sind dieselben wie
+   in Kevins `gradle.properties` (cloud-entscheidungen.md, Einrichtung).
+4. Für S3 den SHA-1 ablesen
+   (`& "$env:JAVA_HOME\bin\keytool.exe" -list -v -keystore upload.p12 -alias upload`) und im
+   GCP-Projekt beim Android-Client ergänzen. Danach `upload.p12` vom Rechner löschen.
+
+Lokal geht derselbe Build mit `-PavlUploadStoreFile=… -PavlUploadPassword=…` bzw. ohne beide
+unsigniert (`:app:bundleRelease`); für Kevins Handy bleibt es bei `assembleDebug`.
 
 ## 3. Konto und Testpflicht
 

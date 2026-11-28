@@ -124,4 +124,7 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
   grüner PR-CI mergen, nach dem Merge den Lauf ansehen. Lokal gebaut wird trotzdem vor
   jedem Push, weil daraus die APK fürs Handy entsteht.
   Wird das Repo öffentlich, wieder bei PRs bauen.
+- Release-Kandidat: Ein Tag `vX` auf `main` (gleich dem `versionName`) baut signiertes AAB und
+  APK als Artefakt (`.github/workflows/release.yml`, playstore.md B9). Tags nur nach Kevins Go;
+  die Release-APK kommt nicht auf sein Handy (andere Signatur).
 - Commit-Nachrichten auf Deutsch, Präfix mit Version (z. B. `V1.2b: …`).

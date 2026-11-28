@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Upload-Schlüssel wie in app/build.gradle.kts (playstore.md B2): derselbe für Handy und Uhr.
+val uploadStoreFile = providers.gradleProperty("avlUploadStoreFile").orNull.orEmpty().trim()
+val uploadPassword = providers.gradleProperty("avlUploadPassword").orNull.orEmpty()
+if (uploadStoreFile.isEmpty() != uploadPassword.isEmpty()) {
+    throw GradleException("avlUploadStoreFile und avlUploadPassword nur zusammen setzen")
+}
+
 android {
     // Same applicationId and signing key as the phone app, or the Data Layer does not pair them.
     namespace = "com.avlreminder.wear"
@@ -18,6 +25,26 @@ android {
         targetSdk = 36
         versionCode = 37
         versionName = "1.4a2"
+    }
+
+    signingConfigs {
+        if (uploadStoreFile.isNotEmpty()) {
+            create("upload") {
+                storeFile = file(uploadStoreFile)
+                storeType = "pkcs12"
+                storePassword = uploadPassword
+                keyAlias = "upload"
+                keyPassword = uploadPassword
+            }
+        }
+    }
+
+    buildTypes {
+        // Wie in app/build.gradle.kts: ohne R8 (playstore.md B1).
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("upload")
+        }
     }
 
     buildFeatures {

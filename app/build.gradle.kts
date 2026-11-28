@@ -29,6 +29,16 @@ when {
         throw GradleException("avlCloudWebClientId ist keine OAuth-Client-ID (*.apps.googleusercontent.com)")
 }
 
+// Upload-Schlüssel für den Play Store (playstore.md B2, Anf. 7.28 PS17): PKCS12 mit Alias
+// "upload", nur über Gradle-Properties (in der CI aus den Secrets von release.yml), nie im Repo.
+// Ohne beide Werte bleibt der Release-Build unsigniert; Debug ist davon nicht berührt.
+// Gleicher Block in wear/build.gradle.kts: Handy und Uhr brauchen denselben Schlüssel.
+val uploadStoreFile = providers.gradleProperty("avlUploadStoreFile").orNull.orEmpty().trim()
+val uploadPassword = providers.gradleProperty("avlUploadPassword").orNull.orEmpty()
+if (uploadStoreFile.isEmpty() != uploadPassword.isEmpty()) {
+    throw GradleException("avlUploadStoreFile und avlUploadPassword nur zusammen setzen")
+}
+
 android {
     namespace = "com.avlreminder"
     compileSdk {
@@ -43,6 +53,27 @@ android {
         versionName = "1.4a2"
         buildConfigField("String", "CLOUD_SERVER_URL", "\"$cloudServerUrl\"")
         buildConfigField("String", "CLOUD_WEB_CLIENT_ID", "\"$cloudWebClientId\"")
+    }
+
+    signingConfigs {
+        if (uploadStoreFile.isNotEmpty()) {
+            create("upload") {
+                storeFile = file(uploadStoreFile)
+                storeType = "pkcs12"
+                storePassword = uploadPassword
+                keyAlias = "upload"
+                keyPassword = uploadPassword
+            }
+        }
+    }
+
+    buildTypes {
+        // Release-Kandidat aus einem Tag (release.yml). Ohne R8, bis es eigene Regeln und einen
+        // Gerätetest gibt (playstore.md B1); auf Kevins Handy kommt weiter Debug.
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("upload")
+        }
     }
 
     buildFeatures {

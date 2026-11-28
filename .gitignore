@@ -11,6 +11,7 @@ captures/
 *.aab
 *.keystore
 *.jks
+*.p12
 
 # IDE
 .idea/

@@ -112,7 +112,9 @@ Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (B
 7. **Play-Store-Release** ohne Eile, frühestens mit V2 (7.28 PS5–PS9). Branch-Regel für
    `main` setzt Kevin. Lückenliste vom 2026-11-15: [playstore.md](playstore.md). Name
    „AuViLo-Reminder“ entschieden (7.28 PS11), Anzeigename in V1.3c5, Logo ohne „AVL“ in
-   V1.4a1; `applicationId` und Paket vor dem Antrag.
+   V1.4a1; `applicationId` und Paket vor dem Antrag. Seit 2026-11-28 baut ein Tag `vX` auf
+   `main` signiertes AAB und APK als Artefakt (`release.yml`, 7.28 PS17); vor dem ersten Tag
+   richtet Kevin Upload-Schlüssel und Environment `release` ein (playstore.md B2).
 8. **Vor der Sicherheitsphase** (Backend-Prüfung 2026-11-12; Liste „Vorher fertig“ in
    Backend `docs/b2b-entwurf.md`): Format v2 kommt über `client/`. *Konto löschen* und
    die Displaysperre (SE5) sind in V1.3c2 umgesetzt, A-15 neu in V1.3c3.
