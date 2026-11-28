@@ -10,7 +10,8 @@ anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht 
   `avlreminder-v11-20261128-204121.db`. Start ohne Fehler, Alarme neu geplant, Akku-Ausnahme
   und *Wecker und Erinnerungen* weiter erteilt, Uhr in der Nähe (`watch nearby=true`).
   **Uhr noch auf V1.4a** (Kevin: „Uhr erst später“); sie aus demselben Stand nachinstallieren.
-  Gerätetest K49.
+  Gerätetest K49 am 2026-11-28 bestanden (Kevin: „war erfolgreich“); `diag.log` ohne
+  Artikeltexte und ohne Fehler.
 - **V1.4a1** (`versionCode` 36) gebaut, noch nicht installiert: nur das Logo ohne „AVL“,
   Glocke mit Haken (7.28 PS11), auf Handy und Uhr. Keine Migration. Erst das Handy, dann
   die Uhr; am Gerät prüfen: Symbol im Launcher, in den App-Infos und auf der Uhr.
