@@ -175,8 +175,7 @@ MUTANTS = [
            ("core:com.avlreminder.core.rules.ShoppingTest", "app:com.avlreminder.data.ShoppingStoreTest")),
     Mutant("M27", "Einkaufsliste: abhaken schaltet um, ein zweiter Tipp holt den Artikel zurück (E0b)",
            CORE + "rules/Shopping.kt",
-           "        done == item.done -> item
-",
+           "        done == item.done -> item\n",
            "",
            ("core:com.avlreminder.core.rules.ShoppingTest", "app:com.avlreminder.data.ShoppingStoreTest")),
     Mutant("M28", "Einkaufsliste: ein erledigter Artikel kommt beim Eintippen nicht zurück (E0c)",
