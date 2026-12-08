@@ -488,6 +488,33 @@ schafft oder schaffen will. **[V1.1]**
   **Arbeitsaufgaben**. Der Kern ist die **Erfassung schaffbarer Punkte**: Eine Aufgabe
   muss in Punkte zerlegt sein, die man an einem Tag wirklich schafft. Kevin macht sich
   dazu Gedanken, wenn die Abläufe (7.12) umgesetzt sind; erst dann Entwurf.
+  Begonnen am 2026-12-01 mit C10; ob vor oder nach den Abläufen, ist offen.
+- C10 **Checkliste als Vorrat für Sitzungen** (2026-12-08): Bei Arbeitsaufgaben hat man
+  beim Auslösen nichts fertig, sondern fängt an. Beispiel: Dokumentation zu mehreren
+  Themen, unattraktiv, jeder Punkt braucht seine Zeit. Gilt für Reminder mit Checkliste
+  und Durchführung (7.11); Checklisten ohne Durchführung bleiben, wie sie sind.
+  - C10a **Vorrat statt Runde:** Erledigte Punkte kommen nicht wieder (anders als C5b),
+    neue lassen sich jederzeit anhängen. Ist die Liste leer, ruht der Reminder und fragt
+    „Liste leer – neue Punkte?“.
+  - C10b **Auswahl beim Auslösen:** Alarm und App zeigen die offenen Punkte zum Antippen;
+    man wählt einen oder mehrere, ohne Auswahl ist der oberste vorgeschlagen. Dann
+    *Ich starte jetzt* oder verzögert (C10c). In der Sitzung darf man zwischen den
+    gewählten Punkten wechseln und weitere dazunehmen.
+  - C10c **Verzögerter Start:** *Ich starte in 30 / 60 min* (oder zu einer Uhrzeit) beendet
+    die Eskalation und merkt sich die Auswahl. Zur Startzeit kommt ein Alarm, mindestens so
+    streng wie der Reminder, mit der Auswahl und *Starten* als großem Knopf. Der erste
+    Aufschub zählt wie *Später* (ohne Limit, im Verlauf gezählt), ein weiterer an der
+    Zusage als Verschieben; höchstens bis zur Tagesgrenze. Später dazu: *Start nach Ende
+    der laufenden Sitzung* (eines anderen Reminders).
+  - C10d **Angefangen zählt:** Ein Punkt ist *offen*, *angefangen* (mit der gesammelten
+    Zeit) oder *fertig*. Die Sitzung endet je Punkt mit *fertig* oder *bleibt angefangen*.
+    Der größte Hebel ist, dass man nachweislich angefangen hat und am nächsten Tag
+    weitermacht: Angefangene Punkte stehen bei der nächsten Auswahl oben
+    („Weiter mit …, bisher 35 min“).
+  - C10e **Bewertet wird die Zeit, nicht die Punkte:** Ziel- und Minimum-Dauer der Sitzung
+    (D4), Takt als **Wochenziel** (wichtig, aber nicht zeitkritisch).
+  - C10f **Fortschritt der ganzen Liste** sichtbar (wie viele Punkte erledigt, wie viel
+    Zeit investiert); der Verlauf zeigt die Zeit pro Punkt (C7).
 
 ### 7.14 Galaxy Watch
 Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
@@ -1546,6 +1573,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-08 | **Checkliste als Vorrat für Sitzungen** (7.13 C10; Kevin: „Die Checkliste eignet sich eher als Reminder Sitzung, weil man bei Auslösung des Reminders meistens ja nichts fertig hat, sondern damit startet.“, Punkte auswählen, Start auch verzögert; Antworten auf die Rückfragen: „Vorrat ist hier richtig“, „Ziel- und Minimum-Dauer“, „Der größte Hebel ist das man dokumentiert damit angefangen hat und es z.B. am nächsten Tag fortgesetzt wird.“, „30/60 Minuten wären typisch“, „Wochenziel passt besser“). Offen: Notiz zum Wiedereinstieg, Schätzung pro Punkt, Ziel bei früh erledigter Auswahl, Reihenfolge zu den Abläufen |
 | 2026-11-28 | **Release-Kandidat aus einem Tag** (Kevin: „ich würde gerne eine richtige APK bzw. AAB als Artefakt generieren aus einem Release Tag. Nur als Vorbereitung für Playstore.“, nach Empfehlung gegen die Debug-APK aus `main`): Tag `vX` auf `main` → signiertes AAB und APK für Handy und Uhr als Artefakt (`.github/workflows/release.yml`), ohne R8, ohne Upload. Kevins Handy bleibt beim lokalen Debug-Build mit `adb install -r`, weil die Signatur sonst wechselt (7.28 PS17, playstore.md B1–B3, B9) |
 | 2026-11-28 | **Einfache Einkaufsliste vorgezogen als V1.4a2**, vor den Abläufen (Kevin: „Lass uns die Einkaufsliste bauen, das würde mir aktuell sehr helfen“; nach Empfehlung „Ja, so bauen“): eigener Tab, abhaken statt löschen, kein Artikel doppelt, erledigte kommen beim Eintippen zurück (7.23 E0). Geschäfts-Trigger (E2) bleibt eigene Etappe, weil er GPS für fremde Orte braucht (7.30); Geschäftstyp, Uhr (E3), Teilen (E4) und Inventar später |
 | 2026-11-23 | **Umzug nach `FairPlayer4/auvilo`** (7.34, Kevin: „Ja, Umstellung“): Historie bereinigt (OV5) und neu gepusht, Backend nach `FairPlayer4/auvilo-backend`; alte Repos bleiben privat als Archiv. CI wieder auf `develop` und bei PRs, Backend ohne Deploy-Key aus dem öffentlichen Repo (OV6, ersetzt „CI nur nach dem Merge auf `main`“ vom 2026-11-13). Lokale Ordner, `applicationId` und Paketname bleiben |
