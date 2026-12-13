@@ -85,6 +85,23 @@ jobs:
           cache-provider: basic
           cache-read-only: true
 
+      # Robolectrics Android-Jars aus einem eigenen Cache (tools/robolectric-vorrat.sh): Maven
+      # Central lehnte am 2026-12-13 eines über fünf Minuten lang mit HTTP 429 ab. Wie beim
+      # Gradle-Cache nur lesen (den von main); fehlt er, lädt der Schritt danach die Jars.
+      - name: Robolectric-Versionen
+        id: robolectric
+        run: echo "versionen=$(tools/robolectric-vorrat.sh versionen)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: robolectric-cache
+        with:
+          path: ~/robolectric-vorrat
+          key: robolectric-${{ steps.robolectric.outputs.versionen }}
+
+      - name: Robolectric-Jars laden
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        run: tools/robolectric-vorrat.sh laden "$HOME/robolectric-vorrat"
+
       # Dieselben Tests wie im Build-Workflow, dann die Release-Pakete. Ohne Configuration
       # Cache, weil er die Werte der Properties (hier das Passwort) mitspeichert.
       - name: Tests und Release-Build
@@ -94,6 +111,8 @@ jobs:
           ORG_GRADLE_PROJECT_avlCloudWebClientId: ${{ secrets.AVL_CLOUD_WEB_CLIENT_ID }}
         run: >-
           ./gradlew --no-configuration-cache -PbackendStreng=true
+          -I tools/maven-spiegel.init.gradle.kts
+          "-ProbolectricVorrat=$HOME/robolectric-vorrat"
           :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug
           :wear:testDebugUnitTest :wear:lintDebug
           :app:bundleRelease :app:assembleRelease :wear:bundleRelease :wear:assembleRelease

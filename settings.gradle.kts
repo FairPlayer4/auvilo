@@ -17,6 +17,16 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // CI: Robolectrics Android-Jars kommen aus einem eigenen Vorrat
+        // (tools/robolectric-vorrat.sh), nicht in jedem Lauf von Maven Central (HTTP 429).
+        // Fehlt dort ein Jar, fragt Gradle wie sonst Maven Central. Lokal ohne die Property.
+        providers.gradleProperty("robolectricVorrat").orNull?.let { ordner ->
+            maven {
+                name = "robolectricVorrat"
+                url = uri(file(ordner))
+                content { includeModule("org.robolectric", "android-all-instrumented") }
+            }
+        }
         google()
         mavenCentral()
     }
