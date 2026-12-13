@@ -73,9 +73,33 @@ jobs:
           # Standards („enhanced“, eigene Nutzungsbedingungen), wie im Backend.
           cache-provider: basic
 
+      # Robolectrics Android-Jars aus einem eigenen Cache (tools/robolectric-vorrat.sh): Maven
+      # Central lehnte am 2026-12-13 eines über fünf Minuten lang mit HTTP 429 ab.
+      - name: Robolectric-Versionen
+        id: robolectric
+        run: echo "versionen=$(tools/robolectric-vorrat.sh versionen)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: robolectric-cache
+        with:
+          path: ~/robolectric-vorrat
+          key: robolectric-${{ steps.robolectric.outputs.versionen }}
+
+      - name: Robolectric-Jars laden
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        run: tools/robolectric-vorrat.sh laden "$HOME/robolectric-vorrat"
+
+      # Gleich nach dem Laden speichern, auch wenn der Build danach scheitert (actions/cache
+      # speichert sonst erst am Ende und nur bei Erfolg). Der Schlüssel hängt nur an den Versionen.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/robolectric-vorrat
+          key: robolectric-${{ steps.robolectric.outputs.versionen }}
+
       - name: Build und Tests
         # backendStreng: bricht ab, falls der Backend-Stand nicht zum festgehaltenen passt.
-        run: ./gradlew -PbackendStreng=true :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :wear:testDebugUnitTest :wear:lintDebug :wear:assembleDebug
+        run: ./gradlew -PbackendStreng=true "-ProbolectricVorrat=$HOME/robolectric-vorrat" :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :wear:testDebugUnitTest :wear:lintDebug :wear:assembleDebug
 
       - name: Testberichte
         if: failure()
