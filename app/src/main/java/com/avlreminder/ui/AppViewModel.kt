@@ -4,6 +4,9 @@ import android.widget.Toast
 import com.avlreminder.PlaceSetResult
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewModelScope
 import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.ItemDone
@@ -12,6 +15,9 @@ import com.avlreminder.core.model.Place
 import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.Proof
 import com.avlreminder.core.model.Reminder
+import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.rules.Presets
+import com.avlreminder.ui.screens.Intro
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.AlertSettings
 import com.avlreminder.core.rules.Checklists
@@ -27,6 +33,9 @@ import com.avlreminder.core.usecases.ReminderSort
 import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.core.usecases.Today
 import com.avlreminder.data.OverviewTimes
+import com.avlreminder.core.rules.ShoppingAdd
+import com.avlreminder.core.rules.ShoppingList
+import com.avlreminder.core.rules.ShoppingView
 import com.avlreminder.data.SuggestionEntity
 import com.avlreminder.data.SuggestionStatus
 import com.avlreminder.data.TemplateEntity
@@ -48,6 +57,18 @@ import java.time.ZoneId
 
 /** Screen state straight from the database flows; all changes go through the engine. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
+    companion object {
+        /**
+         * Builds the view model with the activity's own application. Android's default factory keeps
+         * the first application it saw in a static singleton (`AndroidViewModelFactory.getInstance`);
+         * in Robolectric every test has a new one, and the view model read the database of an earlier
+         * test (MainActivityTest, 2026-11-15).
+         */
+        val Factory = viewModelFactory {
+            initializer { AppViewModel(checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])) }
+        }
+    }
+
     private val graph = app.graph
     /** Templates only; everything of the reminders is read through [repo] (Review-Lauf 5, E21). */
     private val dao = graph.db.dao()
@@ -78,6 +99,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     val arrivalHintSeen: StateFlow<Boolean> = state(true, graph.settings.arrivalHintSeen)
+    /** True until read, so the introduction never flashes up for a moment. */
+    val introSeen: StateFlow<Boolean> = state(true, graph.settings.introSeen)
 
 
     val dwellMinutes: StateFlow<Int> = state(com.avlreminder.data.Settings.DEFAULT_DWELL, graph.settings.dwellMinutes)
@@ -126,6 +149,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val reminderSort: StateFlow<ReminderSort> = state(ReminderSort.NEXT_DUE, graph.settings.reminderSort)
 
     val suggestions: StateFlow<List<SuggestionEntity>> = state(emptyList(), graph.db.suggestions().observe())
+
+    /** The shopping list in the order shown (Anf. 7.23 E0). */
+    val shopping: StateFlow<ShoppingView> = state(ShoppingView(emptyList(), emptyList()), graph.shopping.observe().map(ShoppingList::view))
 
     val alert: StateFlow<AlertSettings> = state(AlertSettings(), graph.settings.alert)
 
@@ -209,6 +235,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissArrivalHint() {
         viewModelScope.launch { graph.settings.setArrivalHintSeen() }
+    }
+
+    fun introDone() {
+        viewModelScope.launch { graph.settings.setIntroSeen() }
+    }
+
+    /**
+     * The test alarm of the introduction (Anf. 7.28 PS15), built by [Presets.probe]; [onResult]
+     * gets its time, or null if the engine refused it.
+     */
+    fun probeAlarm(onResult: (LocalDateTime?) -> Unit) {
+        viewModelScope.launch {
+            val now = graph.now()
+            val probe = Presets.probe(Intro.PROBE_TITLE, now, zone)
+            val result = graph.withEngine { it.save(probe, emptyList()) }
+            if (result is SaveResult.Invalid) rejected(result.problems)
+            onResult((probe.schedule as Schedule.Once).at.takeIf { result is SaveResult.Saved })
+        }
     }
 
     /** The geofences are registered again with the new time. */
@@ -299,6 +343,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val statusAt = if (old?.status == suggestion.status) suggestion.statusAt
         else if (suggestion.status == SuggestionStatus.OPEN) null else graph.now()
         viewModelScope.launch { graph.db.suggestions().update(suggestion.copy(text = suggestion.text.trim(), statusAt = statusAt)) }
+    }
+
+    /** [onResult] says whether it was new, came back or was there already (E0c). */
+    fun addShopping(text: String, onResult: (ShoppingAdd) -> Unit) {
+        viewModelScope.launch { onResult(graph.shopping.add(text)) }
+    }
+
+    fun setShoppingDone(id: Long, done: Boolean) {
+        viewModelScope.launch { graph.shopping.setDone(id, done) }
+    }
+
+    fun deleteShopping(id: Long) {
+        viewModelScope.launch { graph.shopping.delete(id) }
+    }
+
+    fun deleteShoppingDone() {
+        viewModelScope.launch { graph.shopping.deleteDone() }
     }
 
     fun deleteSuggestion(id: Long) {

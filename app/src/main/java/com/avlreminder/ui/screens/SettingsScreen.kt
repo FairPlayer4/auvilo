@@ -48,10 +48,12 @@ import com.avlreminder.data.TemplateEntity
 import com.avlreminder.data.ThemeMode
 import com.avlreminder.ui.AvlIcons
 import com.avlreminder.ui.Format
+import com.avlreminder.system.Contact
 import com.avlreminder.ui.SectionTitle
 import com.avlreminder.ui.TimeDialog
+import com.avlreminder.ui.rememberBusy
 import com.avlreminder.ui.theme.Avl
-import java.time.Duration
+import com.avlreminder.core.rules.PauseLength
 import com.avlreminder.SystemZoneClock
 import java.time.Instant
 import java.time.LocalTime
@@ -64,6 +66,8 @@ data class PermissionItem(
     val granted: Boolean,
     /** Missing required permissions are shown as a warning on "Heute". */
     val required: Boolean = true,
+    /** For the app's core: shown on "Heute" instead of the general warning, a tap asks right away. */
+    val warning: String? = null,
     val request: () -> Unit,
 )
 
@@ -85,6 +89,10 @@ fun SettingsScreen(
     onDwell: (Int) -> Unit = {},
     openSuggestions: Int = 0,
     onSuggestions: () -> Unit = {},
+    /** "Einstieg zeigen" (Anf. 7.28 PS15). */
+    onIntro: () -> Unit = {},
+    /** "Rückmeldung per E-Mail" (PS15). */
+    onMail: () -> Unit = {},
     overview: OverviewTimes = OverviewTimes(),
     onOverview: (OverviewTimes) -> Unit = {},
     templates: List<TemplateEntity> = emptyList(),
@@ -115,6 +123,16 @@ fun SettingsScreen(
                 Column(Modifier.padding(16.dp)) {
                     Text(if (openSuggestions == 0) "Keine offenen Vorschläge" else "$openSuggestions offen", color = c.text, fontSize = 15.sp)
                     TextButton(onClick = onSuggestions) { Text("Vorschläge ansehen", color = c.accent) }
+                }
+            }
+
+            SectionTitle("Hilfe")
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Was die App kann, die Berechtigungen der Reihe nach und ein Probealarm.", color = c.muted, fontSize = 13.sp)
+                    TextButton(onClick = onIntro, Modifier.testTag("showIntro")) { Text("Einstieg zeigen", color = c.accent) }
+                    Text("Fragen, Ideen, Fehler: ${Contact.EMAIL}", Modifier.padding(top = 8.dp), color = c.muted, fontSize = 13.sp)
+                    TextButton(onClick = onMail, Modifier.testTag("mailFeedback")) { Text("Rückmeldung per E-Mail", color = c.accent) }
                 }
             }
 
@@ -260,18 +278,25 @@ fun SettingsScreen(
             Card {
                 permissions.forEachIndexed { i, p ->
                     if (i > 0) HorizontalDivider(color = c.line)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(p.label, color = c.text, fontSize = 15.sp)
-                            Text(p.why, color = c.muted, fontSize = 13.sp)
-                        }
-                        if (p.granted) Text("erteilt", color = c.muted, fontSize = 14.sp)
-                        else TextButton(onClick = p.request) { Text("Erteilen", color = c.accent, fontWeight = FontWeight.SemiBold) }
-                    }
+                    PermissionRow(p)
                 }
             }
-            Text("AVL-Reminder $version", Modifier.padding(vertical = 24.dp, horizontal = 4.dp), color = c.muted, fontSize = 12.sp)
+            Text("AuViLo-Reminder $version", Modifier.padding(vertical = 24.dp, horizontal = 4.dp), color = c.muted, fontSize = 12.sp)
         }
+    }
+}
+
+/** One permission: what and what for, "erteilt" or a button; also in the introduction (PS15). */
+@Composable
+fun PermissionRow(p: PermissionItem) {
+    val c = Avl.colors
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(p.label, color = c.text, fontSize = 15.sp)
+            Text(p.why, color = c.muted, fontSize = 13.sp)
+        }
+        if (p.granted) Text("erteilt", color = c.muted, fontSize = 14.sp)
+        else TextButton(onClick = p.request, Modifier.testTag("grant:${p.label}")) { Text("Erteilen", color = c.accent, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -345,11 +370,11 @@ private fun PauseSetting(alert: AlertSettings, onPause: (Instant?) -> Unit, now:
             Text("Alle Alarme pausieren", color = c.text, fontSize = 15.sp)
             FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    Triple("1 Stunde", "pause1h", { n: Instant -> n.plus(Duration.ofHours(1)) }),
-                    Triple("bis morgen früh", "pauseMorning", { n: Instant -> AlarmPause.untilMorning(n, zone) }),
-                    Triple("bis ich einschalte", "pauseForGood", { _: Instant -> AlertSettings.PAUSED_FOR_GOOD }),
-                ).forEach { (label, tag, end) ->
-                    OutlinedButton(onClick = { asking = label to end(SystemZoneClock.instant()) }, Modifier.testTag(tag)) { Text(label) }
+                    Triple("1 Stunde", "pause1h", PauseLength.HOUR),
+                    Triple("bis morgen früh", "pauseMorning", PauseLength.MORNING),
+                    Triple("bis ich einschalte", "pauseForGood", PauseLength.FOR_GOOD),
+                ).forEach { (label, tag, length) ->
+                    OutlinedButton(onClick = { asking = label to length.until(SystemZoneClock.instant(), zone) }, Modifier.testTag(tag)) { Text(label) }
                 }
             }
             Text(
@@ -395,7 +420,7 @@ private fun TimeSetting(
  * connected WLAN with all its access points. [fixedName] null: the name can be typed.
  */
 @Composable
-private fun PlaceSetting(
+internal fun PlaceSetting(
     place: Place?,
     fixedName: String?,
     onSetPlace: (Long?, String, (PlaceSetResult) -> Unit) -> Unit,
@@ -404,6 +429,7 @@ private fun PlaceSetting(
     val c = Avl.colors
     var name by remember(place?.id) { mutableStateOf(place?.name.orEmpty()) }
     var status by remember { mutableStateOf<String?>(null) }
+    val setting = rememberBusy()
     Column(modifier) {
         if (fixedName != null) {
             Text(fixedName, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -416,11 +442,13 @@ private fun PlaceSetting(
         Text(describe(place), color = c.muted, fontSize = 13.sp)
         TextButton(
             onClick = {
-                status = "Standort und WLAN werden bestimmt …"
-                onSetPlace(place?.id, fixedName ?: name) { status = message(it) }
+                setting.run { done ->
+                    status = "Standort und WLAN werden bestimmt …"
+                    onSetPlace(place?.id, fixedName ?: name) { done(); status = message(it) }
+                }
             },
             Modifier.testTag("setPlace${place?.id ?: "New"}"),
-            enabled = fixedName != null || name.isNotBlank(),
+            enabled = (fixedName != null || name.isNotBlank()) && !setting.busy,
         ) { Text(if (place == null) "Hier festlegen" else "Neu festlegen: hier", color = c.accent) }
         status?.let { Text(it, color = c.muted, fontSize = 13.sp) }
     }

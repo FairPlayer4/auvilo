@@ -255,6 +255,11 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
 - N1 Einfaches Quittieren – für reine Erinnerungen **[V1]**
 - N2 **Foto-Nachweis**, nur mit der App-Kamera aufgenommen (nicht aus der Galerie),
   mit Zeitstempel **[V1]**
+  - N2a **Auslösen mit den Lautstärketasten** wie in der Kamera-App (2026-11-16):
+    Leiser und Lauter lösen aus, solange die Kamera des Nachweises zu sehen ist
+    (mindestens zur Hälfte, nicht weggescrollt; Review-Lauf 7, 2026-11-19);
+    Gedrückthalten gibt ein Foto. Die Lautstärke ändert sich dabei nicht, auch nicht
+    die des Alarmtons. Ohne Kamera wirken die Tasten wie gewohnt. Umgesetzt in V1.3c10.
 - N4 **Ortsnachweis**: Standort beim Nachweis wird gespeichert und optional gegen
   einen erwarteten Ort geprüft (kombinierbar mit Foto) **[später]** (2026-11-05: in
   V1 nicht umgesetzt und nicht vermisst; kommt frühestens mit den Orten aus 7.29)
@@ -332,7 +337,8 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
 - O2 Rückblick ist Teil der Übersicht (Tag; Woche/Monat in der Statistik) **[V1]**
 
 ### 7.9 Bedienung
-- **Widget**: ein Klick → direkt in die Reminder-Erstellung **[V1]**
+- **Widget**: ein Klick → direkt in die Reminder-Erstellung **[V1]**; dazu die
+  Schnellerinnerung mit *+5 / +20 / +60* und Sprache (7.35)
 - **Vorlagen / Strenge-Stufen**, die Eskalation, Nachweis und Limits bündeln
   (Startwerte, Refinement mit der Nutzung): **[V1]**
   - *locker*: Banner + Vibration, alle 10 min wiederholt, Quittieren, Verschieben unbegrenzt
@@ -477,6 +483,11 @@ schafft oder schaffen will. **[V1.1]**
   offenen Termin wie *Vorab erledigen*; *Fertig für jetzt – Termin bleibt* geht ohne
   Abschluss zurück, der nächste Zeitpunkt ändert sich nicht. Im Alarm sind die Punkte
   schlichte Zeilen (kleiner Radius, mehrzeilig), damit lange Punkte lesbar bleiben.
+- C9 **Checklisten überarbeiten** (2026-11-21) **[nach den Abläufen]**: Checklisten sind
+  zu unattraktiv, die Bedienung soll besser werden. Es geht vor allem um Reminder für
+  **Arbeitsaufgaben**. Der Kern ist die **Erfassung schaffbarer Punkte**: Eine Aufgabe
+  muss in Punkte zerlegt sein, die man an einem Tag wirklich schafft. Kevin macht sich
+  dazu Gedanken, wenn die Abläufe (7.12) umgesetzt sind; erst dann Entwurf.
 
 ### 7.14 Galaxy Watch
 Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
@@ -498,7 +509,11 @@ Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
 - G4 Foto-Nachweis bleibt auf dem Handy; die Uhr verweist darauf.
 - **Eigene Watch-App [V1.4]:** Die Uhr ist der beste Hebel für laufende Reminder,
   besonders wenn das Handy weiter weg liegt (Training). Ziel: eine Sitzung komplett
-  von der Uhr aus bedienen können.
+  von der Uhr aus bedienen können. Die Benachrichtigungen reichen für die allgemeinen
+  Reminder, für eine gute Sitzung nicht (Kevin, 2026-11-21).
+  **Erste Etappe V1.4a:** die Sitzung ohne Schritte (G5, G6, *Ich starte jetzt* aus G7,
+  G8, G9, G10); Schritte kommen mit den Abläufen (V1.4b), Checklisten-Punkte nach ihrer
+  Überarbeitung (7.13 C9), Audio (G8b) danach. Umgesetzt in design.md 17.
   - G5 Laufende Sitzung als eigene Ansicht: Timer, aktueller Schritt, Pausen-Countdown,
     große Knöpfe für *Fertig* / *Nächster Schritt* / *Pause verlängern*.
   - G6 Nachfragen (7.11) und Signale (A4) direkt auf der Uhr, ohne dass das Handy
@@ -512,6 +527,9 @@ Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
     Knopfdrücke zurück und vibriert auf Befehl. Countdowns rechnet die Uhr nur für die
     Anzeige aus Startzeit und Dauer. Ohne Verbindung zeigt die Uhr das deutlich an;
     die Sitzung läuft auf dem Handy weiter.
+  - G9b **Nur in der Nähe** (2026-11-21): Die Watch-App funktioniert nur, wenn das Handy
+    in der Nähe ist (Bluetooth); nichts von ihr geht über Googles Server. Die Watch-App
+    ist optional: Ohne sie bleibt alles wie heute.
   - G10 **Während ein Reminder läuft, muss man das Handy nie in die Hand nehmen.**
     Jede Aktion einer laufenden Sitzung (inkl. Nachfragen und letzter Reminder aus D5)
     ist auf der Uhr möglich. Nur Foto-Nachweis bleibt am Handy.
@@ -722,6 +740,23 @@ warten) und ist keine eigenständige Verwaltungs-App. **[V3 – vielleicht nie]*
   importiert nur das Ergebnis. Das liegt in der Verantwortung des Nutzers, nicht
   der App. Import mit Vorschau und Bestätigung.
 - **Einkaufsliste:**
+  - E0 **Einfache Fassung vorgezogen** (Kevin, 2026-11-28: „würde mir aktuell sehr
+    helfen“) **[V1.4a2]**: eine Liste nur für einen selbst, ohne Inventar, Geschäfte,
+    Uhr und Teilen. Eigener Tab *Einkauf*.
+    - E0a **Schnell eintragen:** ein Feld oben; Enter oder *+* trägt ein, das Feld
+      bleibt offen für den nächsten Artikel. Menge steht im Text („2× Milch“).
+    - E0b **Abhaken statt löschen:** Antippen hakt ab, der Artikel rutscht nach unten
+      unter *Erledigt* (zuletzt abgehakt zuerst). Ein Fehltipp ist mit einem zweiten
+      Tipp behoben: Antippen unter *Erledigt* setzt ihn wieder auf die Liste.
+    - E0c **Kein Artikel doppelt:** Ist ein Artikel mit gleichem Text schon offen,
+      kommt er nicht noch einmal dazu; steht er unter *Erledigt*, kommt er von dort
+      zurück. Groß- und Kleinschreibung und Leerzeichen zählen nicht. So werden die
+      erledigten Artikel zur Liste der häufigen Einkäufe.
+    - E0d **Löschen:** einzeln unter *Erledigt* (×) oder alle erledigten mit
+      *Erledigte entfernen* nach Rückfrage.
+    - Artikel sind privat wie Reminder-Inhalte (8.4): nicht ins Diagnose-Log, nicht in
+      die exportierten Testdaten; im Cloud-Backup und in der Sicherungsdatei sind sie
+      dabei.
   - E1 Einkaufsliste in der App; Artikel kommen von Hand, aus dem Inventar (I5) oder
     aus Remindern.
   - E2 **Geschäfts-Trigger** (wie der Trigger für Zuhause, T2): Ankunft in einem
@@ -760,7 +795,8 @@ deshalb dort festhalten, wo sie auffallen. **[V1.2]**
   einfacher Text (Markdown-Liste mit Kontext). Kevin entscheidet selbst, wohin der
   Text geht.
 - VV6 Die Vorschläge bleiben **lokal** in der App-Datenbank (wie 8.4) und sind im
-  Backup vor Migrationen enthalten. Es gibt keinen automatischen Versand.
+  Backup vor Migrationen enthalten. Es gibt keinen automatischen Versand. Senden an den
+  Entwickler kommt mit 7.36 (2026-11-18), nur mit Zustimmung je Sendung.
 
 ### 7.25 Aus den Vorschlägen (2026-10-31)
 Kevins erste Vorschläge aus der App. Sofort umgesetzt (V1.2b): Uhrzeiten in den
@@ -876,7 +912,8 @@ dazugekommen; Kevin sammelt jetzt erst einmal mit aktiver Nutzung.
 Ziel ist, einmal den kompletten Weg zu gehen: eine offizielle App im Play Store mit
 sehr kleiner Zielgruppe, mit Backend und vollem EU-Datenschutz. Lernen steht im
 Vordergrund, nicht Reichweite.
-- PS1 **Play Store** statt nur Sideload. **Android 17 bleibt Minimum** (8.1).
+- PS1 **Play Store** statt nur Sideload. Minimum ist **Android 14** (8.1; bis 2026-11-15
+  Android 17).
 - PS2 **Backend** entsteht parallel in einem eigenen Repository (Entscheidung vom
   2026-11-01) und dient später als **Backup** und **Sync** mit anderen (7.18).
 - PS3 **EU-Datenschutz (DSGVO)** vollständig: Datenschutzerklärung, Hosting in der EU,
@@ -910,6 +947,120 @@ Vordergrund, nicht Reichweite.
   (2026-11-02)** – Android-Sandbox, dateibasierte Verschlüsselung und `allowBackup=false`
   reichen; der Play-Store-Release ist ein Release-Build (nicht debuggable, kein
   `run-as`). Kein SQLCipher, solange kein konkreter Fall übrig bleibt.
+- PS10 **Positionierung als Wecker und Timer (2026-11-15):** Die App ist im Kern ein
+  Wecker (klingelt über den Alarm-Kanal, im Vollbild, bis man reagiert) und mit den
+  Sitzungen (7.11) ein Timer; später kommt ein gemeinsamer Kalender dazu (7.18). So
+  beschreibt sie auch der Store-Eintrag, nicht als To-do-App mit Erinnerungen.
+  - Exakte Alarme: Ein zusätzlicher Einrichtungsschritt (`SCHEDULE_EXACT_ALARM`, vom
+    Nutzer in *Alarme & Erinnerungen* erteilt) stört weder Kevin noch die Zielgruppe,
+    solange die Kernfunktion nicht schlechter wird. Damit hängt der Store nicht an der
+    Prüfung von `USE_EXACT_ALARM` (playstore.md P1).
+  - Fehlt die Erlaubnis, muss die App klar sagen, dass sie dann nicht richtig funktioniert
+    (Kernfunktion): auf *Heute* mit dem, was dann nicht geht (Alarme bis zu einer Stunde zu
+    spät, kein Dauer-Alarm), ein Tippen führt direkt zum Schalter; plant die App ohne
+    Erlaubnis, sagt es eine Benachrichtigung. Umgesetzt in V1.3c4.
+  - **Bekannte Grenzen** (Kevin, 2026-11-19, Review-Lauf 7): Ohne die Erlaubnis gibt es
+    kein Vollbild, strenge Alarme kommen nur als Banner („Das ist ein Kernfeature und wir
+    müssen nicht dafür sorgen, dass die App gut funktioniert, wenn es ausgeschaltet ist“).
+    Nach einem Neustart klingelt nichts, bis das Handy einmal entsperrt ist („Das ist eh
+    kein guter Zustand“); danach gilt dasselbe wie nach „Handy aus“ (design.md 12).
+- PS11 **Name „AuViLo-Reminder“ (2026-11-15):** **Au**dio-**Vi**suell-**Lo**kation, die
+  Bedeutung von „AVL“ bleibt, das Zeichen der AVL List GmbH fällt weg (playstore.md N1).
+  Kevin hat geprüft, dass der Name in der EU nicht eingetragen ist.
+  - Jetzt nur der Anzeigename (App-Name im Launcher, Widget, Versionszeile in den
+    Einstellungen), damit die Sideload-App per `adb install -r` weiterläuft. Umgesetzt in
+    V1.3c5.
+  - Vor einem Play-Store-Antrag der Rest: `applicationId`, Namespace und Paket
+    `com.avlreminder`, Repo- und Dateinamen (playstore.md B7, N1).
+  - Logo ohne „AVL“ (2026-11-21, Kevin: „A übernehmen“): Glocke mit Haken, auf Handy und
+    Uhr, umgesetzt in V1.4a1 (`docs/logo-entwuerfe.html`, Vorschlag A).
+  - Eine Marke (Wortmarke „AuViLo“) meldet Kevin wahrscheinlich an, wenn der Play Store
+    wirklich kommt; die Namenssitzung empfiehlt dafür das DPMA, Klassen 9 und 42.
+- PS12 **Akku-Optimierung nur empfohlen (2026-11-15):** Die App soll auch mit
+  Akku-Optimierung funktionieren, nur ohne Garantie (Alarme über `setAlarmClock` wecken auch
+  aus Doze). Deshalb kein Pflichtpunkt und keine Warnung auf *Heute*, sondern eine Empfehlung
+  in der Berechtigungsliste mit diesem Hinweis. Kein direkter Dialog mehr
+  (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` ist im Play Store für Wecker nicht zulässig); der
+  Knopf öffnet die App-Info, dort *Akku → Nicht eingeschränkt*. In allen Builds, damit der
+  Sideload den Store-Weg testet (playstore.md P4). Umgesetzt in V1.3c6.
+- PS13 **Standort im Hintergrund bleibt, mit Begründung (2026-11-15):** Die Orterkennung
+  läuft heute vor allem über das WLAN (7.29); der Geofence per Standort ist gut, aber nicht
+  unbedingt nötig und muss ohnehin noch überarbeitet werden (7.30). Die Play-Fassung behält
+  `ACCESS_BACKGROUND_LOCATION` und begründet ihn bei der Einreichung mit der Ankunft am Ort
+  (Entwurf: playstore-erklaerungen.md P5). Gestrichen wird erst bei einer Ablehnung.
+  - Achtung: Auch das WLAN braucht „Immer erlauben“. Android gibt BSSID und SSID nur mit
+    Standort-Berechtigung heraus, im Hintergrund nur mit „Immer erlauben“ (design.md 6,
+    WLAN). Streichen hieße deshalb: Ankunft am Ort im Play-Build ganz aus, nicht nur der
+    Geofence.
+  - Die auffällige Offenlegung kommt vor Androids Dialog: Tippt man in der
+    Berechtigungsliste auf *Standort „Immer erlauben“*, erklärt erst ein eigener Hinweis
+    (Standort und WLAN, auch wenn die App geschlossen ist, bleibt auf dem Handy), dann fragt
+    Android; *Nicht jetzt* fragt nichts. Umgesetzt in V1.3c7.
+  - Androids erster Dialog bietet kein „Immer erlauben“. Nach der Zusage zum Standort fragt
+    die App deshalb gleich nach dem im Hintergrund, und der Hinweis nennt beide Schritte
+    (Review-Lauf 7, 2026-11-19). Umgesetzt in V1.3c13.
+- PS14 **Sicherungsdatei: Export und Import (2026-11-15):** Daten und Einstellungen lassen
+  sich als Datei exportieren und wieder importieren (*Einstellungen → Lokale Kopien →
+  Sicherungsdatei*), ohne Backend. Gedacht für Tester ohne Cloud-Backup, als zusätzliche
+  Sicherung und für den Umzug, falls sich die `applicationId` ändert (playstore.md N1, N4).
+  - Die Datei ist mit einem **eigenen Passwort** verschlüsselt (mindestens 12 Zeichen,
+    zweimal eingeben), weil sie das Handy verlässt (8.4). Ohne Passwort ist sie nicht zu
+    öffnen; die App merkt sich das Passwort nicht.
+  - Erst wählt man die Datei in Androids Dateidialog, dann das Passwort in der App. So geht
+    beim Neuaufbau der App nichts verloren. Bei Abbruch oder Fehler löscht die App die
+    angelegte Datei (Review-Lauf 7, 2026-11-19). Umgesetzt in V1.3c13.
+  - **Ohne Fotos und Audio** (wie das Cloud-Backup); ob sie später dazukommen, entscheidet
+    Kevin nach dem Gerätetest.
+  - Importieren fragt wie jedes Wiederherstellen: Vergleich, Rückfrage, Tausch beim
+    nächsten Start, vorher eine Tageskopie zum Rückgängigmachen (W-5, W-6).
+  - Umgesetzt in V1.3c8.
+- PS15 **Einstieg für Tester (2026-11-15):** Nach einer frischen Installation zeigt die App
+  einen kurzen Einstieg in vier Seiten (playstore.md N3, passt zu PS6): was die App macht
+  (klingelt, bis man reagiert; Strenge pro Reminder; Notaus; Daten bleiben auf dem Handy),
+  die Berechtigungen der Reihe nach mit ihrem Zweck (nötige zuerst, die übrigen „später“),
+  ein Probealarm und der erste Reminder, dazu wohin Rückmeldungen gehen.
+  - Von selbst nur, solange es keinen Reminder gibt und der Einstieg nie beendet wurde; auf
+    Kevins Handy kommt er nach dem Update nicht. *Überspringen*, *Fertig*, Zurück und
+    *Ersten Reminder anlegen* beenden ihn.
+  - **Wiederholbar** (Kevin: „Am besten mit Knopf zum Triggern“): *Einstellungen → Hilfe →
+    Einstieg zeigen*, jederzeit.
+  - **Probealarm:** legt einen normalen Einmal-Reminder „Probealarm“ an (Art
+    *Dokumentieren*, also ohne Startklar-Fragen), in ein bis zwei Minuten (zwei Minuten
+    nach Beginn der laufenden Minute); er klingelt wie jeder Reminder und bleibt danach im
+    Verlauf. Ist *Notaus* an, sagt die Seite, dass er stumm bliebe (Review-Lauf 7).
+  - **Rückmeldung:** über *Verbesserung vorschlagen* (Glühbirne, 7.24) und *Teilen*, dazu
+    *Rückmeldung per E-Mail* (Seite 4 und *Einstellungen → Hilfe*) an die öffentliche
+    Kontaktadresse `kevin.bartik@gmail.com`, mit festem Betreff samt Version zum Filtern.
+    Dieselbe Adresse gilt für Store-Eintrag und Datenschutzerklärung (Kevin, 2026-11-15).
+  - Umgesetzt in V1.3c9.
+- PS16 **Play-Fassung mit Cloud-Backup (2026-11-18):** Die erste Play-Fassung bringt das
+  Backend mit; es ist schon auf DSGVO und Ende-zu-Ende-Verschlüsselung ausgelegt (Kevin:
+  „Playstore wird eh noch dauern und daher würde ich das gerne gleich mitnehmen.“).
+  Ersetzt die Annahme „ohne Backend“ in playstore.md; die Variante ohne Backend (B4)
+  entfällt. Was dazukommt, steht in playstore.md Abschnitt 6 (S1–S12): Sicherheitsphase,
+  Freigabe der Anmeldung, Release-Client für
+  „Mit Google anmelden“, Löschseite im Web, gemeinsame Datenschutzerklärung,
+  Prüferzugang, Datensicherheit mit Metadaten.
+  - **Anmeldung auf Einladung** (Kevin, 2026-11-18): Das Cloud-Backup nutzt nur, wer auf der
+    Freigabeliste des Backends steht, im geschlossenen Test und in der Produktion. Alle
+    anderen nutzen die App ohne Cloud; die App sagt ihnen das und bietet an, die Kennung per
+    E-Mail zu schicken. Offen frühestens nach Backend B6 mit Play Integrity (playstore.md S2).
+    In der App umgesetzt in V1.3c12: Text „nur auf Einladung“ statt eines Fehlers, Knopf
+    *Einladung per E-Mail anfragen* (Betreff „Einladung zum Cloud-Backup“, Kennung im Text),
+    Hinweis unter dem Schalter und im Einschalt-Dialog.
+- PS17 **Release-Kandidat aus einem Tag (2026-11-28):** Ein Tag `vX` auf `main` (gleich dem
+  `versionName`) baut in GitHub Actions AAB und APK von Handy- und Watch-App, signiert mit
+  dem Upload-Schlüssel, als Artefakt am Lauf (Kevin: „ich würde gerne eine richtige APK bzw.
+  AAB als Artefakt generieren aus einem Release Tag. Nur als Vorbereitung für Playstore.“).
+  - Nur Vorbereitung: Es wird nichts hochgeladen; Kevins Handy bekommt weiter den lokalen
+    Debug-Build mit `adb install -r` (Kevin: „Auf meinem Handy würde ich weiterhin erstmal
+    lokal installieren“). Die Release-APK hat eine andere Signatur und kommt nicht auf sein
+    Handy, ein Wechsel ginge nur mit Deinstallieren.
+  - Ohne R8 (gleicher Code wie Debug); R8 mit eigenen Regeln und Gerätetest folgt mit B1.
+  - Schlüssel und Server-Werte nur als Secrets im Environment `release`, das nur Tags `v*`
+    erreichen; Einrichtung durch Kevin in playstore.md B2.
+- Was für den Play Store noch fehlt (Prüfung 2026-11-15, ergänzt 2026-11-18 um das
+  Backend): [playstore.md](playstore.md).
 - Backend-Stand und was es für die App bedeutet: [backend.md](backend.md); Einbindung des
   Cloud-Backups: [cloud-entscheidungen.md](cloud-entscheidungen.md) (bestätigt 2026-11-07).
 
@@ -1093,13 +1244,16 @@ vorher schieben oder auslassen können, wie man Checklisten-Punkte vorab abhakt.
 ### 7.33 Wiederherstellungsschlüssel im Passwortdienst (2026-11-08)
 Beim ersten Gerätetest war das Aufschreiben des Wiederherstellungsschlüssels umständlich
 (langen Code abtippen). Die App soll das Sichern deshalb selbst anbieten.
-- WS1 **Auf Knopfdruck angeboten** (geändert 2026-11-12, vorher automatisch): Zeigt die
-  App einen neuen Wiederherstellungsschlüssel, ist „aufgeschrieben“ der Hauptweg (Papier
-  ist der Standard). *Im Passwortmanager speichern* nennt vorher die Folge (WS4) und
-  öffnet dann den Speicher-Dialog des Passwortdienstes (Credential Manager,
+- WS1 **Auf Knopfdruck angeboten** (geändert 2026-11-12, vorher automatisch; Hauptweg
+  wieder seit 2026-11-15): Zeigt die App einen neuen Wiederherstellungsschlüssel, ist
+  *Im Passwortmanager speichern* der Hauptknopf: Ein Ende-zu-Ende-verschlüsselter
+  Passwortmanager geht nicht so leicht verloren wie Papier, weil man ihn regelmäßig nutzt.
+  Der Knopf zeigt vorher den Hinweis (WS4) und öffnet erst nach *Speichern* den
+  Speicher-Dialog des Passwortdienstes (Credential Manager,
   `CreatePasswordRequest`; Standard ist der Google Passwortmanager, andere Dienste wie
   Bitwarden gehen genauso). Name: „avlreminder Wiederherstellung“, als Nutzername das
-  Konto-Pseudonym. Gespeichert → fertig, eine Bestätigung genügt.
+  Konto-Pseudonym. Gespeichert → fertig, eine Bestätigung genügt. Ohne Passwortmanager:
+  *auf Papier aufgeschrieben* mit Rückfrage. Von selbst öffnet sich kein Speicher-Dialog.
 - WS2 **Automatisch geholt:** Fragt die App nach dem Schlüssel (neues Gerät, App-Daten
   gelöscht), bietet sie zuerst den gespeicherten aus dem Passwortdienst an
   (`GetPasswordOption`); Eintippen bleibt möglich.
@@ -1109,8 +1263,11 @@ Beim ersten Gerätetest war das Aufschreiben des Wiederherstellungsschlüssels u
   **Geräteverschlüsselung** Ende-zu-Ende; ohne sie könnte Google Schlüssel und (in GCP
   liegende) Sicherung zusammenbringen. Die App sagt das **vor** dem Speichern und nennt
   die Folge: Wer das Google-Konto übernimmt, kann dann ein eigenes Gerät freischalten
-  und alles entschlüsseln (Backend `anforderungen.md` Kap. 11, 2026-11-12). Papier
-  bleibt als zusätzliche Kopie empfohlen.
+  und alles entschlüsseln (Backend `anforderungen.md` Kap. 11, 2026-11-12). Empfohlen sind
+  Passwortmanager, die immer Ende-zu-Ende verschlüsseln (z. B. Bitwarden, 1Password); die
+  App kann nicht erkennen, welcher speichert. Dazu, vor und nach dem Speichern: den
+  Passwortmanager selbst mit seinem Wiederherstellungscode auf Papier schützen, denn dort
+  liegt das größte Risiko (2026-11-15).
 
 ### 7.34 Repo veröffentlichen (geplant, 2026-11-14)
 Kevin will das App-Repo `FairPlayer4/avlreminder` und das Backend-Repo in den nächsten
@@ -1162,8 +1319,11 @@ Was vorher zu tun ist, in dieser Reihenfolge (Vorschlag, noch nicht entschieden)
   Repo. Zugleich die Neuentscheidung zu A-2. **Obsolet 2026-11-14:** Das Backend wird
   ganz mit veröffentlicht; Deploy-Key und Secret danach löschen bleibt (OV6/OV7).
 - OV5 **Historie bereinigen statt verwerfen:** 45 Commits vom 18. bis 31.10. tragen Kevins
-  Arbeits-Adresse (`@arbeitgeber.example`); falls diese Anfänge auf dem Firmenrechner entstanden
-  sind, vorher klären, ob der Arbeitgeber Rechte daran haben könnte (§ 69b UrhG). Mit
+  Arbeits-Adresse; falls diese Anfänge auf dem Firmenrechner entstanden
+  sind, vorher klären, ob der Arbeitgeber Rechte daran haben könnte (§ 69b UrhG).
+  **Geklärt (Kevin, 2026-11-23):** rein privates Projekt, mit dem Arbeitgeber ist
+  abgesprochen, dass er keine Rechte daran hat; gewechselt wurde nur auf den privaten
+  Rechner (Admin, Docker). Mit
   `git filter-repo` die Autoren per `--mailmap` auf die GitHub-noreply-Adresse setzen und
   `testdata/real-*` aus allen Commits entfernen; Commits und Nachrichten bleiben. Das
   Ergebnis in ein **neues** GitHub-Repo pushen, nicht per Force-Push ins alte: GitHub hält
@@ -1175,15 +1335,45 @@ Was vorher zu tun ist, in dieser Reihenfolge (Vorschlag, noch nicht entschieden)
   echten Reminder-Titel und Benutzerpfaden). Das **Backend** braucht ihn nicht: nur die
   Gmail-Adresse und GitHub-Adressen, keine Testdaten, kein Rechnungskonto in der Historie.
   Die Mailmap setzt die Arbeits-Adresse auf die Gmail-Adresse (nicht noreply, siehe OV7).
+  **Neue Repos (Vorschlag 2026-11-23):** beide neu als `FairPlayer4/auvilo` und
+  `FairPlayer4/auvilo-backend`, erst privat; das Backend ohne Umschreiben. Umstellung,
+  OV6, OV7 und Veröffentlichen an einem Tag (sonst Nachtragen von Commits und wieder ein
+  Deploy-Key). Lokale Ordner, GCP-Projekt, Zweck-Labels und `applicationId` bleiben.
+  **Probelauf 2026-11-23** (Skript, Mailmap und Ersetzungen in `E:\src\umzug-auvilo`,
+  außerhalb der Repos): frischer Klon, Mailmap, `testdata/real-*` entfernt, Benutzerpfade
+  durch `%USERPROFILE%` und die Arbeits-Domain ersetzt, in Inhalten und Nachrichten.
+  Ergebnis: 288 Commits (vorher 289, der fehlende ist der Dependabot-Branch), nur noch
+  Gmail- und GitHub-Adressen, keine Treffer für Arbeits-Domain, Benutzerpfad und
+  `testdata/real-*` (Gegenprobe am alten Klon: 90, 27, 3); Spitzen von `main` und `develop`
+  gleich bis auf zwei Zeilen hier, die diese Werte nannten (seitdem umformuliert, damit
+  die Bäume identisch werden); gitleaks 8.30.1 ohne Funde (Gegenprobe mit einem
+  Test-Schlüssel schlägt an). Der echte Reminder-Titel (einziger in der Historie, aus
+  `stand.md`) wird über `privat.txt` im selben Ordner ersetzt (`PRIVAT=…`): vorher 9 Treffer,
+  danach 0. **Umgestellt 2026-11-23:** derselbe Lauf auf dem Stand von GitHub, gitleaks ohne
+  Funde, gepusht nach `FairPlayer4/auvilo` (`main` weicht an der Spitze nur in den zwei
+  umformulierten Zeilen ab, `develop` ist gleich); der lokale Klon zeigt auf das neue
+  Repo, alte Objekte sind entfernt.
 - OV6 **CI** (erst kurz vorher): wieder bei PRs bauen (für öffentliche Repos kostenlos, Kap. 9, 2026-11-13);
-  „Require approval for fork PR workflows“ lassen.
+  „Require approval for fork PR workflows“ lassen. **Umgesetzt 2026-11-23** in beiden Repos
+  (`main`, `develop`, PRs; Backend ohne Deploy-Key).
 - OV7 **GitHub-Einstellungen** (erst kurz vorher): Secret Scanning mit Push Protection,
   Dependabot-Alerts, Branch-Schutz für `main`. **Keine noreply-Adresse** (Kevin,
   2026-11-14): `kevin.bartik@gmail.com` wird eine rein geschäftliche, öffentliche Adresse
   und steht schon in fast allen Commits. „Keep my email addresses private“ bleibt aus,
   sonst blockt GitHub Pushes mit dieser Adresse.
+  **Umgesetzt 2026-11-23** in beiden Repos (nach dem Umschalten auf öffentlich): Secret
+  Scanning mit Push Protection, Dependabot-Alerts, Actions nur mit auf Commit-SHA
+  festgelegten Actions (`sha_pinning_required`), Fork-PRs erst nach Freigabe für alle
+  Externen. Regeln: `main` nur per PR (0 Freigaben, kein Force-Push, nicht löschbar),
+  `develop` ohne Force-Push und nicht löschbar; keine Ausnahmen, auch nicht für Kevin.
+  Gegenprobe: ein direkter Push auf `main` wird abgelehnt (GH013). Keine Pflicht-Checks:
+  Reine Doku-PRs starten wegen `paths-ignore` keine CI und blieben sonst hängen.
+  Probe-Läufe danach grün: App-Build auf `develop` (Backend ohne Deploy-Key), Backend-CI auf
+  `develop`, Deploy von Hand aus `auvilo-backend`.
+  Alte Repos am selben Tag aufgeräumt: Deploy-Key und Secret `BACKEND_DEPLOY_KEY` gelöscht,
+  `avlreminder` und `avlreminder-backend` archiviert (privat, schreibgeschützt).
 - OV8 **Durchsehen (optional):** `CLAUDE.md`, `docs/` und `.review/` nennen durchgehend
-  Kevin, sein Handy und `%USERPROFILE%`; heikle Lebensdetails stehen nicht drin. Mit dem
+  Kevin, sein Handy und seinen Benutzerpfad; heikle Lebensdetails stehen nicht drin. Mit dem
   Repo werden auch alte CI-Logs und Artefakte (Debug-APK, 14 Tage) und die PR-Texte
   öffentlich, beim neuen Repo aus OV5 nicht. **Bereinigt 2026-11-14:** Benutzerpfade
   durch `%USERPROFILE%` ersetzt, der echte Reminder-Titel in `stand.md` entfernt; Kevin,
@@ -1194,13 +1384,97 @@ Reihenfolge (Kevin, 2026-11-14): OV2, OV3, OV8 jetzt in App und Backend; OV1 Res
 (konfigurierbarer Server) vorher, erledigt; OV5 kurz vorher prüfen (für die App nötig); OV6, OV7
 kurz davor.
 
+### 7.35 Schnellerinnerung per Widget und Sprache (2026-11-15) [Version offen]
+Anlass: Man bekommt etwas gesagt, kann es nicht sofort tun und hat es ein paar Minuten
+später vergessen. Festhalten muss in Sekunden gehen, mit einem Tipp.
+- SR1 **Widget mit Zeitknöpfen *+5 / +20 / +60 min***: Ein Tipp legt die Zeit fest und
+  startet die Spracheingabe nur für den Text. Daneben ein Knopf *Sprache*, bei dem auch
+  die Zeit aus dem Satz kommt („in 20 Minuten Anna zurückrufen“).
+- SR2 **Spracherkennung über Android** (`RecognizerIntent` bzw. `SpeechRecognizer`),
+  möglichst auf dem Gerät (offline). Das Widget öffnet dafür eine durchsichtige Activity.
+- SR3 **Lokaler Parser in `core`** trennt Zeitangabe und Text: „in 5 Minuten“, „in 20 min“,
+  „in einer Viertelstunde / halben Stunde / Stunde“, „um 15 Uhr“. Tabellengetriebene
+  Tests mit deutschen Sätzen, auch Ablehnungsfälle (keine Zeit, Zeit außerhalb von SR6).
+- SR4 **Festhalten scheitert nie**: Die Erinnerung entsteht sofort lokal, ohne Rückfrage
+  vorher und ohne Netz. Findet der Parser keine Zeit, gilt eine Standardzeit (Vorschlag
+  10 min) mit dem ganzen Satz als Text. Kommt bei einem Zeitknopf kein Text an (Abbruch,
+  nichts erkannt), entsteht die Erinnerung trotzdem mit einem Platzhaltertext; der Text
+  lässt sich über *Ändern* nachtragen.
+- SR5 **Bestätigung als Benachrichtigung**: „Erinnerung in 5 min: Müll rausbringen“ mit
+  *Rückgängig* und *Ändern*.
+- SR6 **Grenzen**: Zeit zwischen 1 min und 7 Tagen; sonst Standardzeit wie in SR4.
+- SR7 **Cloud-KI als Rückfall, nur nach Bestätigung**: Hat der Parser keine Zeit
+  gefunden, bietet die Benachrichtigung zusätzlich *Mit Cloud-KI auswerten*. Ein Tipp
+  zeigt den Satz, der gesendet wird, mit dem Hinweis auf Cloud-KI (Modell, EU-Region),
+  und sendet erst nach Bestätigung, jedes Mal neu (Backend K3, K7). Die Antwort ersetzt
+  Zeit und Text der schon angelegten Erinnerung. Die App prüft sie selbst noch einmal
+  (SR6) und rechnet die Uhrzeit selbst aus. Nur mit eingeschaltetem Backend; ohne Netz
+  oder bei einem Fehler bleibt die lokale Erinnerung, wie sie ist. Kommt mit der
+  Backend-Etappe B5.
+- SR8 Lokale KI (N8, z. B. Gemini Nano) erst, wenn der Parser im Alltag oft scheitert.
+- Offen: welche Strenge-Stufe eine Schnellerinnerung bekommt (Vorschlag: *normal*,
+  einmalig, ohne Nachweis).
+- **Einfachste Fassung zum Ausprobieren (V1.3c11, 2026-11-16):** eigenes Widget, ein
+  Tipp startet die Aufnahme, *Fertig* beendet sie, dann eine Zusammenfassung mit
+  *Anlegen*, *Nochmal* oder *Abbrechen*. Festes Muster auf dem Bildschirm: „Zeit: in 5
+  Minuten. Name: Tee machen“. Umgesetzt sind SR2, SR3, SR6 und SR4 in der Form „Standard
+  mit Hinweis in der Zusammenfassung“; vorläufig *normal*, einmalig, ohne Nachweis.
+  Abweichend von SR4 bestätigt Kevin vor dem Anlegen (sein Wunsch für den Alltagstest).
+  Danach je nach Erfahrung SR1, SR5, SR7 (design.md 11.2).
+
+### 7.36 Rückmeldung: Diagnose und Vorschläge senden (2026-11-18) [Version offen]
+Nutzer sollen aus der App Vorschläge (7.24, heute nur lokal) und Diagnosedaten an den
+Entwickler schicken können, transparent und nur auf Einladung. Entwurf:
+[rueckmeldung-entwurf.md](rueckmeldung-entwurf.md).
+- RM1 **Aktiv wählen:** Zustimmung je Sendung, kein Haken vorab gesetzt. Fester
+  Mindestumfang plus wählbare Kategorien, jede mit einem Satz, was sie enthält; der
+  Titel eines Reminders nur auf eigenen Wunsch.
+- RM2 **Genaue Vorschau** dessen, was rausgeht, erzeugt aus derselben Nutzlast.
+- RM3 **Ehrlicher Hinweis auf jedem Sende-Bildschirm:** nicht Ende-zu-Ende verschlüsselt
+  wie das Cloud-Backup, der Entwickler kann lesen; die Daten werden teilweise von einer KI
+  ausgewertet (Claude, betrieben von Google Cloud in der EU, RM8), daher nur begrenzter
+  Datenschutz; die
+  Verschlüsselung (RM7) ist nur ein einfacher Schutz; keine privaten oder sensiblen
+  Angaben schicken.
+- RM4 **Gesendet-Liste** mit Löschen je Sendung (auch auf dem Server).
+- RM5 **Auf Einladung** wie das Cloud-Backup (7.28 PS16), aber getrennt davon: Die
+  Google-Anmeldung reicht, ohne Backup und Wiederherstellungsschlüssel.
+- RM6 **Stufen:** (1) Vorschläge per E-Mail mit Auswahl, Vorschau und Hinweis; (2) Diagnose
+  für Tester über das Backend, Logger mit wählbaren Kategorien (Alarm, Berechtigungen,
+  Energiesparen, Absturz), weiter ohne Inhalte (Backend E-D-1); (3) Vorschläge über das
+  Backend.
+- RM7 **Verschlüsselung (Zukunft):** Die App verschlüsselt jede Sendung mit einem
+  öffentlichen Schlüssel; wer die gespeicherten Daten sieht, kann ohne Schlüssel nichts
+  damit anfangen. Den **Diagnose-Schlüssel** kann Claude über ein Skript benutzen, ohne
+  ihn zu sehen (Cloud KMS). Den **Vorschlags-Schlüssel** kennt zunächst nur Kevin (offline,
+  im Passwortmanager), nicht in KMS unter seiner gcloud-Anmeldung, die Claude mitbenutzt.
+  Gegen Claude schützt das organisatorisch, solange Kevin auf diesem PC entschlüsselt.
+- RM8 **KI-Auswertung von Tester-Daten nur über Vertex AI in der EU** (2026-11-18): Ein
+  Skript entschlüsselt die Sendungen (KMS) und gibt sie an Claude über Vertex AI, Region
+  `eu`, aus Kevins GCP-Projekt. Es gilt Googles Auftragsverarbeitungsvertrag, den das
+  Projekt schon hat; kein Prompt-Logging, kein Caching, kein Search-Grounding. Zurück kommt
+  nur eine Auswertung ohne Personenbezug. Tester-Daten kommen **nie** in eine
+  Claude-Code-Sitzung; Kevins eigene Diagnosen darf Claude dort weiter direkt lesen.
+  Ersetzt die Voraussetzung „Auftragsverarbeitungsvertrag mit Anthropic“ (Backend P9).
+- Offen: vor dem Einrichten Googles aktuelle Bedingungen für das gewählte Modell prüfen
+  (Prompt-Logging aus, keine Weitergabe an Anthropic, EU verfügbar); Datensicherheit in
+  der Play Console (S5), Datenschutzerklärung (S7), Prüfung durch jemanden mit
+  Datenschutzerfahrung (S10).
+
 ## 8. Zielplattform und Technik
 
 ### 8.1 Zielgerät
 - **Samsung Galaxy S24 Ultra, Android 17** (API 37), nur Privatgeräte
 - Galaxy Watch vorhanden → Integration in V1.3 über Benachrichtigungen, eigene Watch-App in V1.4 (siehe 7.14)
-- **Entscheidung:** minSdk = targetSdk = 37. Kein Rückwärts-Support nötig, da
-  absehbar nur ein Nutzer. Moderne APIs und Energiespar-Mechanismen nutzen.
+- **Uhr** (2026-11-21): Galaxy Watch 4 mit Wear OS 6.0, ohne Mobilfunk. Ihr Akku lässt
+  deutlich nach, eine neue Uhr kommt bald. Geplant wird für ein **aktuelles Wear OS**; `minSdk` der
+  Watch-App 34 wie am Handy, weil es nichts kostet (design.md 17).
+- **Entscheidung:** targetSdk = 37, **minSdk = 34** (Android 14, seit 2026-11-15; vorher 37).
+  Für den geschlossenen Test mit Freunden (7.28 PS1) reichen damit fast alle Handys, die
+  noch Updates bekommen. Die App nutzt keine API über Stufe 34; Lint (NewApi) hält das
+  fest, die Alarm-Tests laufen unter Robolectric mit Android 14 und 17. Tiefer nicht: Unter
+  34 bräuchten Alarm, Vollbild, Vordergrunddienst und WLAN Versionsweichen
+  (playstore.md 3). Moderne APIs und Energiespar-Mechanismen nutzen.
 
 ### 8.2 Technische Machbarkeit
 
@@ -1260,8 +1534,9 @@ Siehe design.md 1 (*Tech*) und [entwicklungsumgebung.md](entwicklungsumgebung.md
   das Ergebnis (Dauer, erkanntes Muster) bleibt.
 - **Nutzer-Backup** ist das Cloud-Backup des Backends (B2b, [backend.md](backend.md),
   Einbindung [cloud-entscheidungen.md](cloud-entscheidungen.md)): Ende-zu-Ende verschlüsselt, ohne
-  Fotos und Audio, nur nach ausdrücklichem Einschalten (7.28 PS8). Ein Export als Datei
-  ist später nachrüstbar (z. B. als ZIP). Die Kopie der Datenbank vor jeder Migration
+  Fotos und Audio, nur nach ausdrücklichem Einschalten (7.28 PS8). Dazu die
+  **Sicherungsdatei** (7.28 PS14): mit eigenem Passwort verschlüsselt, ohne Fotos und Audio;
+  wohin sie geht, wählt der Nutzer in Androids Dateidialog. Die Kopie der Datenbank vor jeder Migration
   (design.md 13) ist nur eine Sicherung gegen Datenverlust beim Update, kein Backup.
 - Aufbewahrung: vorerst unbegrenzt.
 
@@ -1271,6 +1546,36 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-11-28 | **Release-Kandidat aus einem Tag** (Kevin: „ich würde gerne eine richtige APK bzw. AAB als Artefakt generieren aus einem Release Tag. Nur als Vorbereitung für Playstore.“, nach Empfehlung gegen die Debug-APK aus `main`): Tag `vX` auf `main` → signiertes AAB und APK für Handy und Uhr als Artefakt (`.github/workflows/release.yml`), ohne R8, ohne Upload. Kevins Handy bleibt beim lokalen Debug-Build mit `adb install -r`, weil die Signatur sonst wechselt (7.28 PS17, playstore.md B1–B3, B9) |
+| 2026-11-28 | **Einfache Einkaufsliste vorgezogen als V1.4a2**, vor den Abläufen (Kevin: „Lass uns die Einkaufsliste bauen, das würde mir aktuell sehr helfen“; nach Empfehlung „Ja, so bauen“): eigener Tab, abhaken statt löschen, kein Artikel doppelt, erledigte kommen beim Eintippen zurück (7.23 E0). Geschäfts-Trigger (E2) bleibt eigene Etappe, weil er GPS für fremde Orte braucht (7.30); Geschäftstyp, Uhr (E3), Teilen (E4) und Inventar später |
+| 2026-11-23 | **Umzug nach `FairPlayer4/auvilo`** (7.34, Kevin: „Ja, Umstellung“): Historie bereinigt (OV5) und neu gepusht, Backend nach `FairPlayer4/auvilo-backend`; alte Repos bleiben privat als Archiv. CI wieder auf `develop` und bei PRs, Backend ohne Deploy-Key aus dem öffentlichen Repo (OV6, ersetzt „CI nur nach dem Merge auf `main`“ vom 2026-11-13). Lokale Ordner, `applicationId` und Paketname bleiben |
+| 2026-11-23 | **OV5 vorbereitet** (7.34, Kevin: „rein privates Projekt und ich habe mit dem Arbeitgeber schon ausgemacht das kein Urheberrecht besteht“; „Ja, Probelauf“): Rechte des Arbeitgebers geklärt. Vorschlag: beide Repos neu als `auvilo` und `auvilo-backend`, erst privat, Umstellung und Veröffentlichen an einem Tag. Probelauf grün, mit Gegenprobe, auch für den echten Reminder-Titel (Kevin: „Du darfst meine Reminder Titel sehen (da ist nix kritisches dabei)“; Ziel ist nur, dass er aus der Historie verschwindet) |
+| 2026-11-21 | **Logo ohne „AVL“: Glocke mit Haken** (Kevin: „Aus meiner Sicht passt das Logo weiterhin.“, dann nach vier Vorschlägen: „A übernehmen“): Glocke, Farben und Haken bleiben, nur „A“ und „L“ fallen weg; schon jetzt statt erst vor dem Store-Antrag, auf Handy und Uhr (7.28 PS11, playstore.md N1, `docs/logo-entwuerfe.html` Vorschlag A). Umgesetzt in V1.4a1 |
+| 2026-11-21 | **Fragen zum Entwurf V1.4a** (Kevin: „2. und 3. nach Vorschlag“; zu 1.: „Sollte das nicht über Bluetooth laufen? Es reicht wenn die App nur funktioniert wenn das Handy in der Nähe ist. Meine Uhr hat eh keine Mobilfunkverbindung. … Die Uhr App wäre ja eh optional.“; „Ja es ist Wear OS 6.0“): Die Watch-App spricht nur mit einem Handy in der Nähe, nur über Nachrichten an direkt verbundene Knoten, ohne DataItems, damit nichts über Googles Server geht (7.14 G9b). Kachel mit Sitzung, sonst nächstem Reminder mit Sitzung, sonst nächstem Reminder; bei einer Nachfrage vibriert die Uhr zusätzlich zum Alarm am Handy (design.md, Entwurf V1.4a) |
+| 2026-11-21 | **Watch-App V1.4a vor den Abläufen** (Kevin: „Sitzung funktioniert bisher gut, Abläufe wären eine natürliche Ergänzung. Die Watch App erleichtert die Steuerung weil man das Handy nicht immer direkt in Griffweite hat. Benachrichtigungen auf der Uhr funktionieren gut bei den allgemeinen Remindern. Aber für eine gute Sitzung braucht man eine Watch-App.“; „Schreib mal den Entwurf für V1.4a“). Reihenfolge: V1.4a Watch-App für die Sitzung ohne Schritte, dann V1.4b Abläufe mit Schritten auf Handy und Uhr (bisher als V1.3c geplant), dann Checklisten (7.13 C9). Uhr: Galaxy Watch 4, bald eine neue, geplant für ein aktuelles Wear OS (8.1, 7.14) |
+| 2026-11-21 | **Checklisten überarbeiten, nach den Abläufen** (Kevin: „Die sind zu unattraktiv und die Bedienung sollte etwas besser sind. Es geht hier insbesondere um Reminder für gewisse Arbeitsaufgaben. Das ist außer meiner Sicht ein komplexes Thema, weil es viel mit der Erfassung von schaffbaren Punkten geht. Ich würde mir dazu Gedanken machen wenn wir Abläufe umgesetzt haben.“) (7.13 C9) |
+| 2026-11-19 | **Umbau-Etappe V1.3c14 gegen die Trends** vor der nächsten Funktion (Kevin: „Ja kannst Umbau-Etappe eintragen und damit anfangen“). Trends, die eine Umbau-Etappe oder einen Stolperdraht bekamen, sind verschwunden; die übrigen (Regeln in `:app`, Android-Schicht dünn getestet, Doppeltipp, Doku widerspricht Code) kamen trotz Fixes wieder. Deshalb: Regeln in den Core, Stolperdraht für Zeitrechnung in `:app`, Knöpfe gegen Doppeltipp, Test für zitierte Texte, feste Mutations-Suite vor jedem PR nach `main`, Abnahmeliste, Kennzahlen je Review-Lauf, Empfehlungen höchstens zwei Läufe offen (design.md, Entwurf V1.3c14) |
+| 2026-11-19 | **Antworten auf Review-Lauf 7** (Kevin, Fragen 1–6): Nach einem Neustart keine Reminder bis zum ersten Entsperren, als bekannte Grenze („Das ist eh kein guter Zustand“); ohne *Wecker und Erinnerungen* kein Vollbild, ebenfalls bekannte Grenze („Das ist ein Kernfeature“) (7.28 PS10, design.md 12). Nach Vorschlag: Sicherungsdatei erst Datei, dann Passwort, bei Abbruch oder Fehler Datei löschen (PS14); Standort „Immer erlauben“ gleich nach der Zusage (PS13); Lautstärketasten nur bei sichtbarer Vorschau (7.5 N2a); Probealarm in ein bis zwei Minuten, im Notaus mit Hinweis (PS15). Umgesetzt in V1.3c13 |
+| 2026-11-18 | **Tester-Daten nur über Vertex AI in der EU auswerten** (Kevin: „Idealerweise würde ich für solche Auswertungen ZDR API Token benutzen. Wenn Anthropic das nicht anbietet, könnte man das bestimmt über GCP hinbekommen“; nach Empfehlung „Ja, festhalten“): Anthropics Auftragsverarbeitungsvertrag gilt zwar für API-Konten, nicht aber für Claude Code mit Abo; ZDR gibt es bei Anthropic nur auf Antrag. Claude über Vertex AI, Region `eu`, fällt unter Googles Vertrag des bestehenden GCP-Projekts. Auswertung per Skript, Tester-Daten nie in einer Claude-Code-Sitzung; der Hinweis nennt „Claude, betrieben von Google Cloud in der EU“ (7.36 RM3, RM8). Ersetzt die Voraussetzung „Auftragsverarbeitungsvertrag mit Anthropic“ (Backend P9) |
+| 2026-11-18 | **Rückmeldung senden mit aktiver Wahl und ehrlichem Hinweis** (Kevin: „Deine Vorschläge sind gut, der Nutzer soll aktiv wählen“; „es soll transparent sein, dass der Nutzer weiß, dass diese Daten (Diagnose/Vorschläge) nicht den E2E Schutz wie das Backend haben“; „soll immer dran stehen, dass die Daten teilweise von KI ausgewertet werden“): Zustimmung je Sendung ohne vorgesetzte Haken, Vorschau, Gesendet-Liste, Einladung getrennt vom Backup, fester Hinweis auf jedem Sende-Bildschirm (7.36 RM1–RM6) |
+| 2026-11-18 | **Verschlüsselung der Rückmeldung als Zukunft** (Kevin: „Können wir das so einrichten, dass du die Diagnose Daten entschlüsseln kannst … aber die Vorschläge erstmal nicht (nur ich kenne den Schlüssel)?“; „klar sein, dass dies nur ein wackliger Schutz ist“): Umschlag-Verschlüsselung mit öffentlichen Schlüsseln in der App; Diagnose-Schlüssel in Cloud KMS, von Claude per Skript benutzbar, ohne ihn zu sehen; Vorschlags-Schlüssel offline bei Kevin, nicht in KMS, weil Claude Kevins gcloud-Anmeldung mitbenutzt (7.36 RM7, rueckmeldung-entwurf.md) |
+| 2026-11-18 | **Play-Fassung mit Cloud-Backup** (Kevin: „Kannst du die Anforderungen vom Playstore ergänzen, mit Annahme, dass das Backend mitkommt?“): ersetzt die Annahme „ohne Backend“; Variante ohne Backend (B4) entfällt; neue Punkte S1–S12 in playstore.md 6. Offen: eigene Domain (S4) (7.28 PS16) |
+| 2026-11-18 | **Cloud-Backup nur auf Einladung** (Kevin: „Ja, auf Einladung“, nach Empfehlung): Freigabeliste im geschlossenen Test und in der Produktion; offen frühestens nach B6 mit Play Integrity, weil sonst neue Konten das Budget leeren und der Kill-Switch das Backup für alle abschaltet (7.28 PS16, playstore.md S2) |
+| 2026-11-16 | **Schnellerinnerung zuerst in der einfachsten Fassung** (Kevin: „Können wir die einfachste Version versuchen umzusetzen? Ich würde gerne im Alltag testen, vielleicht reicht lokal erstmal.“): ein Widget-Tipp startet die Aufnahme, *Fertig* beendet sie, Zusammenfassung mit Bestätigung, *Nochmal* oder *Abbrechen*; festes Muster „Zeit: … Name: …“ auf dem Bildschirm; nur lokal. Umgesetzt in V1.3c11 (7.35) |
+| 2026-11-16 | **Foto-Nachweis mit den Lautstärketasten auslösen** (Kevin: „Können wir das Nachweis Foto mit dem Leiser Button auslösen lassen so wie bei der Kamera App“): beide Tasten, nur solange die Kamera zu sehen ist; die Tasten ändern dann keine Lautstärke (7.5 N2a). Umgesetzt in V1.3c10 |
+| 2026-11-15 | **Schnellerinnerung per Widget und Sprache** (Kevin: „Ja alle Punkte passen, erst lokal, dann per Bestätigung mit Hinweis Cloud KI und auch die Option mit Widget +5 / +20 / +60 mit Text über Sprache ist auch passend.“): Widget mit *+5 / +20 / +60 min* und Spracheingabe für den Text, dazu ein Knopf nur mit Sprache. Spracherkennung und Zeitangabe lokal, die Erinnerung entsteht sofort und scheitert nie (Standardzeit, Rückgängig in der Benachrichtigung). Cloud-KI nur als Rückfall nach Bestätigung je Anfrage (Backend K7). Version offen (7.35) |
+| 2026-11-15 | **minSdk 34 statt 37** (Kevin: „Ja, auf 34 senken“): Mit Android 17 als Minimum fänden sich kaum 12 Tester für den geschlossenen Test. Mit minSdk 34 laufen Lint, Bau und alle Tests ohne Codeänderung; darunter bräuchte es Versionsweichen. Ersetzt „Android 17 bleibt Minimum“ vom 2026-11-02 (8.1, 7.28 PS1, playstore.md 3). Umgesetzt in V1.3c9 |
+| 2026-11-15 | **Kontaktadresse ist die Gmail-Adresse** (Kevin: „Da läuft GCP drüber und ich versuche die für alles mit der App zu verwenden.“): `kevin.bartik@gmail.com` für App, Store-Eintrag und Datenschutzerklärung; sie steht ohnehin als Autor im öffentlichen Repo (OV5). Konto mit Passkey bzw. Sicherheitsschlüssel schützen, da auch GCP und Play Console daran hängen (7.28 PS15). Umgesetzt in V1.3c9 |
+| 2026-11-15 | **Einstieg für Tester, wiederholbar** (Kevin: „Du kannst einen Vorschlag machen und ich spiele es nach Umsetzung am Handy durch. Am besten mit Knopf zum Triggern (Wiederholbarkeit).“): vier Seiten mit Erklärung, Berechtigungen der Reihe nach, Probealarm und erstem Reminder; von selbst nur ohne Reminder, sonst über *Einstellungen → Hilfe* (7.28 PS15, playstore.md N3). Umgesetzt in V1.3c9 |
+| 2026-11-15 | **Sicherungsdatei mit Passwort, ohne Fotos und Audio** (Kevin wählte „Mit Passwort“ und „Erstmal ohne“): Export und Import als Datei in den lokalen Kopien; AES-256-GCM mit einem Schlüssel aus dem Passwort (PBKDF2, 600 000 Runden), mindestens 12 Zeichen; Import wie jedes Wiederherstellen (7.28 PS14, playstore.md N4). Umgesetzt in V1.3c8 |
+| 2026-11-15 | **Standort im Hintergrund behalten und begründen** (Kevin: „Wir sollten es nur bei Ablehnung streichen und bei der Einreichung begründen.“): Ort per WLAN reicht heute, der Geofence muss ohnehin überarbeitet werden; da auch das WLAN „Immer erlauben“ braucht, hieße Streichen: Ankunft im Play-Build aus (7.28 PS13, playstore.md P5). Hinweis vor Androids Dialog umgesetzt in V1.3c7 |
+| 2026-11-15 | **Akku-Optimierung nur empfohlen, ohne direkten Dialog** (Kevin: „Theoretisch sollte die App auch mit Battery Optimizations funktionieren nur ohne Garantie.“): kein Pflichtpunkt mehr, keine Warnung auf *Heute*; der Knopf öffnet die App-Info statt Androids Dialog; `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` entfällt (7.28 PS12, playstore.md P4). Umgesetzt in V1.3c6 |
+| 2026-11-15 | **Name „AuViLo-Reminder“** (Kevin: „Erstmal nur Anzeigename ändern damit keine Neuinstallation nötig ist. Restliche Teile ändern wir vor einem Playstore Antrag.“): sichtbarer Name sofort, `applicationId`, Paket und Logo vor dem Antrag; Marke wahrscheinlich, falls der Play Store kommt (7.28 PS11, playstore.md N1). Anzeigename umgesetzt in V1.3c5 |
+| 2026-11-15 | **Umstieg auf `SCHEDULE_EXACT_ALARM`** in allen Builds (Kevin: „Es muss dem Nutzer klar kommuniziert werden, dass die App ohne die Berechtigung nicht richtig funktioniert“): Pflichtpunkt *Wecker und Erinnerungen*, ohne ihn ein eigener Hinweis auf *Heute* und eine Benachrichtigung; Alarme kommen dann ungenau statt gar nicht (7.28 PS10). Umgesetzt in V1.3c4 |
+| 2026-11-15 | **Positionierung als Wecker und Timer**, später gemeinsamer Kalender (Kevin: „Die App ist prinzipiell als Wecker und Timer gedacht“); der Store-Eintrag beschreibt sie so. Ein zusätzlicher Schritt für exakte Alarme (`SCHEDULE_EXACT_ALARM`) ist in Ordnung, solange die Kernfunktion nicht leidet (7.28 PS10, playstore.md P1) |
+| 2026-11-15 | **A-15 neu: Passwortmanager als Hauptweg** (Kevin: „realistisch ist es sicherer wenn man es in einen (E2E) Passwortmanager packt“): Hauptknopf *Im Passwortmanager speichern*, davor ein Hinweis (Ende-zu-Ende-Verschlüsselung, beim Google Passwortmanager nur mit Geräteverschlüsselung, sonst reicht das Google-Konto; den Passwortmanager selbst mit seinem Wiederherstellungscode auf Papier schützen). Papier bleibt als Ausweg mit Rückfrage. Kein Speicher-Dialog mehr von selbst. Ändert den Eintrag vom 2026-11-12 (7.33 WS1, WS4). Umgesetzt in V1.3c3 |
+| 2026-11-15 | **Displaysperre vor dem Löschen** (Backend SE5, Kevin: „SE5 angehen“): *Konto löschen* und *Sicherung löschen* fragen nach dem eingetippten Wort die Displaysperre ab (BiometricPrompt, starke Biometrie oder Geräte-PIN), bevor etwas den Server erreicht. *Sicherung löschen* dazu, weil es wie *Konto löschen* alle Fassungen endgültig löscht (Empfehlung, Kevin kann widersprechen). Ohne Displaysperre geht es weiter und wird protokolliert: Es gibt nichts zum Bestätigen, und Löschen (Art. 17) muss möglich bleiben. Abbrechen, Fehlversuche oder fehlender Sensor heißen nein. *Gerät sperren* gibt es in der App nicht als eigene Aktion (nur *Dieses Gerät abmelden*, das nichts löscht). Umgesetzt in V1.3c2 |
+| 2026-11-14 | ***Konto löschen* ersetzt *Cloud-Daten löschen*** (R-3, Backend B1/K1, Kevin nach Vorschlag): freigeschaltet sofort, sonst Antrag mit 7 Tagen, in denen jedes freigeschaltete Gerät abbrechen kann; das Handy vergisst die Schlüssel erst nach der Bestätigung des Servers. Einen beantragten Termin zeigt die App mit Benachrichtigung; der stündliche Lauf fragt dafür spätestens nach 23 Stunden beim Server nach, auch bei unveränderten Daten. Neu anfangen heißt: Konto löschen und neu anmelden. Die Bestätigung mit der Displaysperre (SE5) gilt damit für *Konto löschen* und *Gerät sperren*. Außerdem zeigt *Cloud-Backup* die **Konto-ID** zum Kopieren: Nur mit ihr lässt sich eine Anfrage auf Auskunft (DSGVO Art. 15) zuordnen (Backend `docs/datenschutz/`). Umgesetzt in V1.3c2 |
 | 2026-11-14 | OV1 präzisiert (7.34, Backend ID7/ID8): **Zugang nur nach Freigabe** über eine Liste von Kennungen; nicht Freigegebene sehen ihren Code und fragen bei Kevin an, andere betreiben bei Bedarf einen eigenen Server. Server-URL kein Geheimnis und nach dem Zurücksetzen unverändert; Schutz über signierte Sitzungs-Token und einen Anfragealarm, der den Kill-Switch auslöst |
 | 2026-11-14 | **App-Repo soll öffentlich werden** (in den nächsten Wochen oder Monaten). Prüfung: keine Secrets in Repo, Historie und CI. Checkliste OV1–OV8 in 7.34: Server auf erlaubte Konten beschränken und URL konfigurierbar, echte Testdaten lokal halten, Lizenz, `client/`/`proto/` (oder das Backend) mit veröffentlichen, Historie mit `git filter-repo` bereinigen (Arbeits-Adresse, Testdaten) und in ein neues Repo pushen, PR-Builds wieder an. Offen: Lizenz, Umfang beim Backend, Art der Historie |
 | 2026-11-14 | OV1 Teil Freigabe und Kostengrenzen umgesetzt (Backend ID7/ID8, deployt): App zeigt bei nicht freigegebenem Konto die Kennung zum Kopieren; Entzug beendet die Sitzung mit sofortiger Meldung. Offen in OV1: konfigurierbarer Server |
@@ -1352,6 +1657,17 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.3b3 | 2026-11-12 | Antworten auf Review-Lauf 5, Etappe A: Formular (Entwurf übersteht Neuaufbau, Probleme sichtbar, Limit für Sitzungs-Minimum, Startklar nicht leerbar, Ankunft ohne Ort nicht still weg), F2 auch für eine vorher geplante Prüfung, geänderte Ankunftsregel entscheidet neu, Zurücknehmen einer Sitzung nur vor dem Maximum; Tests der UI-Verdrahtung (Kap. 9, 2026-11-12) |
 | V1.3c0 | 2026-11-13 | Umbau-Etappe B aus Review-Lauf 5: Zeit über die Uhr der Engine und Lesen über das Repository (E21), `Database.kt` geteilt (E23), Ende eines Alarms als Effekt der Engine, auch wenn das System den Termin schließt (E17, Frage 3), Sitzungsantworten aus dem Core (E18), `AppGraph.rebuild`, „Hier festlegen“ und Blocker mit Aufgabe in der Engine, `CloudWiring` (E19), `Scheduler` intern geteilt (E20); Fixes aus Review-Lauf 6 (Entwurf beim Neuaufbau nach Start aus Benachrichtigung, Übersicht nicht bei jedem Öffnen neu geplant, Snooze auf altem Termin, Rückgängig nur vor dem Maximum, Nachfrage-Text); Antworten auf Lauf 6: verschobener Termin wartet nach neuer Ankunftsregel wieder, ohne Bildschirm kein *Teilschritt* mit Nachweis |
 | V1.3c1 | 2026-11-13 | Verschiebe-Limit pro Termin, Woche oder Monat (Z2b): Formular, Alarm mit „noch 1× diese Woche“ und „wieder ab …“, Vorlagen, Schnittstelle für Claude; Schema 11 |
+| V1.3c2–c7 | 2026-11-15 | Konto löschen und Displaysperre (R-3, SE5), Passwortmanager als Hauptweg, exakte Alarme mit `SCHEDULE_EXACT_ALARM`, Name „AuViLo-Reminder“ (7.28 PS11), Akku nur empfohlen (PS12), Hinweis vor dem Standort-Dialog (PS13) |
+| V1.3c8 | – | Sicherungsdatei: Export und Import mit Passwort, ohne Fotos und Audio (7.28 PS14) |
+| V1.3c9 | – | Einstieg für Tester mit Probealarm, wiederholbar in den Einstellungen (7.28 PS15); minSdk 34 (8.1) |
+| V1.3c10 | – | Foto-Nachweis mit den Lautstärketasten auslösen (7.5 N2a) |
+| V1.3c11 | 2026-11-16 | Schnellerinnerung per Sprache, einfachste Fassung: eigenes Widget, Aufnahme bis *Fertig*, Zusammenfassung mit Bestätigung (7.35) |
+| V1.3c12 | – | Cloud-Backup nur auf Einladung: Text und *Einladung per E-Mail anfragen* mit Kennung (7.28 PS16) |
+| V1.3c13 | – | Fixes und Antworten aus Review-Lauf 7: Sicherungsdatei erst Datei, dann Passwort, ohne liegengebliebene Datei; Standort in einem Zug; Lautstärketasten nur bei sichtbarer Vorschau; Probealarm im Notaus; Sitzungsdienst nach dem Erteilen; Verschiebe-Limit 0 pro Woche/Monat; bekannte Grenzen Neustart und Vollbild dokumentiert |
+| V1.3c14 | – | Umbau-Etappe gegen die Trends aus Review-Lauf 7, ohne neues Verhalten (Kap. 9, 2026-11-19): Zeitregeln im Core (Probealarm, Verschiebe-Ziele, Notaus-Dauer; E30), Stolperdrähte `TimeRuleTest` und `DocQuoteTest`, Knöpfe gegen Doppeltipp (E31), Vertrag `countPostponed` (E32), Schutzfilter gestrichen (E24), Mutations-Suite `tools/mutate.py`, Abnahmeliste in CLAUDE.md (design.md 1, 11.1, 14) |
+| V1.4a | 2026-11-21 | Watch-App für die Sitzung (7.14 G5–G10 ohne Schritte): Ansicht mit Timer und Antworten, Nachfragen auf der Uhr, *Ich starte jetzt*, Kachel, laufende Aktivität, nur mit dem Handy in der Nähe (G9b); Modul `:wear` (design.md 17) |
+| V1.4a1 | – | Logo ohne „AVL“: Glocke mit Haken, auf Handy und Uhr (7.28 PS11) |
+| V1.4a2 | – | Einfache Einkaufsliste: Tab *Einkauf*, abhaken statt löschen, kein Artikel doppelt (7.23 E0, design.md 11.7); Schema 12. Dazu: Der Vergleich vor dem Wiederherstellen zählt auch die WLANs der Orte (`place_wifi`, fehlte seit Schema 9) |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
@@ -1359,22 +1675,32 @@ Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](ge
 
 Was schon umgesetzt ist, steht in 10.1.
 
-1. **Jetzt: Nutzung beobachten und trimmen** (7.27): welche Funktionen Kevin wirklich
+1. **Laufend: Nutzung beobachten und trimmen** (7.27): welche Funktionen Kevin wirklich
    nutzt, Rückfragen bei Schlupflöchern. Fehler aus dem Alltag als Fix auf `develop`.
-2. **V1.3c:** **Abläufe** für Training (7.12), dazu ein Vollbild zur Zeit mit *+1 wartet*
-   (7.3) und Knöpfe je Art mit *Rest später* (7.4). Entwurf nach einer Woche Training mit
-   der Sitzung (Skizze am Ende von design.md).
-3. **V1.4:** **eigene Watch-App** für laufende Reminder (7.14, G5–G9).
+   Die Umbau-Etappe V1.3c14 ist fertig (10.1).
+2. **V1.4a Watch-App für die Sitzung** ist umgesetzt (10.1, design.md 17), Gerätetests
+   K44–K48 stehen aus. Dazwischen **V1.4a2 einfache Einkaufsliste** (7.23 E0, Kap. 9,
+   2026-11-28).
+3. **Jetzt: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
+   dazu ein Vollbild zur Zeit mit *+1 wartet* (7.3) und Knöpfe je Art mit *Rest später*
+   (7.4). Bisher als V1.3c geplant; die Sitzung hat sich im Training bewährt (Skizze am
+   Ende von design.md).
+4. **Danach: Checklisten überarbeiten** (7.13 C9), vor allem für Arbeitsaufgaben; Kevin
+   macht sich dazu nach den Abläufen Gedanken. Dann die übrigen Punkte der Uhr (G7
+   Checklisten-Punkte, G8b Audio).
    - Kandidat zum Vorziehen: Aufsteh-Wecker (7.22) als PoC mit Schritten – sinnvoll ab
      V1.4 (Schritte auf der Uhr), eine Handy-only-Variante auch früher.
-   - Möglicher Kandidat: Einkaufsliste nur für einen selbst mit Geschäfts-Trigger (7.23,
-     E1–E3), ohne Inventar, KI und Abgleich. Nicht festgelegt.
-4. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
+   - Möglicher Kandidat: Geschäfts-Trigger für die Einkaufsliste (7.23 E2), braucht GPS
+     für fremde Orte (7.30); dazu Geschäftstyp pro Artikel und Abhaken auf der Uhr (E3).
+     Nicht festgelegt.
+5. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
    - Unabhängig davon: **Repo veröffentlichen** (7.34), in den nächsten Wochen oder
      Monaten; OV1–OV3 schon vorher.
-5. **V2** (Kap. 4), vorher Testsession und Nutzung zählen (NT4); danach erst der
+   - Kandidat zum Vorziehen: **Schnellerinnerung** (7.35 SR1–SR6), klein und rein
+     lokal; die Cloud-KI (SR7) erst mit Backend-Etappe B5.
+6. **V2** (Kap. 4), vorher Testsession und Nutzung zählen (NT4); danach erst der
    **Play-Store-Release** mit Backend für Backup und Sync, EU-Datenschutz (7.28 PS5).
-6. Weitere Anforderungen ergeben sich aus der Nutzung.
+7. Weitere Anforderungen ergeben sich aus der Nutzung.
 
 ## 11. Offene Fragen
 

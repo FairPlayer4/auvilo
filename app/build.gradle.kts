@@ -29,6 +29,16 @@ when {
         throw GradleException("avlCloudWebClientId ist keine OAuth-Client-ID (*.apps.googleusercontent.com)")
 }
 
+// Upload-Schlüssel für den Play Store (playstore.md B2, Anf. 7.28 PS17): PKCS12 mit Alias
+// "upload", nur über Gradle-Properties (in der CI aus den Secrets von release.yml), nie im Repo.
+// Ohne beide Werte bleibt der Release-Build unsigniert; Debug ist davon nicht berührt.
+// Gleicher Block in wear/build.gradle.kts: Handy und Uhr brauchen denselben Schlüssel.
+val uploadStoreFile = providers.gradleProperty("avlUploadStoreFile").orNull.orEmpty().trim()
+val uploadPassword = providers.gradleProperty("avlUploadPassword").orNull.orEmpty()
+if (uploadStoreFile.isEmpty() != uploadPassword.isEmpty()) {
+    throw GradleException("avlUploadStoreFile und avlUploadPassword nur zusammen setzen")
+}
+
 android {
     namespace = "com.avlreminder"
     compileSdk {
@@ -37,12 +47,33 @@ android {
 
     defaultConfig {
         applicationId = "com.avlreminder"
-        minSdk = 37
+        minSdk = 34
         targetSdk = 37
-        versionCode = 21
-        versionName = "1.3c1-backup5"
+        versionCode = 37
+        versionName = "1.4a2"
         buildConfigField("String", "CLOUD_SERVER_URL", "\"$cloudServerUrl\"")
         buildConfigField("String", "CLOUD_WEB_CLIENT_ID", "\"$cloudWebClientId\"")
+    }
+
+    signingConfigs {
+        if (uploadStoreFile.isNotEmpty()) {
+            create("upload") {
+                storeFile = file(uploadStoreFile)
+                storeType = "pkcs12"
+                storePassword = uploadPassword
+                keyAlias = "upload"
+                keyPassword = uploadPassword
+            }
+        }
+    }
+
+    buildTypes {
+        // Release-Kandidat aus einem Tag (release.yml). Ohne R8, bis es eigene Regeln und einen
+        // Gerätetest gibt (playstore.md B1); auf Kevins Handy kommt weiter Debug.
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("upload")
+        }
     }
 
     buildFeatures {
@@ -107,6 +138,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     // Geofence and current position (V1.1b, tried in the spike)
     implementation("com.google.android.gms:play-services-location:21.4.0")
+    // Watch app (V1.4a, design.md 17): messages to the watch nearby, no data items.
+    implementation("com.google.android.gms:play-services-wearable:20.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.glance:glance-material3:1.2.0")
@@ -128,4 +162,29 @@ dependencies {
     testImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Robolectric lädt die Android-Jars sonst erst im Test selbst von Maven Central, ohne
+// Wiederholung und ohne Gradle-Cache; in der CI scheiterte das am 2026-11-28 mit HTTP 429.
+// Hier holt Gradle sie (mit Wiederholung, gradle.properties), Robolectric läuft offline.
+// Die Versionen gehören zu Robolectric 4.17 und den SDKs der Tests (SDK 34 und 37); fehlt nach
+// einem Update oder einem neuen SDK eines, scheitert der Test mit dem Namen des Jars.
+// Eine Konfiguration je Jar: In einer gemeinsamen bliebe nur die höchste Version.
+val robolectricSdk = listOf(
+    "14-robolectric-10818077-i7",
+    "17-robolectric-15733970-i7",
+).map { version ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$version"),
+    ).apply { isTransitive = false }
+}
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
+val syncRobolectricSdk by tasks.registering(Sync::class) {
+    robolectricSdk.forEach { from(it) }
+    into(robolectricSdkDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(syncRobolectricSdk)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
 }

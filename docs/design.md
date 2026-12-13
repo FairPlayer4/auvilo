@@ -12,26 +12,36 @@
 ```
 ┌──────────────────────────── :app (Android) ────────────────────────────┐
 │  ui/        Compose-Screens, AppViewModel, MainActivity                 │
-│  widget/    Glance-Widget                                               │
+│  widget/    Glance-Widgets (Übersicht, Sprach-Reminder)                 │
+│  voice/     Schnellerinnerung per Sprache: Activity, Spracherkennung    │
 │  alarm/     AlarmPort, AlarmService, SessionService, AlarmActivity,     │
 │             Benachrichtigungen, Übersicht, Vorab-Reminder, Kamera, Audio│
 │  location/  Geofence, WLAN, Prüf-Alarme der Orte, Standortprüfung       │
 │  system/    Boot/Update/Zeitänderung, Diagnose-Log                      │
-│  data/      Room-DB, Repository, DataStore-Einstellungen, Vorschläge    │
+│  data/      Room-DB, Repository, DataStore-Einstellungen, Vorschläge,   │
+│             Einkaufsliste (ShoppingStore)                               │
 │  claude/    Schnittstelle für Claude (Provider nur im Debug-Build)      │
 │  cloud/, restore/  Cloud-Backup, Wiederherstellen, Tageskopien (16.)    │
+│  watch/     Zustand an die Watch-App, Befehle von ihr (17.)             │
 └───────────────┬─────────────────────────────────────────────────────────┘
                 │ nutzt
 ┌───────────────▼──────────── :core (reines Kotlin, kein Android) ────────┐
 │  model/     Reminder, Schedule, Occurrence, SessionSpec, Arrival, …     │
 │  rules/     ScheduleRules, Lifecycle, Escalation, Presets/Validation,   │
 │             Proofs, WeeklyGoals, Stats, Deadlines, Blockers, Sessions,  │
-│             ArrivalWindow, PlaceChecks, Checklists, Snoozing            │
+│             ArrivalWindow, PlaceChecks, Checklists, Snoozing,           │
+│             VoiceReminders, ShoppingList                                │
 │  ports/     ReminderRepository, AlarmPort, PlaceAlarmPort, GeofencePort,│
 │             LocationPort, WifiPort, DeviceStatePort, PreNoticePort      │
 │  usecases/  ReminderEngine (Fassade) mit Scheduler (+ Arrivals,         │
 │             SessionTimer), AlarmViews, Changes, EngineContext;          │
-│             AlarmView, RingPort; Overview, Digest                       │
+│             AlarmView, RingPort; Overview, Digest; Watch, WatchCodec,   │
+│             WatchScreen (17.)                                           │
+└───────────────▲─────────────────────────────────────────────────────────┘
+                │ nutzt
+┌───────────────┴──────────── :wear (Wear OS, optional) ──────────────────┐
+│  Watch-App für die Sitzung: Ansicht, Kachel, laufende Aktivität,        │
+│  Nachfrage; Fernbedienung und Anzeige, entscheidet nichts (17.)         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -53,8 +63,9 @@
   „Nachweis verlassen“), wenn das System ihn schließt (verpasst, Tagesende, Ende einer
   Sitzung, Notaus-Skip; Frage 3), beim Löschen und Pausieren, und bei einem Knopf auf
   einem geschlossenen oder unbekannten Termin. Eine abgelehnte Aktion auf einem offenen
-  Termin lässt ihn klingeln; was im selben Befehl wieder klingelt, wird nicht beendet. Die
-  Aufrufer klingeln und beenden nicht selbst. Nach jedem Befehl (nicht nach dem Lesen)
+  Termin lässt ihn klingeln. Kein Befehl beendet und klingelt denselben Termin; der Filter
+  dafür hatte keinen Fall und ist weg (E24, V1.3c14). Die Aufrufer klingeln und beenden
+  nicht selbst. Nach jedem Befehl (nicht nach dem Lesen)
   meldet `changed` der App, Widget und Sitzungs-Benachrichtigung neu aufzubauen (E17).
 - **Die Alarm-Ansicht kommt aus `core`** (`AlarmView`): Alarm-Bildschirm, Benachrichtigung
   und der Knopf „✓ Punkt“ zeigen dieselben erlaubten Aktionen; `Ring` trägt sie mit der
@@ -82,6 +93,13 @@
   `AppGraph.clock` (`SystemZoneClock`). Das gilt für alles, wonach die App entscheidet:
   *Heute*-Ticks, Widget, Alarm-Bildschirm, Timer der Sitzung, Notaus-Ende, Alter des
   WLAN-Scans. Frei sind nur Log-Stempel und Dateinamen; `ClockRuleTest` hält die Liste.
+- **Regeln über Zeit stehen im Core** (V1.3c14): Probealarm (`Presets.probe`), Ziele beim
+  Verschieben und *Rest auf morgen* (`AlarmView.postponeTargets`, `tomorrowAtDueTime`),
+  Dauer des Notaus (`PauseLength`). Zeitrechnung in `:app` (`plus…`, `minus…`,
+  `truncatedTo`, `ChronoUnit`, `Duration.between`) steht nur in den Dateien, die
+  `TimeRuleTest` mit Zahl und Grund nennt: Anzeige, Cloud, Vorschau, Vorschläge im
+  Formular, die Planung der Übersicht (`OverviewTimes` liegt in `:app`). Die Liste muss
+  genau stimmen; sie schrumpft mit jedem Umzug (V1.3c13: 33 Stellen, V1.3c14: 23).
   Keine DI-Bibliothek: ein kleiner Container (`AppGraph`). Engine-Aufrufe laufen
   nacheinander (`withEngine`).
 - **Ein Rezept für den Neuaufbau:** `AppGraph.rebuild(reason)` macht `sync`, Pause-Hinweis
@@ -92,7 +110,9 @@
   Engine; die Cloud-Verdrahtung baut `cloud/CloudWiring` (E19).
 
 **Tech:** AGP 9.4.1, Kotlin 2.4.21, Gradle 9.8.1, Compose BOM 2026.09, Room 2.8 + KSP,
-DataStore, Glance, CameraX, Play-Services-Location, Kover. minSdk = targetSdk = 37.
+DataStore, Glance, CameraX, Play-Services-Location, Kover. targetSdk = 37, minSdk = 34
+(Anf. 8.1): keine API über Stufe 34 ohne Versionsweiche, Lint (NewApi) bricht sonst ab;
+die Alarm-Tests (`alarm/*GlueTest`, `AlarmServiceTest`) laufen mit `@Config(sdk = [34, 37])`.
 Paket `com.avlreminder`.
 
 ## 2. Datenmodell
@@ -154,7 +174,8 @@ eine Fälligkeit an `countedAt`: eine Sitzung an ihrem Start, sonst an `resolved
 | `place` | Orte (*Zuhause* und ein weiterer), Radius Standard 150 m |
 | `place_wifi` | Zugangspunkte eines Orts: `bssid`, `ssid` nur zur Anzeige; privat (6.) |
 | `template` | Vorlagen (11.3) |
-| `suggestion` | Verbesserungsvorschläge (11.5), ohne Fremdschlüssel |
+| `suggestion` | Verbesserungsvorschläge (11.6), ohne Fremdschlüssel |
+| `shopping_item` | Einkaufsliste (11.7): Text, `addedAt`, `doneAt` (gesetzt = erledigt), ohne Fremdschlüssel |
 
 Globale Einstellungen liegen im DataStore: Darstellung, Alarmzeiten (`loudFrom` 18:00,
 `dayEnd` 23:00), Nachfrage-Schwelle, Verweildauer, Übersicht, Sortierung der Liste.
@@ -287,7 +308,8 @@ PLANNED/DUE/ESCALATING ─Ich starte jetzt─► RUNNING ─Fertig────�
   lange für `shortService`) mit einer laufenden Benachrichtigung je Sitzung: Chronometer,
   am Handy höchstens drei Knöpfe (*Noch dran*, die vorgeschlagene Antwort zum Beenden,
   *Abbruch*), auf der Uhr alle vier (`WearableExtender`, zweite spiegelbare
-  Benachrichtigung, weil die laufende nicht auf die Uhr kommt). *Fertig* dort nur ohne
+  Benachrichtigung, weil die laufende nicht auf die Uhr kommt; nicht, solange die Watch-App
+  in der Nähe ist, 17.). *Fertig* dort nur ohne
   Foto-, Text- oder Audio-Nachweis. Der Dienst misst nichts selbst: Die App aktualisiert
   ihn nach jedem Befehl aus den laufenden Fälligkeiten; fällt er aus, bleibt eine normale
   laufende Benachrichtigung. Nachfragen und letzter Reminder kommen über den `AlarmPort`
@@ -575,8 +597,12 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   Rest auf morgen, Auf morgen, Später, Verschieben, Auslassen; Nachweis als eigener
   Schritt. Als *Nachfrage* einer Sitzung die Antworten statt Erledigt/Später.
 - **Sitzung:** großer Timer, die vier Antworten, die vorgeschlagene hervorgehoben (3.1).
+- **Einkauf:** Einkaufsliste (11.7).
 - **Einstellungen:** Vorschläge, Darstellung, Alarmzeiten, Nachfragen, Vorlagen,
-  Übersicht, Zuhause, Berechtigungen. Zahnrad auf allen Tabs.
+  Übersicht, Zuhause, Berechtigungen. Zahnrad auf allen vier Tabs.
+- **Knöpfe mit Engine-Aufruf** (*Probealarm stellen*, *Hier festlegen*) sperren mit
+  `rememberBusy`, bis das Ergebnis da ist; der Mutex in `withEngine` reiht einen zweiten
+  Tipp nur ein (E31, V1.3c14).
 
 ### 11.2 Benachrichtigungen, Uhr, Widget
 - **Alarm-Kanäle:** Vollbild über Foreground-Service; zusätzlich eine normale
@@ -594,8 +620,22 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   *wenn ich zuhause bin*. Stiller Kanal, inexakt (`setWindow`, 5 min), mit erstem Schritt
   und offenen Blockern; entfällt, wenn schon erledigt. Tipp öffnet den Reminder.
 - **Sitzung:** laufende Benachrichtigung des `SessionService` und eine spiegelbare für die
-  Uhr (3.1).
+  Uhr (3.1); ist die Watch-App in der Nähe, zeigt sie Sitzung und Nachfragen selbst (17.).
 - **Widget** (Glance, folgt dem System-Modus): *+ Reminder* und nächste Fälligkeit.
+- **Sprach-Reminder** (Anf. 7.35, einfachste Fassung seit V1.3c11): eigenes 1×1-Widget,
+  ein Tipp öffnet `VoiceActivity`. Sie hört sofort zu und zeigt das Muster
+  „Zeit: in 5 Minuten. Name: Tee machen“. Androids Erkennung beendet ein Stück nach einer
+  Pause; `VoiceSession` startet sie neu und sammelt die Stücke bis *Fertig* (nach 8
+  leeren Neustarts endet sie von selbst). Erkennung zuerst auf dem Gerät
+  (`createOnDeviceSpeechRecognizer`); fehlt dort Deutsch, Androids Dienst mit
+  `EXTRA_PREFER_OFFLINE` (die Zusammenfassung sagt, welcher). `VoiceReminders.parse` (core)
+  sucht die Zeit überall im Satz („in 5 Minuten“, Zahlwörter, Viertel-/halbe/Dreiviertelstunde,
+  Stunden, Tage; 1 min bis 7 Tage) und nimmt den Namen nach „Name“, sonst den Rest. Was
+  fehlt, bekommt den Standard (10 min, „Schnellerinnerung“) und einen Hinweis. Die
+  Zusammenfassung bietet *Anlegen*, *Nochmal*, *Abbrechen*; angelegt wird wie *Meeting*:
+  einmalig, *normal*, ohne Nachweis. Aufnahme und Text werden nicht gespeichert, ins
+  Diagnose-Log gehen nur Fehlercodes. Noch nicht: Zeitknöpfe *+5/+20/+60* (SR1),
+  Bestätigung als Benachrichtigung (SR5), Cloud-KI (SR7).
 
 ### 11.3 Vorlagen
 Übernehmen Charakter, Strenge, Nachweis, Minimum mit Limit, Später-Knöpfe,
@@ -620,26 +660,69 @@ Strenge-Farben gleich bleiben. Alarm immer dunkel. Text-Kontrast ≥ 4,5 : 1.
 | Akzent (Fläche, weiße Schrift) | `#1F4FD1` | `#2F5FE0` |
 | Streng / verpasst | `#B4400A` | `#FF9A62` |
 
-### 11.5 Verbesserung vorschlagen
+### 11.5 Einstieg (Anf. 7.28 PS15)
+`ui/screens/Intro.kt`, Route `intro` ohne Tabs: vier Seiten (*Willkommen*,
+*Berechtigungen*, *Probealarm*, *Dein erster Reminder* mit *Rückmeldung*), oben
+*Überspringen* und „1 / 4“, unten *Zurück* und *Weiter* bzw. *Fertig*. Die Berechtigungen
+sind dieselbe Liste wie in den Einstellungen (`PermissionRow`), die nötigen zuerst, die
+übrigen unter „Später“; nach dem Erteilen in Androids Einstellungen aktualisiert
+`onResume` die Liste. Von selbst kommt der Einstieg, wenn `introSeen` in den Einstellungen
+fehlt und die Reminder geladen und leer sind (`AppState.intro`, in `MainActivity`); jedes
+Verlassen setzt `introSeen`. *Einstellungen → Hilfe → Einstieg zeigen* öffnet ihn immer.
+Der Probealarm (`AppViewModel.probeAlarm`) speichert über die Engine einen Einmal-Reminder
+„Probealarm“ (normal, *Dokumentieren*) zwei Minuten nach Beginn der laufenden Minute, also
+in ein bis zwei Minuten (14:29:40 → 14:31, `Presets.PROBE_MINUTES`); lehnt die Engine ab, sagt
+es der Hinweis unten wie bei anderen abgelehnten Aktionen. Ist *Notaus* an, sagt die Seite,
+dass auch der Probealarm stumm bliebe, mit *Wieder einschalten* (Review 2026-11-18).
+*Rückmeldung per E-Mail* (Seite 4 und *Einstellungen → Hilfe*) öffnet über `Contact.mail`
+eine Mail-App (`ACTION_SENDTO`, `mailto:`) mit der öffentlichen Adresse und dem Betreff
+„AuViLo-Reminder: Rückmeldung (Version …)“; ohne Mail-App nennt ein Hinweis die Adresse.
+
+### 11.6 Verbesserung vorschlagen
 Glühbirne oben rechts auf jedem Bildschirm, im Alarm ein Textknopf ganz unten (der Alarm
 läuft weiter). Gespeichert mit Bildschirm, Reminder, App-Version; Status offen /
 umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
+
+### 11.7 Einkaufsliste (V1.4a2, Anf. 7.23 E0)
+Vierter Tab *Einkauf*, nur für einen selbst. Außerhalb der Engine: Kein Alarm hängt daran,
+deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Regeln stehen in
+`:core` (`ShoppingList`, Test `ShoppingTest`).
+- **Eintragen:** ein Feld, *Fertig* auf der Tastatur oder *+*; das Feld leert sich sofort
+  (ein zweiter Tipp findet nichts) und die Tastatur bleibt offen. Der Text wird bereinigt
+  (Leerzeichen, höchstens `ShoppingList.MAX_TEXT` Zeichen, z. B. 80).
+- **Nichts doppelt** (`ShoppingList.add`): gleicher Schlüssel = gleicher Text ohne Groß- und
+  Kleinschreibung und doppelte Leerzeichen. Offen: bleibt, mit Hinweis unter dem Feld.
+  Erledigt: kommt mit dem neuen Text zurück, ebenfalls mit Hinweis (`ShoppingAdd.hint`).
+  `ShoppingStore` liest und schreibt unter einem Mutex in einer Transaktion,
+  damit zwei schnelle Eingaben nicht beide „noch nicht da“ sehen.
+- **Abhaken:** die ganze Zeile; `setDone` setzt statt umzuschalten, ein zweiter Tipp vor dem
+  Neuzeichnen ändert nichts. Zurück auf die Liste zählt als jetzt eingetragen.
+- **Reihenfolge** (`ShoppingList.view`): offene neueste zuerst, erledigte zuletzt abgehakt
+  zuerst; *Erledigt* ist aufgeklappt und lässt sich einklappen.
+- **Löschen:** × nur bei erledigten, *Erledigte entfernen* nach Rückfrage.
+- **Privat** wie Reminder-Inhalte: kein Eintrag im Diagnose-Log, `export_testdata.py`
+  lässt die Tabelle weg. Cloud-Backup und Sicherungsdatei enthalten sie (die ganze
+  Datenbank), der Vergleich vor dem Wiederherstellen zählt sie als *Einkaufsliste*.
+- Später (7.23): Geschäfts-Trigger (E2, braucht GPS für fremde Orte, 7.30), Geschäftstyp pro
+  Artikel, Abhaken auf der Uhr (E3), *Als Text teilen*, Schnittstelle für Claude.
 
 ## 12. Android-Anbindung
 
 | Thema | Lösung |
 |---|---|
 | Alarm | `setAlarmClock()` für normal/streng, `setExactAndAllowWhileIdle()` für locker; Übersicht und Vorab-Reminder mit `setWindow()`; Prüf-Alarme der Orte exakt bzw. `setWindow()` (6.) |
-| Dauer-Alarm, Sitzung | Foreground-Services Typ `systemExempted` (`AlarmService`, `SessionService`) |
-| Vollbild | Full-Screen-Intent + Activity mit `showWhenLocked`/`turnScreenOn` |
+| Exakte Alarme | `SCHEDULE_EXACT_ALARM` (Anf. 7.28 PS10), vom Nutzer in *Wecker und Erinnerungen* erteilt und entziehbar. Alles Exakte läuft über `ExactAlarms.set`: ohne Erlaubnis `setAndAllowWhileIdle()` (kommt auch in Doze, bis zu einer Stunde zu spät), Eintrag im Diagnose-Log und eine Benachrichtigung „Erlaubnis fehlt“. Erteilen schickt `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` an den `SystemReceiver` (Neuaufbau, Benachrichtigung weg); Entziehen beendet die App, und der nächste Start plant ungenau |
+| Dauer-Alarm, Sitzung | Foreground-Services Typ `systemExempted` (`AlarmService`, `SessionService`); der Typ braucht exakte Alarme, ohne Erlaubnis starten sie nicht, sondern zeigen eine Benachrichtigung |
+| Vollbild | Full-Screen-Intent + Activity mit `showWhenLocked`/`turnScreenOn`. **Bekannte Grenze** (Kevin, 2026-11-19): Ohne *Wecker und Erinnerungen* gibt es kein Vollbild; der Dauer-Alarm startet nicht, strenge Alarme kommen nur als Banner. Die Erlaubnis ist Kernfunktion (PS10), die App muss ohne sie nicht gut funktionieren |
+| Foto-Nachweis | CameraX in der `AlarmActivity` (`ProofCamera`), Foto nur nach `filesDir/proofs/`. Solange mindestens die Hälfte der Vorschau zu sehen ist (`onMostlyVisible`, nicht weggescrollt), setzt sie `ShutterKeys.shutter`; `AlarmActivity.onKeyDown`/`onKeyUp` geben beide Lautstärketasten dorthin und verbraucht sie (auch das Loslassen), Wiederholungen beim Gedrückthalten lösen nicht aus (Anf. 7.5 N2a) |
 | Was vom Alarm bleibt | Löschen, Pausieren, Archivieren und Verwerfen aus der App nehmen Klingeln und Benachrichtigung des offenen Termins weg, ebenso verpasst, Tagesende und Notaus-Skip; das macht die Engine (`RingPort.end`, Abschnitt 1), eine abgelehnte Änderung nicht. *Notaus* stoppt das Klingeln und lässt eine stille Benachrichtigung, wie nach einer Runde. Ein anderer Alarm, während ein Nachweis offen ist, beendet diesen Nachweis (N0) |
-| Neuaufbau | `sync` bei Änderung, Alarm, App-Start, `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, Zeit-/Zonenänderung |
+| Neuaufbau | `sync` bei Änderung, Alarm, App-Start, `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, Zeit-/Zonenänderung, Erlaubnis für exakte Alarme erteilt. **Bekannte Grenze** (Kevin, 2026-11-19): Nach einem Neustart klingelt nichts, bis das Handy einmal entsperrt ist. Android löscht beim Neustart alle Alarme, `BOOT_COMPLETED` kommt erst nach dem Entsperren, und die App ist bewusst nicht `directBootAware` (die Datenbank liegt im CE-Speicher). Danach gilt dasselbe wie nach „Handy aus“ |
 | Ort | WLAN (`NetworkCallback` mit PendingIntent, letzte Suchergebnisse), Play-Services Geofencing (Dwell), Fused Location für die aktive Prüfung |
-| Berechtigungen | Seite in den Einstellungen, Warnung auf *Heute*: Benachrichtigungen, Vollbild, Akku, Kamera, Mikrofon; Standort „Immer“ und DND-Ausnahme nur, wenn ein Reminder sie braucht |
+| Berechtigungen | Seite in den Einstellungen, Warnung auf *Heute*: Wecker und Erinnerungen, Benachrichtigungen, Vollbild; ohne Warnung (empfohlen bzw. bei Bedarf): Akku, Kamera, Mikrofon; Standort „Immer“ und DND-Ausnahme nur, wenn ein Reminder sie braucht. *Akku „Nicht eingeschränkt“* öffnet die App-Info, nicht Androids direkten Dialog (`Battery`, Anf. 7.28 PS12; ohne `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`). *Standort „Immer erlauben“* zeigt erst den eigenen Hinweis (`LocationDisclosure`, Anf. 7.28 PS13); erst *Weiter* fragt Android, ohne Standort zuerst den genauen und nach der Zusage gleich den im Hintergrund, sonst nur den im Hintergrund (Review 2026-11-18). Fehlt *Wecker und Erinnerungen* (Kernfunktion), sagt *Heute* statt der allgemeinen Warnung, was dann nicht geht, und das Antippen öffnet direkt Androids Schalter |
 
 ## 13. Daten, Migration, Diagnose
 
-- **Room** mit exportierten Schemas (`app/schemas/`), aktuell Version 11. Jede Version hat
+- **Room** mit exportierten Schemas (`app/schemas/`), aktuell Version 12. Jede Version hat
   eine explizite Migration (`AvlDatabase.MIGRATIONS`), kein destruktiver Fallback;
   Migrationen möglichst nur mit `ADD COLUMN` und neuen Tabellen.
 - **Fremdschlüssel mit `ON DELETE CASCADE`:** `occurrence`, `blocker`, `checklist_item`,
@@ -657,6 +740,7 @@ umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
   `place_wifi`. Migration 9→10: `reminder.session…` (leer = keine Sitzung),
   `occurrence.startedAt`/`nextCheckAt`/`finalCallAt`. Migration 10→11:
   `reminder.postponePeriod` und `template.postponePeriod` (Standard `OCCURRENCE`, Z2b).
+  Migration 11→12: neue Tabelle `shopping_item` (11.7).
   Ereignistypen und Auflösungen stehen
   als Name in der Datenbank; neue brauchen keine Migration.
 - **Einstellungen** (DataStore): Wochenend-Zeiten als eigene Schlüssel (fehlen = wie
@@ -706,10 +790,31 @@ umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
   jedes offenen Termins, öffnet und speichert jeden Reminder im Formular (Round-Trip) und
   spielt eine Woche sowie zwei Tage mit ausgeschaltetem Handy durch. `Fakes` und `Simulation` liegen dafür in den Testhilfen von `core`
   (`src/testFixtures`, `java-test-fixtures`), die `:app` in den Tests mitbenutzt.
+- **Robolectric-Isolation:** Jeder Test bekommt eine neue, fertig gestartete App
+  (`StartedAvlApp`, `robolectric.properties`) mit eigener Datenbank, statische Felder
+  bleiben aber über Tests hinweg stehen. Deshalb baut `MainActivity` ihr ViewModel mit
+  `AppViewModel.Factory` aus der eigenen Application; Androids Standard-Factory merkt sich die
+  erste Application statisch, und das ViewModel las dann die Datenbank eines früheren Tests
+  (2026-11-15). `MainActivityTest` belegt diesen Singleton vor jedem Test mit einer fremden
+  Application.
 
+- **Stolperdrähte** lesen die Quellen und brechen bei einer neuen Abweichung ab, mit einer
+  Liste begründeter Ausnahmen, die genau stimmen muss: `ClockRuleTest` (Systemuhr),
+  `TimeRuleTest` (Zeitrechnung in `:app`, 1.), `DocQuoteTest` (App-Texte, die die Doku
+  wörtlich zitiert, z. B. der Standort-Hinweis in playstore-erklaerungen.md). Für Trends
+  aus den Reviews, die trotz Fixes wiederkamen (V1.3c14). Dazu prüft
+  `RestoreFilesTest.everyTableOfTheAppIsCompared`, dass jede Tabelle der Datenbank in
+  `BackupTable` steht (V1.4a2; fand gleich `place_wifi`, das seit Schema 9 im Vergleich fehlte).
+- **Mutations-Suite** `tools/mutate.py`: feste Mutanten (`--list`) an Stellen, die schon einmal
+  kaputt waren oder nur über Android erreichbar sind, je mit den Tests, die rot werden
+  müssen. Erst die Gegenprobe (unverändert grün, echte Testzahl), dann je Mutant nur seine
+  Tests; die Datei wird aus dem Speicher zurückgeschrieben, Dateien mit uncommitteten
+  Änderungen fasst sie nicht an. Läuft vor jedem PR nach `main` (etwa 20 min); jede Etappe
+  bringt Mutanten für ihre neuen Wege mit. Abnahmeliste in CLAUDE.md.
 - Tests entstehen mit dem Code; Regeln haben sprechende Testnamen.
 - Ein Befehl für alles, lokal wie in CI:
-  `./gradlew :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
+  `./gradlew :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+  :wear:testDebugUnitTest :wear:lintDebug :wear:assembleDebug`.
 
 ## 15. Schnittstelle für Claude (Anf. 7.26 AG11)
 
@@ -760,11 +865,18 @@ Commit fest in `gradle/backend-commit.txt` (A-2). In der App (`app/…/cloud/`):
 | `CloudServer.kt` | Schnittstelle zum Server; `ConnectCloudServer` über `Anmeldung`, `withSession` erneuert eine abgelehnte Sitzung einmal; Zeitplan (WorkManager) und Hinweise |
 | `CloudUpload.kt` | ein Hochladen über `Sicherungsablauf`, Hash und Bremse (R-2) |
 | `AutomaticBackup.kt` | stündliches Sichern (A-9, A-10), 3-Tage-Hinweis (A-13) |
-| `CloudErrors.kt` | Fehler → Text und Diagnose-Art (gesperrt, neu anmelden, Limit, Netz) |
+| `CloudErrors.kt` | Fehler → Text und Diagnose-Art (gesperrt, neu anmelden, Limit, Netz, nicht freigegeben) |
 | `Question.kt` | eine offene Rückfrage an die Person (Schlüssel, Ersetzen, Bremse) |
 | `CloudPhase.kt` | Zustände und Berichte der Oberfläche |
 | `PasswordSafe.kt` | Wiederherstellungsschlüssel im Passwortdienst (A-15) |
 | übrige | `CloudStore` (Merker), `CloudLog` (Logger), `CloudWorker` (WorkManager), `GoogleSignIn` (A-4), `Keystore`/`KeyFile` (A-5, A-6), `BackupPayload` (A-8), `BackupStateFile`, `CloudConfig` |
+
+**Auf Einladung** (Anf. 7.28 PS16). Der Server lässt nur Konten auf seiner Freigabeliste
+an (`KontoNichtFreigegeben`, Backend ID7). Scheitert ein Schritt daran, setzt `work` neben
+dem Text ein `Invitation` mit der Kennung in `CloudStatus`; die Einstellungen zeigen dann
+*Einladung per E-Mail anfragen* (`Contact.invitation`: Betreff „Einladung zum Cloud-Backup“,
+Kennung im Text). Jeder weitere Schritt und `dismissNotes` nehmen es wieder weg. Ein später
+entzogenes Einverständnis beendet die Sitzung wie eine abgelehnte Anmeldung.
 
 **Schlüssel.** Geräteschlüssel ECDSA P-256 im Android Keystore (A-5); Keysets mit einem
 Keystore-AES-Schlüssel verschlüsselt (A-6); Sitzung und Sicherungsstand in einem eigenen
@@ -784,23 +896,170 @@ Fassung eines anderen Geräts fragt die nächste Sicherung vor dem Ersetzen (W-7
 `Sicherungsablauf`). Ältere Fassungen liefert der Server über `FassungenAuflisten` und
 `SicherungHolen` mit Version (R-4).
 
+**Sicherungsdatei** (Anf. 7.28 PS14, `restore/ExportFile.kt`, `ui/screens/ExportViews.kt`).
+In den lokalen Kopien, also auch ohne Cloud-Backup. *Exportieren …* öffnet zuerst Androids
+Dateidialog (`CreateDocument`, Name `AuViLo-Sicherung-<Datum>.auvilo`), dann fragt die App das
+Passwort (mindestens 12 Zeichen, zweimal). Die Wahl liegt in `LocalRestore` (`ChosenFile`,
+`LocalStatus.waiting`) und übersteht einen Neuaufbau der Activity; nach einem Prozessende
+bietet `MainActivity` dieselbe Datei wieder an. Bricht man ab oder scheitert das Schreiben,
+löscht die App die angelegte Datei (`DocumentsContract.deleteDocument`), es bleibt also
+keine leere oder halbe Datei liegen (Review 2026-11-18). Inhalt ist dieselbe Nutzlast wie
+beim Cloud-Backup (`AppBackupSource`, eigene Kopie `export.db` im Cache, damit sich Export
+und stündliche Sicherung nicht in die Quere kommen), verschlüsselt mit AES-256-GCM; der
+Schlüssel kommt per PBKDF2-HMAC-SHA256 aus dem Passwort (600 000 Runden, 16 Byte Salt,
+12 Byte Nonce, beide je Datei neu). Kopf: Kennung `AUVILO-SICHERUNG`, Version 1, Runden,
+Salt, Nonce; er ist Zusatzdaten der Verschlüsselung, Änderungen fallen also auf. Ein
+falsches Passwort und eine veränderte Datei sehen gleich aus („Passwort falsch oder Datei
+verändert“). *Importieren …* wählt die Datei (`OpenDocument`), fragt das Passwort einmal und
+läuft dann wie jedes Wiederherstellen (`LocalRestore.fromFile`, Art `FILE`): Vergleich,
+Rückfrage, Tausch beim nächsten Start, Tageskopie zum Rückgängigmachen; danach vergisst die
+App den Stand der letzten Cloud-Sicherung wie bei einer Tageskopie. Eine Datei mit neuerer
+Formatversion meldet „stammt von einer neueren App-Version“ (`NewerExport`). Das Passwort
+kommt in keine Datei, keinen gespeicherten Zustand und kein Log; die Kopie, mit der
+`LocalRestore` arbeitet, wird nach dem Lauf überschrieben. Das Textfeld hält es als `String`
+im Compose-Zustand, bis der Dialog schließt; das lässt sich nicht löschen (Review 2026-11-18).
+
 **Abmelden und Löschen.** *Dieses Gerät abmelden* sperrt das Gerät beim Server.
-*Cloud-Daten löschen* sperrt erst alle anderen Geräte, löscht dann Sicherung und
-Schlüssel-Backup und sperrt zuletzt dieses Gerät (`CloudLoeschen`, R-3). Ein nicht
+*Konto löschen* (`deleteAccount`, R-3) löscht über `KontoLoeschen` das ganze Konto auf
+dem Server; das Handy vergisst Schlüssel und Sitzung erst nach der Bestätigung des
+Servers. Ein nicht freigeschaltetes Gerät beantragt nur (Termin in `CloudStatus.deletion`),
+*Löschung abbrechen* (`cancelDeletion`) geht nur freigeschaltet. Den Termin meldet der
+Server bei Anmeldung und Erneuerung (`Anmeldung.loeschenAb`); `CloudBackup` liest ihn
+nach jedem Schritt vom Server dieses Schritts (`deletionNews`, null = nicht gefragt) und
+meldet einen neuen Termin mit Benachrichtigung. Der stündliche Lauf erneuert die Sitzung,
+wenn die letzte Antwort älter als 23 Stunden ist (`askAboutDeletion`), auch bei
+unveränderten Daten. Vor *Konto löschen* und *Sicherung löschen* fragt `CloudBackup.confirmed` die Displaysperre ab
+(`ScreenLock`, im Gerät `SystemScreenLock` mit BiometricPrompt; Backend SE5), bevor ein
+Server entsteht; ohne Displaysperre geht es weiter (Ereignis `ohne_displaysperre`).
+Ohne Sitzung setzt `resetPhone` nur das Handy zurück. Ein nicht
 freigeschaltetes Gerät kann sich mit dem Wiederherstellungsschlüssel freischalten.
 
 **Diagnose.** Eigener Logger mit festen Ereignissen und typisierten Feldern, ohne Texte
 aus der App (A-12); *Diagnose senden* nur für Konten mit Diagnose-Erlaubnis.
 
 **Tests.** `CloudBackupTest` (gegen `FakeServer` mit den Serverregeln fürs erste
-Schlüssel-Backup), `RestoreFilesTest`, `LocalRestoreTest`, `CorruptCopyTest`; auf dem
+Schlüssel-Backup), `RestoreFilesTest`, `LocalRestoreTest`, `CorruptCopyTest`,
+`ExportFileTest` (Format festgenagelt), `ExportFileUiTest`; auf dem
 Gerät [geraetetest.md](geraetetest.md) Abschnitt D.
 
-## Entwurf V1.3c – Abläufe (Skizze)
+## 17. Watch-App für die Sitzung (V1.4a, Anf. 7.14)
+
+> Grundlage: anforderungen.md 7.14 G5–G10, Sitzung 7.11 (3.1); Reihenfolge Kap. 9,
+> 2026-11-21. Uhr: Galaxy Watch 4 mit Wear OS 6.0, bald eine neue mit aktuellem Wear OS.
+> **[P]** = auf dem Gerät noch zu prüfen (geraetetest.md, K-Nummern der Watch-App).
+
+**Umfang.** Eine laufende Sitzung geht komplett von der Uhr aus, ohne das Handy in die
+Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy (G4).
+- **Ansicht** (`WatchActivity`, `WatchRoute`, G5 ohne Schritte): Titel, Timer seit dem
+  Start, „seit … · noch … min“ bis zum Maximum, Ziel und Minimum als Marken
+  (`WatchScreen.detail`, `timer`, `marks`). Die Knöpfe sind `WatchScreen.buttons`: die
+  Antworten aus `Sessions.quickAnswers` (Vorschlag zuerst, E18), *Abbruch* immer zuletzt.
+  Braucht *Fertig* Foto, Text oder Audio, fehlen *Fertig* und *Teilschritt* wie in der
+  Benachrichtigung; die Uhr sagt dann `WatchScreen.DONE_ON_PHONE`.
+- **Nachfragen auf der Uhr** (G6): Die Uhr postet eine eigene Benachrichtigung
+  (`WearNotifications.check`, Kanal *Nachfrage* mit eigenem Muster `PATTERN`); ein Tipp
+  öffnet die Ansicht. So gelten „Nicht stören“ und Kinomodus der Uhr von selbst. Ist die
+  Nachfrage am Handy still (`Ring.level` `SILENT`: Notaus, „Nicht stören“, 3.1), kommt sie
+  auf dem stillen Kanal. Am Handy klingelt sie wie bisher nach ihrer Strenge; eine Antwort
+  auf der Uhr beendet sie über die Engine (`RingPort.end`), die Uhr nimmt sie dann weg.
+  *Noch dran* fehlt beim letzten Reminder (D5).
+- ***Ich starte jetzt*** (G7, ohne Checklisten-Punkte): `Watch.state` nimmt bis zu
+  `Watch.STARTABLE` (z. B. 3) Reminder mit Sitzung, die `canStart` haben und noch nicht
+  laufen: klingelnde zuerst, dann später heute (Vorab-Start, 7.20 V2).
+- **Kachel** (`SessionTileService`, G8): die laufende Sitzung mit den Minuten seit dem
+  Start; sonst der erste startbare Reminder mit *Ich starte jetzt*; sonst der nächste
+  Reminder (`Overview.next`), nur zur Anzeige. *Ich starte jetzt* öffnet die App mit
+  `WatchActivity.EXTRA_START` und startet sofort, nach einem Neuaufbau nicht ein zweites Mal.
+- **Laufende Aktivität** (`OngoingActivity`) auf dem Zifferblatt mit Stoppuhr, ein Tipp
+  öffnet die Ansicht. Dafür fragt die App beim Öffnen nach der Erlaubnis für
+  Benachrichtigungen; ohne sie gehen die Knöpfe trotzdem.
+- **Ohne Verbindung** (G9): `WatchScreen.connection` mit dem Alter des letzten Stands,
+  alle Knöpfe gesperrt (`WatchScreen.enabled`); die Sitzung läuft am Handy weiter,
+  Nachfragen kommen dort.
+- ***Abbruch*** ohne Rückfrage, danach *Rückgängig* auf der Uhr für `Watch.UNDO_MS`
+  (z. B. 60 s), so lange wie am Handy (`Undo.TIMEOUT_MS` ist dieselbe Konstante).
+- **Nicht in V1.4a:** Schritte und Signale je Schritt (V1.4b), Checklisten-Punkte (nach
+  7.13 C9), Audio-Nachweis auf der Uhr (G8b), Bewegungsdaten (7.16), Aufsteh-Wecker (7.22).
+
+**Aufbau** (G9: Die Uhr ist Fernbedienung und Anzeige, das Handy das Gehirn):
+
+```
+:core   Watch.state (was die Uhr zeigt), Watch.check (Nachfrage), WatchAction → Action,
+        WatchCodec (Nachrichten als Bytes), WatchScreen (Texte, wann Knöpfe frei sind)
+:app    watch/WatchSync (Zustand und Nachfragen an die Uhr), WatchCommandService (Befehle)
+:wear   WatchActivity/WatchRoute, SessionTileService, PhoneListenerService, WearNotifications
+```
+
+- **Kein eigenes Modul für die Verbindung:** Pfade, Fähigkeiten und `WatchCodec` stehen im
+  Core, den beide Apps nutzen. Der Codec schreibt mit `DataOutputStream`, jede Nachricht
+  beginnt mit `WatchCodec.VERSION`; eine andere Version, eine abgeschnittene Nachricht,
+  übrige Bytes oder ein unbekannter Wert werden nicht gelesen. Ändert sich das Format,
+  steigt die Version (`WatchCodecTest` hält die Bytes fest).
+- **Nur in der Nähe** (Kevin, 2026-11-21): Die Watch-App funktioniert nur, wenn das Handy
+  in der Nähe ist; nichts von ihr geht über Googles Server. Deshalb nur Nachrichten
+  (`MessageClient`), keine DataItems (die würde der Data Layer auch über Googles Server
+  abgleichen), und nur an Knoten mit `Node.isNearby` (`PlayWatchLink.nearby`,
+  `PlayPhoneLink.nearby`). Ist die Uhr nur über das Internet erreichbar, gilt sie als nicht
+  verbunden. Befehle von einem Knoten, der nicht in der Nähe ist, nimmt das Handy nicht an.
+  **[P]** mit Bluetooth am Handy aus: `isNearby` ist dann falsch.
+- **Fähigkeiten** in `res/values/wear.xml`: das Handy hat `avl_phone`, die Uhr `avl_watch`
+  (`Watch.CAPABILITY_*`). Gleiche `applicationId` und gleicher Signaturschlüssel, sonst
+  finden sich beide im Data Layer nicht.
+- **Zustand** (`/avl/state`): `WatchSync.push` nach jedem Befehl, an derselben Stelle wie
+  `SessionService.show` (`AppGraph.refresh`), nur wenn sich die Bytes geändert haben;
+  außerdem, wenn die Uhr wieder in der Nähe ist (`onCapabilityChanged`) oder mit
+  `/avl/hello` fragt (App geöffnet, Kachel sichtbar). Nach einem Sendefehler wird der
+  nächste Zustand wieder geschickt. Die Uhr behält den letzten Stand in ihren
+  SharedPreferences (kein Backup) und zeigt sein Alter.
+- **Befehle** (`/avl/act`): Termin-Id, `WatchAction` (`START`, `STILL_ON`, `DONE`,
+  `MINIMUM`, `ABORT`, `REOPEN`) und Anfrage-Id. `WatchCommands.act` führt sie über die
+  Engine aus wie der `ActionReceiver` (`WatchAction.toAction`, `REOPEN` ist `reopen`) und
+  antwortet mit `/avl/result`: ausgeführt, oder abgelehnt mit `WatchScreen.NOT_POSSIBLE`
+  (nach *Rückgängig* der Text von `Undo.message`). Die Uhr sperrt alle Knöpfe (`Busy`),
+  bis die Antwort da ist; nach `Watch.ANSWER_TIMEOUT_MS` (z. B. 10 s) zeigt sie
+  `WatchScreen.NO_ANSWER` und gibt sie frei. Ins Diagnose-Log geht
+  `watch action occ=… DONE → Ok`, wie bei den Knöpfen der Benachrichtigung.
+- **Nachfrage** (`/avl/check`, `/avl/check-end`): `RingPort.ring` schickt `Watch.check`,
+  `RingPort.end` das Ende, aber nur für Nachfragen, die die Uhr bekommen hat.
+- **Kein Doppel auf der Uhr:** War die Watch-App beim letzten Blick in der Nähe
+  (`WatchSync.nearby`, bei jedem Senden und bei `onCapabilityChanged` neu), ist die
+  Benachrichtigung einer Nachfrage `setLocalOnly` und ihre spiegelbare Kopie fällt weg;
+  sonst bleibt alles wie bisher. Alarme ohne Sitzung kommen weiter über die Spiegelung.
+  **[P]** ob der Wechsel bei einem Verbindungsverlust schnell genug greift.
+- **Akku** (der Akku der Watch 4 lässt nach): kein eigener Dienst und kein Wecker auf der
+  Uhr; sie arbeitet nur, wenn eine Nachricht kommt. Die Ansicht zählt die Sekunden nur,
+  solange sie offen ist; Zifferblatt (Stoppuhr der laufenden Aktivität) und Kachel
+  (dynamische Zeit) zählen selbst. Die Kachel wird nur bei neuem Zustand aktualisiert.
+- **Modul `:wear`:** `applicationId` `com.avlreminder`, `minSdk` 34 wie am Handy,
+  `targetSdk` 36, nicht eigenständig (`com.google.android.wearable.standalone` = `false`),
+  Lint ohne Baseline. Handy und Uhr haben dieselbe `versionCode`; für den Play Store
+  später ein eigener Bereich (playstore.md).
+- **Optional:** Ohne Watch-App oder ohne Verbindung bleibt alles wie bisher (spiegelbare
+  Benachrichtigungen). Die Watch-App braucht keine Einstellung am Handy.
+
+**Tests** (Abnahmeliste in CLAUDE.md): `:core` `WatchTest` (Antworten und Reihenfolge,
+Nachweis am Handy, kein *Noch dran* beim letzten Reminder, startbar, Notaus, Nachfrage
+still), `WatchCodecTest`, `WatchScreenTest`. `:app` `WatchGlueTest` durch den echten
+`WatchCommandService`: jeder Knopf bis in die Engine, abgelehnt, unbekannter Termin,
+nicht in der Nähe, unlesbar; Zustand nur bei Änderung und nur an Uhren in der Nähe,
+Nachfrage und ihr Ende, Spiegelung mit und ohne Watch-App. `:wear` (Robolectric):
+`PhoneListenerTest` durch den echten Dienst, `WatchRouteTest` (Knöpfe, Doppeltipp,
+ohne Verbindung, keine Antwort, abgelehnt, *Rückgängig*, *Ich starte jetzt*),
+`TileAndActivityTest` (Kachel je Fall; Start von der Kachel und Erlaubnis durch die echte
+Activity, mit Neuaufbau). Mutanten M17–M25 in `tools/mutate.py`.
+
+**Uhr als Gerät:** Installieren per adb über WLAN (auf der Uhr *Entwickleroptionen →
+ADB-Debugging* und *Debugging über WLAN*, *Neues Gerät koppeln*; am Rechner `adb pair` und
+`adb connect`). Dieselben Regeln wie beim Handy (CLAUDE.md): erst nach Kevins Go, immer
+`adb install -r`, erst die Handy-App, dann die Uhr, beide aus demselben Stand; danach
+Debugging auf der Uhr wieder ausschalten.
+
+## Entwurf V1.4b – Abläufe (Skizze)
 
 > Grundlage: anforderungen.md 7.12 A1–A7; dazu aus 7.3/7.4 *ein Vollbild zur Zeit, +1
 > wartet* und *Rest später* (verschoben am 2026-11-12). **[P]** = vorher auf dem Gerät
-> prüfen. Genauer Entwurf nach einer Woche Training mit der Sitzung.
+> prüfen. Bisher V1.3c; kommt nach der Watch-App (Kap. 9, 2026-11-21), Schritte und
+> Signale dann auch auf der Uhr. Genauer Entwurf nach V1.4a.
 
 - Tabelle `routine` (Name, Schritte als JSON): Schritt = Art (*Zeit*, *offen*,
   *Pause*), Titel, Dauer, Signal; Gruppen mit Wiederholungen (A3). Der Reminder

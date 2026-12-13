@@ -30,6 +30,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowLooper
 import java.time.Duration
 import java.time.Instant
@@ -39,6 +41,9 @@ import java.time.LocalTime
  * Die Sitzung mit Timer auf Android (Anf. 7.11, design.md 3.1): welche Knöpfe Benachrichtigung
  * und Uhr zeigen, was sie in der Engine auslösen, und die laufende Benachrichtigung mit Timer.
  */
+// Auch unter Android 14, dem niedrigsten unterstützten Stand (minSdk 34, playstore.md 3),
+// und unter Android 17, für das die App gebaut ist.
+@Config(sdk = [34, 37])
 @RunWith(AndroidJUnit4::class)
 class SessionGlueTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -143,7 +148,7 @@ class SessionGlueTest {
     )
 
     private fun waitFor(what: String, done: suspend () -> Boolean) = runBlocking {
-        repeat(100) {
+        repeat(500) { // at most ten seconds
             if (done()) return@runBlocking
             Thread.sleep(20)
             ShadowLooper.idleMainLooper()
@@ -211,6 +216,28 @@ class SessionGlueTest {
         SessionService.show(context, emptyList())
         service.onStartCommand(shadowOf(context).nextStartedService, 0, 2)
         assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    // Ohne "Wecker und Erinnerungen" nur eine einfache Benachrichtigung; nach dem Erteilen übernimmt beim
+    // nächsten Neuaufbau der Dienst, auch wenn sich die Sitzung nicht geändert hat (Review 2026-11-18).
+    @Test
+    fun `nach dem Erteilen der Erlaubnis uebernimmt der Sitzungsdienst`() {
+        Robolectric.buildService(SessionService::class.java).create().destroy() // kein Dienst läuft
+        SessionService.show(context, emptyList())
+        val app = shadowOf(context as Application)
+        generateSequence { app.nextStartedService }.count()
+        val note = SessionNote(41, "Training", start, quickDone = true, minimum = true)
+        try {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            SessionService.show(context, listOf(note))
+            assertEquals(null, app.nextStartedService)
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            SessionService.show(context, listOf(note))
+            assertEquals(SessionService::class.java.name, app.nextStartedService?.component?.className)
+        } finally {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            SessionService.show(context, emptyList())
+        }
     }
 
     // Die laufende Benachrichtigung bietet mit Nachweis weder Fertig noch Teilschritt (Review-Lauf 6, Antwort 2).

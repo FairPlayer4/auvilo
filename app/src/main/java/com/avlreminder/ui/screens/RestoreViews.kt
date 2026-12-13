@@ -38,11 +38,13 @@ fun BackupTable.label(): String = when (this) {
     BackupTable.PROOF -> "Nachweise"
     BackupTable.PREP_ANSWER -> "Vorbereitung"
     BackupTable.PLACE -> "Orte"
+    BackupTable.PLACE_WIFI -> "WLANs der Orte"
     BackupTable.CHECKLIST_ITEM -> "Checklisten"
     BackupTable.ITEM_DONE -> "Abgehakte Punkte"
     BackupTable.SUGGESTION -> "Verbesserungen"
     BackupTable.BLOCKER -> "Hindernisse"
     BackupTable.TEMPLATE -> "Vorlagen"
+    BackupTable.SHOPPING_ITEM -> "Einkaufsliste"
 }
 
 /** One line per differing table, without contents (W-2). */
@@ -108,12 +110,22 @@ fun RestoreQuestion(title: String, comparison: Comparison, onAnswer: (Boolean) -
     }
 }
 
-/** What the section "Lokale Kopien" can do (R-1, W-6); the defaults do nothing (previews, tests). */
+/** What the section "Lokale Kopien" can do (R-1, W-6, PS14); the defaults do nothing (previews, tests). */
 interface LocalActions {
     fun fromSnapshot(date: LocalDate) {}
     fun undo() {}
+    /** Chooses where with Android's file dialog; the password follows ([LocalStatus.waiting]). */
+    fun exportFile() {}
+    /** Chooses an export file with Android's file dialog; the password follows. */
+    fun importFile() {}
+    /** The password for the chosen file: writes it or restores from it. */
+    fun filePassword(password: CharArray) {}
+    /** No password after all; a new, still empty export file is deleted. */
+    fun cancelFile() {}
     fun answer(yes: Boolean) {}
     fun dismiss() {}
+    /** Only the confirmation of a written export file. */
+    fun dismissExported() {}
 }
 
 private val DAY = DateTimeFormatter.ofPattern("dd.MM.yyyy")
@@ -150,6 +162,7 @@ fun LocalRestoreSetting(status: LocalStatus, actions: LocalActions, zone: ZoneId
                     RestoreKind.CLOUD -> "Daten aus der Cloud-Sicherung wiederhergestellt."
                     RestoreKind.SNAPSHOT -> "Daten aus der lokalen Kopie wiederhergestellt."
                     RestoreKind.UNDO -> "Wiederherstellen rückgängig gemacht."
+                    RestoreKind.FILE -> "Daten aus der Sicherungsdatei wiederhergestellt."
                 },
                 Modifier.testTag("localRestored"), color = c.text, fontSize = 14.sp,
             )
@@ -177,6 +190,7 @@ fun LocalRestoreSetting(status: LocalStatus, actions: LocalActions, zone: ZoneId
                         Text("Wiederherstellen rückgängig machen (bis ${UNTIL.format(until.atZone(zone))})")
                     }
                 }
+                ExportFileSetting(status, actions)
             }
         }
     }
