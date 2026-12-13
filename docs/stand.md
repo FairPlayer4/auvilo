@@ -96,9 +96,9 @@ Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (B
    „app start“ kommt und die erste Prüfung eines Zeitraums pünktlich ist (`late=`).
 2. **V1.4a Watch-App** umgesetzt (design.md 17), installiert am 2026-11-21; Gerätetests K44–K48.
    Dazwischen V1.4a2 Einkaufsliste (7.23 E0, gebaut). Als Nächstes V1.4b Abläufe (7.12, bisher
-   V1.3c; die Sitzung hat sich im Training bewährt), dann Checklisten überarbeiten
-   (7.13 C9, Kevin macht sich dazu nach den Abläufen Gedanken). Offen aus V1.3c: Vorlagen
-   mit Sitzung.
+   V1.3c; die Sitzung hat sich im Training bewährt). **Davor jetzt V1.4a3 Checkliste als
+   Vorrat für Sitzungen** (7.13 C10, Kap. 9 2026-12-08): Entwurf am Ende von design.md,
+   wartet auf Kevins Antworten zu F1–F5. Offen aus V1.3c: Vorlagen mit Sitzung.
 3. **Nutzung beobachten und trimmen** (7.27): Reminder werden manchmal zu streng angelegt
    und mehrfach um 10 min geschoben; Cheats bekommen später Rückfragen. Zählen erst vor V2
    mit einer neuen Testsession (NT4).

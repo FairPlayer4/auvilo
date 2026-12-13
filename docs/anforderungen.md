@@ -488,6 +488,44 @@ schafft oder schaffen will. **[V1.1]**
   **Arbeitsaufgaben**. Der Kern ist die **Erfassung schaffbarer Punkte**: Eine Aufgabe
   muss in Punkte zerlegt sein, die man an einem Tag wirklich schafft. Kevin macht sich
   dazu Gedanken, wenn die Abläufe (7.12) umgesetzt sind; erst dann Entwurf.
+  Begonnen mit C10, vorgezogen vor die Abläufe (Kap. 9, 2026-12-08).
+- C10 **Checkliste als Vorrat für Sitzungen** (2026-12-08): Bei Arbeitsaufgaben hat man
+  beim Auslösen nichts fertig, sondern fängt an. Beispiel: Dokumentation zu mehreren
+  Themen, unattraktiv, jeder Punkt braucht seine Zeit. Gilt für Reminder mit Checkliste
+  und Durchführung (7.11); Checklisten ohne Durchführung bleiben, wie sie sind.
+  - C10a **Vorrat statt Runde:** Erledigte Punkte kommen nicht wieder (anders als C5b),
+    neue lassen sich jederzeit anhängen. Ist die Liste leer, ruht der Reminder und fragt
+    „Liste leer – neue Punkte?“.
+  - C10b **Auswahl beim Auslösen:** Alarm und App zeigen die offenen Punkte zum Antippen;
+    man wählt einen oder mehrere, ohne Auswahl ist der oberste vorgeschlagen. Dann
+    *Ich starte jetzt* oder verzögert (C10c). In der Sitzung darf man zwischen den
+    gewählten Punkten wechseln und weitere dazunehmen.
+  - C10c **Verzögerter Start:** *Ich starte in 30 / 60 min* (oder zu einer Uhrzeit) beendet
+    die Eskalation und merkt sich die Auswahl. Zur Startzeit kommt ein Alarm, mindestens so
+    streng wie der Reminder, mit der Auswahl und *Starten* als großem Knopf. Der erste
+    Aufschub zählt wie *Später* (ohne Limit, im Verlauf gezählt), ein weiterer an der
+    Zusage als Verschieben; höchstens bis zur Tagesgrenze. Später dazu: *Start nach Ende
+    der laufenden Sitzung* (eines anderen Reminders).
+  - C10d **Angefangen zählt:** Ein Punkt ist *offen*, *angefangen* (mit der gesammelten
+    Zeit) oder *fertig*. Die Sitzung endet je Punkt mit *fertig* oder *bleibt angefangen*.
+    Der größte Hebel ist, dass man nachweislich angefangen hat und am nächsten Tag
+    weitermacht: Angefangene Punkte stehen bei der nächsten Auswahl oben
+    („Weiter mit …, bisher 35 min“).
+  - C10e **Bewertet wird die Zeit, nicht die Punkte:** Ziel- und Minimum-Dauer der Sitzung
+    (D4), Takt als **Wochenziel** (wichtig, aber nicht zeitkritisch).
+  - C10f **Fortschritt der ganzen Liste** sichtbar (wie viele Punkte erledigt, wie viel
+    Zeit investiert); der Verlauf zeigt die Zeit pro Punkt (C7).
+  - C10g **Notiz zum Wiedereinstieg:** Bei *bleibt angefangen* optional ein Satz „Wo stehe
+    ich, was kommt als Nächstes?“ (Text oder Audio); die nächste Sitzung mit dem Punkt
+    zeigt sie oben. Wie Startklar-Frage 4 (7.21), aber pro Punkt und jedes Mal neu.
+  - C10h **Keine Schätzung pro Punkt:** Gemessen wird nur die tatsächliche Zeit. Läuft ein
+    Punkt schon über mehrere Sitzungen, fragt die App „Punkt teilen?“ (C9, schaffbare
+    Punkte).
+  - C10i **Ziel nur über die Zeit:** Ist die Auswahl vor der Ziel-Dauer erledigt, bietet
+    die App den nächsten offenen Punkt an. *Fertig* zählt als Ziel erst mit der
+    Ziel-Dauer oder wenn die Liste leer ist, sonst nicht – kleine Punkte wählen und früh
+    aufhören soll sich nicht lohnen.
+  - **[V1.4a3]**, vor den Abläufen (Kap. 9, 2026-12-08).
 
 ### 7.14 Galaxy Watch
 Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
@@ -1546,6 +1584,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-08 | **Checkliste als Vorrat für Sitzungen** (7.13 C10; Kevin: „Die Checkliste eignet sich eher als Reminder Sitzung, weil man bei Auslösung des Reminders meistens ja nichts fertig hat, sondern damit startet.“, Punkte auswählen, Start auch verzögert; Antworten auf die Rückfragen: „Vorrat ist hier richtig“, „Ziel- und Minimum-Dauer“, „Der größte Hebel ist das man dokumentiert damit angefangen hat und es z.B. am nächsten Tag fortgesetzt wird.“, „30/60 Minuten wären typisch“, „Wochenziel passt besser“). Rückfragen nach Empfehlung (Kevin: „Passt so“, „Ja“, „Ja nach Empfehlung“): Notiz zum Wiedereinstieg pro Punkt (C10g), keine Schätzung, „Punkt teilen?“ nach mehreren Sitzungen (C10h), *Fertig* ist Ziel nur mit Ziel-Dauer oder leerer Liste (C10i). **Vorgezogen als V1.4a3 vor die Abläufe** (Kevin: „Ja du kannst die Checklisten vorziehen und damit anfangen.“) |
 | 2026-11-28 | **Release-Kandidat aus einem Tag** (Kevin: „ich würde gerne eine richtige APK bzw. AAB als Artefakt generieren aus einem Release Tag. Nur als Vorbereitung für Playstore.“, nach Empfehlung gegen die Debug-APK aus `main`): Tag `vX` auf `main` → signiertes AAB und APK für Handy und Uhr als Artefakt (`.github/workflows/release.yml`), ohne R8, ohne Upload. Kevins Handy bleibt beim lokalen Debug-Build mit `adb install -r`, weil die Signatur sonst wechselt (7.28 PS17, playstore.md B1–B3, B9) |
 | 2026-11-28 | **Einfache Einkaufsliste vorgezogen als V1.4a2**, vor den Abläufen (Kevin: „Lass uns die Einkaufsliste bauen, das würde mir aktuell sehr helfen“; nach Empfehlung „Ja, so bauen“): eigener Tab, abhaken statt löschen, kein Artikel doppelt, erledigte kommen beim Eintippen zurück (7.23 E0). Geschäfts-Trigger (E2) bleibt eigene Etappe, weil er GPS für fremde Orte braucht (7.30); Geschäftstyp, Uhr (E3), Teilen (E4) und Inventar später |
 | 2026-11-23 | **Umzug nach `FairPlayer4/auvilo`** (7.34, Kevin: „Ja, Umstellung“): Historie bereinigt (OV5) und neu gepusht, Backend nach `FairPlayer4/auvilo-backend`; alte Repos bleiben privat als Archiv. CI wieder auf `develop` und bei PRs, Backend ohne Deploy-Key aus dem öffentlichen Repo (OV6, ersetzt „CI nur nach dem Merge auf `main`“ vom 2026-11-13). Lokale Ordner, `applicationId` und Paketname bleiben |
@@ -1681,13 +1720,13 @@ Was schon umgesetzt ist, steht in 10.1.
 2. **V1.4a Watch-App für die Sitzung** ist umgesetzt (10.1, design.md 17), Gerätetests
    K44–K48 stehen aus. Dazwischen **V1.4a2 einfache Einkaufsliste** (7.23 E0, Kap. 9,
    2026-11-28).
-3. **Jetzt: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
+3. **Jetzt: V1.4a3 Checkliste als Vorrat für Sitzungen** (7.13 C10), vorgezogen vor die
+   Abläufe (Kap. 9, 2026-12-08; Entwurf am Ende von design.md). Die Sitzung bekommt dabei
+   eine Liste von Punkten, auf der die Abläufe aufbauen.
+4. **Danach: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
    dazu ein Vollbild zur Zeit mit *+1 wartet* (7.3) und Knöpfe je Art mit *Rest später*
    (7.4). Bisher als V1.3c geplant; die Sitzung hat sich im Training bewährt (Skizze am
-   Ende von design.md).
-4. **Danach: Checklisten überarbeiten** (7.13 C9), vor allem für Arbeitsaufgaben; Kevin
-   macht sich dazu nach den Abläufen Gedanken. Dann die übrigen Punkte der Uhr (G7
-   Checklisten-Punkte, G8b Audio).
+   Ende von design.md). Dann die übrigen Punkte der Uhr (G7 Checklisten-Punkte, G8b Audio).
    - Kandidat zum Vorziehen: Aufsteh-Wecker (7.22) als PoC mit Schritten – sinnvoll ab
      V1.4 (Schritte auf der Uhr), eine Handy-only-Variante auch früher.
    - Möglicher Kandidat: Geschäfts-Trigger für die Einkaufsliste (7.23 E2), braucht GPS

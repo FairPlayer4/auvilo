@@ -1054,6 +1054,86 @@ ADB-Debugging* und *Debugging über WLAN*, *Neues Gerät koppeln*; am Rechner `a
 `adb install -r`, erst die Handy-App, dann die Uhr, beide aus demselben Stand; danach
 Debugging auf der Uhr wieder ausschalten.
 
+## Entwurf V1.4a3 – Checkliste als Vorrat für Sitzungen
+
+> Grundlage: anforderungen.md 7.13 C10a–C10i, Sitzung 7.11 (3.1), Checklisten (8.); vorgezogen
+> vor die Abläufe (Kap. 9, 2026-12-08). **[F]** = Frage an Kevin mit Empfehlung, **[P]** = auf
+> dem Gerät prüfen. Bestehende Checklisten (Katzenbrunnen) ändern sich nicht.
+
+**Modell und Daten (Schema 13)**
+- `Reminder.checklistKind`: `ROUND` (bisher, C5b) oder `STOCK` (Vorrat, C10a). `STOCK` gibt es
+  nur mit Sitzung und Ziel-Dauer; sonst lehnt das Speichern ab (Problem in `Changes.save`, Formular
+  zeigt den Grund). **[F1]** Ziel-Dauer als Pflicht: ohne sie gäbe es nach C10i kein Ziel
+  außer der leeren Liste.
+- Ein Vorrats-Punkt ist *fertig*, sobald es ein `ItemDone` gibt, egal in welchem Termin;
+  *angefangen*, wenn er Arbeitszeit hat. Fertige Punkte bleiben in der Liste (Verlauf, C7),
+  werden aber nicht mehr angeboten.
+- Neue Tabelle `item_work` (`occurrenceId`, `itemId`, `startedAt`, `endedAt`, `note`,
+  `noteAudio`): je Stück Arbeit an einem Punkt eine Zeile. Zeit eines Punkts = Summe der
+  Stücke, Sitzungen = verschiedene `occurrenceId`. Ein offenes Stück (`endedAt` leer) ist
+  der Punkt, an dem man gerade arbeitet.
+- `Occurrence.picked` (gewählte Punkte, Reihenfolge der Auswahl) und
+  `Occurrence.startPromised` (Zusage aus C10c).
+- Migration 12→13 mit `MigrationTest`; `item_work` im Vergleich vor dem Wiederherstellen
+  (Stolperdraht aus V1.4a2); `export_testdata.py` ersetzt die Notizen und lässt Audio weg.
+
+**Regeln in `:core` (`Stock`, `Lifecycle`, `Sessions`)**
+- **Vorschlag** (C10b, C10d): angefangene Punkte zuerst, die zuletzt bearbeiteten oben,
+  dann offene in Listenreihenfolge. Ohne Auswahl startet der oberste.
+- **`Start(items)`**: wie bisher, dazu `picked` und ein offenes Stück für den ersten Punkt.
+  **`Focus(itemId)`** schließt das offene Stück und öffnet eins für den anderen Punkt;
+  ein Punkt außerhalb der Auswahl wird dabei dazugenommen.
+- **`StartLater(at, items)`** (C10c): Eskalation endet, Termin `PLANNED` zu `at` mit
+  `startPromised` und `picked`. Ohne Zusage zählt es wie *Später* (ohne Limit, Ereignis mit
+  Detail *Zusage*), mit Zusage als Verschieben (Limit, `postponeCount`). Ziele 30 und 60 min
+  als Konstante `Stock.START_LATER` (Beispiel: 30 → Start um 14:30 bei Klingeln um 14:00) und
+  eine Uhrzeit; nur bis zur Tagesgrenze, wie `Escalation.snoozeOptions`. **[F2]** Für alle
+  Reminder mit Sitzung, nicht nur Vorrat (Training: „in 30 min“ ist dort genauso echt).
+- **Punkt fertig** in der Sitzung (`CheckItem` bei `STOCK`): schließt das Stück, beendet den
+  Termin aber nicht. Ist die Auswahl erledigt und die Ziel-Dauer nicht erreicht, schlägt die
+  Sitzung den nächsten Punkt vor (C10i). Wird die Liste dabei leer, endet der Termin als
+  *Ziel*.
+- **Antworten** (C10i): Bei `STOCK` gibt `Sessions.answers` *Fertig* nur mit erreichter
+  Ziel-Dauer oder leerer Liste; *Teilschritt* und *Abbruch* wie bisher. Ende ohne Antwort
+  wie bisher: fertige Punkte in diesem Termin → *Minimum*, sonst *verpasst*.
+- **Punkt außerhalb einer Sitzung abhaken** (C8) bei `STOCK`: Punkt ist fertig, der Termin
+  bleibt offen. **[F3]** So zählt nur die Zeit in Sitzungen fürs Wochenziel (C10e).
+- **Leere Liste** (C10a): keine neuen Termine (wie pausiert, `Scheduler`); ein offener Termin
+  ohne Sitzung schließt neutral als *ausgelassen* mit Grund „Liste leer“
+  (`SkipReasons.SYSTEM`). Neue Punkte planen wieder ab jetzt. **[F4]**
+- **„Punkt teilen?“** (C10h): ein Punkt ohne *fertig* mit Stücken in
+  `Stock.SPLIT_AFTER` Sitzungen (Beispiel: 3). Der Hinweis öffnet das Bearbeiten mit dem
+  Punkt markiert; *Nein danke* für diesen Punkt.
+
+**Bedienung**
+- **Formular:** in der Checkliste ein Schalter *Vorrat – erledigte Punkte kommen nicht
+  wieder*, nur sichtbar mit Durchführung.
+- **Alarm und Benachrichtigung:** die offenen Punkte zum Antippen (angefangene mit
+  „bisher 35 min“ und dem Anfang der Notiz), darunter *Ich starte jetzt*, *In 30 min*,
+  *In 60 min*, *Um …*. Die Benachrichtigung startet mit dem Vorschlag: *Ich starte jetzt* ·
+  *In 30 min* · *In 60 min* (ersetzt dort *Später* und *Erledigt*; im Vollbild bleiben alle
+  Aktionen, 7.4). Der Alarm der Zusage zeigt „Jetzt: ‹Auswahl›“ mit *Starten* groß und
+  eskaliert mit der Strenge des Reminders.
+- **Sitzung:** aktueller Punkt groß mit Notiz vom letzten Mal (C10g), die anderen gewählten
+  darunter zum Wechseln, *Punkt fertig*, *Punkt dazunehmen*.
+- **Ende der Sitzung** am Handy: für jeden bearbeiteten, nicht fertigen Punkt „Wo stehst du,
+  was kommt als Nächstes?“, Text oder Audio, überspringbar. Aus Benachrichtigung oder Uhr
+  beendet keine Notiz.
+- **Heute und Reminder:** „4 von 9 erledigt · 6 h 20 min“ (C10f); bei leerer Liste die Karte
+  „Liste leer – neue Punkte?“ mit Eingabe. **Verlauf:** Zeit und Sitzungen je Punkt.
+- **Uhr:** *Ich starte jetzt* startet mit dem Vorschlag; die Sitzungsansicht zeigt den
+  aktuellen Punkt als Schritt (G5). Wechseln und *Punkt fertig* auf der Uhr kommen mit G7.
+  **[F5]**
+- **Schnittstelle (15.):** `save` kennt `checklistKind`, `today` den Fortschritt.
+
+**Tests und Abnahme:** `StockTest` (Vorschlag, Zeit je Punkt, Teilen, leere Liste),
+Erweiterungen von `LifecycleTest`/`SessionsTest` (Antworten bei Vorrat, `StartLater` erste und
+zweite Zusage, Tagesgrenze), Engine-Fälle gegen Fake und Room, `MigrationTest` 12→13,
+UI-Tests für Auswahl, Sitzung mit Wechsel, Notiz am Ende (mit `rememberBusy`, Doppeltipp),
+Benachrichtigungs-Knöpfe durch den echten Receiver. Neue Mutanten in `tools/mutate.py`
+(Antworten bei Vorrat, zweite Zusage zählt, leere Liste plant nichts).
+**[P]** drei Knöpfe der Benachrichtigung auf Handy und Uhr lesbar.
+
 ## Entwurf V1.4b – Abläufe (Skizze)
 
 > Grundlage: anforderungen.md 7.12 A1–A7; dazu aus 7.3/7.4 *ein Vollbild zur Zeit, +1
