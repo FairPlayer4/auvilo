@@ -9,6 +9,7 @@
 #
 #   tools/robolectric-vorrat.sh versionen       Versionen aus app/ und wear/, für den Cache-Schlüssel
 #   tools/robolectric-vorrat.sh laden <ordner>  fehlende Jars und POMs laden, per SHA-1 geprüft
+#                                               (Maven Central, sonst Googles Spiegel davon)
 #
 # Lokal braucht man das nicht: Ohne die Property lädt Gradle wie bisher von Maven Central.
 set -euo pipefail
@@ -20,26 +21,45 @@ versionen() {
         tr -d '"' | sort -u
 }
 
-# Lange Wiederholung: curl wartet ab 1 s doppelt so lange (höchstens 10 min) und
-# beachtet Retry-After; zusammen höchstens 20 min je Datei.
+# Zuerst Maven Central, dann Googles Spiegel davon. Am 2026-12-13 gab curl beim 429 von
+# Maven Central sofort auf, ohne Wiederholung (vermutlich ein Retry-After über
+# --retry-max-time); längeres Warten dort hilft also nicht verlässlich.
+quellen=(
+    https://repo.maven.apache.org/maven2
+    https://maven-central.storage-download.googleapis.com/maven2
+)
+
+# curl wartet ab 1 s doppelt so lange und beachtet Retry-After; höchstens 5 min je Datei.
 hole() {
-    curl -fsSL --retry 12 --retry-all-errors --retry-max-time 1200 -o "$2" "$1"
+    curl -fsSL --retry 5 --retry-all-errors --retry-max-time 300 -o "$2" "$1"
+}
+
+# Lädt <pfad> aus der ersten Quelle, die Datei und passende SHA-1 liefert.
+hole_geprueft() {
+    local pfad="$1" ziel="$2" q
+    for q in "${quellen[@]}"; do
+        # KRITISCH: Nur eine Datei mit passender Prüfsumme kommt in den Vorrat (und damit in den Cache).
+        if hole "$q/$pfad" "$ziel.teil" && hole "$q/$pfad.sha1" "$ziel.sha1" &&
+            echo "$(cut -c1-40 "$ziel.sha1")  $ziel.teil" | sha1sum -c --quiet; then
+            mv "$ziel.teil" "$ziel"
+            echo "  aus $q"
+            return 0
+        fi
+        echo "  nicht aus $q"
+    done
+    rm -f "$ziel.teil" "$ziel.sha1"
+    return 1
 }
 
 laden() {
-    local ziel="$1" basis="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented"
-    local v d datei
+    local ziel="$1" v d datei
     for v in $(versionen); do
         d="$ziel/org/robolectric/android-all-instrumented/$v"
         mkdir -p "$d"
         for datei in "android-all-instrumented-$v.pom" "android-all-instrumented-$v.jar"; do
             [ -f "$d/$datei" ] && continue
             echo "lade $datei"
-            hole "$basis/$v/$datei" "$d/$datei.teil"
-            hole "$basis/$v/$datei.sha1" "$d/$datei.sha1"
-            # KRITISCH: Nur eine Datei mit passender Prüfsumme kommt in den Vorrat (und damit in den Cache).
-            echo "$(cut -c1-40 "$d/$datei.sha1")  $d/$datei.teil" | sha1sum -c --quiet
-            mv "$d/$datei.teil" "$d/$datei"
+            hole_geprueft "org/robolectric/android-all-instrumented/$v/$datei" "$d/$datei"
         done
     done
 }
