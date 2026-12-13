@@ -99,7 +99,8 @@ jobs:
 
       - name: Build und Tests
         # backendStreng: bricht ab, falls der Backend-Stand nicht zum festgehaltenen passt.
-        run: ./gradlew -PbackendStreng=true "-ProbolectricVorrat=$HOME/robolectric-vorrat" :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :wear:testDebugUnitTest :wear:lintDebug :wear:assembleDebug
+        # Das Init-Skript stellt Googles Spiegel von Maven Central vor alle Repositories (429).
+        run: ./gradlew -I tools/maven-spiegel.init.gradle.kts -PbackendStreng=true "-ProbolectricVorrat=$HOME/robolectric-vorrat" :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :wear:testDebugUnitTest :wear:lintDebug :wear:assembleDebug
 
       - name: Testberichte
         if: failure()

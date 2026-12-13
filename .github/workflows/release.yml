@@ -111,6 +111,7 @@ jobs:
           ORG_GRADLE_PROJECT_avlCloudWebClientId: ${{ secrets.AVL_CLOUD_WEB_CLIENT_ID }}
         run: >-
           ./gradlew --no-configuration-cache -PbackendStreng=true
+          -I tools/maven-spiegel.init.gradle.kts
           "-ProbolectricVorrat=$HOME/robolectric-vorrat"
           :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug
           :wear:testDebugUnitTest :wear:lintDebug
