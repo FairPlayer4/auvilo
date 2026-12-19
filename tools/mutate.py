@@ -208,15 +208,10 @@ MUTANTS = [
             "app:com.avlreminder.cloud.TinkXwingTest$WrappingRefuses")),
     Mutant("M33", "X-Wing: klassischer Schlüssel als X-Wing angenommen",
            APP + "cloud/TinkXwing.kt",
-           "if (key.parameters != PARAMETERS) throw",
-           "if (key.parameters.hasIdRequirement() != PARAMETERS.hasIdRequirement()) throw",
+           "if (parameters != PARAMETERS) throw",
+           "if (parameters.hasIdRequirement() != PARAMETERS.hasIdRequirement()) throw",
            ("app:com.avlreminder.cloud.TinkXwingTest$LoadingRefuses",
             "app:com.avlreminder.cloud.TinkXwingTest$WrappingRefuses")),
-    Mutant("M34", "X-Wing: öffentliches Keyset als privater Schlüssel geladen",
-           APP + "cloud/TinkXwing.kt",
-           "if (onlyKey(handle) !is HpkePrivateKey) throw",
-           "if (onlyKey(handle) !is Key) throw",
-           ("app:com.avlreminder.cloud.TinkXwingTest$LoadingRefuses",)),
 ]
 
 

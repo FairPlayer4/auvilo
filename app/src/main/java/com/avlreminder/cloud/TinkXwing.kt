@@ -7,12 +7,10 @@ import com.google.crypto.tink.Configuration
 import com.google.crypto.tink.HybridDecrypt
 import com.google.crypto.tink.HybridEncrypt
 import com.google.crypto.tink.InsecureSecretKeyAccess
-import com.google.crypto.tink.Key
 import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.TinkProtoKeysetFormat
 import com.google.crypto.tink.config.TinkConfig2026
 import com.google.crypto.tink.hybrid.HpkeParameters
-import com.google.crypto.tink.hybrid.HpkePrivateKey
 import java.security.GeneralSecurityException
 
 /**
@@ -77,19 +75,19 @@ object TinkXwing : XwingPlattform {
      * KRITISCH: Only a keyset with exactly one X-Wing key in [PARAMETERS]. The key comes from the
      * server (encrypted with the vault key, so only an own device could have put another there);
      * a classical key here would wrap envelopes marked X-Wing without post-quantum protection.
+     * A keyset without the private part Tink refuses when deriving the public one (Verfahren).
      */
     override fun laden(privat: ByteArray): XwingVerfahren {
         val handle = TinkProtoKeysetFormat.parseKeyset(privat, InsecureSecretKeyAccess.get(), config)
-        if (onlyKey(handle) !is HpkePrivateKey) throw GeneralSecurityException("Kein privater X-Wing-Schlüssel")
+        requireOnlyXwingKey(handle)
         return Verfahren(handle)
     }
 
-    /** The single key of [handle], if it has [PARAMETERS]. */
-    private fun onlyKey(handle: KeysetHandle): Key {
+    /** @throws GeneralSecurityException unless [handle] holds exactly one key, with [PARAMETERS]. */
+    private fun requireOnlyXwingKey(handle: KeysetHandle) {
         if (handle.size() != 1) throw GeneralSecurityException("X-Wing-Keyset mit ${handle.size()} Schlüsseln")
-        val key = handle.primary.key
-        if (key.parameters != PARAMETERS) throw GeneralSecurityException("Kein X-Wing-Schlüssel: ${key.parameters}")
-        return key
+        val parameters = handle.primary.key.parameters
+        if (parameters != PARAMETERS) throw GeneralSecurityException("Kein X-Wing-Schlüssel: $parameters")
     }
 
     private class Verfahren(private val privat: KeysetHandle) : XwingVerfahren {
@@ -103,7 +101,7 @@ object TinkXwing : XwingPlattform {
          */
         override fun verpacken(oeffentlich: ByteArray, klartext: ByteArray, info: ByteArray): ByteArray {
             val handle = TinkProtoKeysetFormat.parseKeysetWithoutSecret(oeffentlich, config)
-            onlyKey(handle)
+            requireOnlyXwingKey(handle)
             return handle.getPrimitive(config, HybridEncrypt::class.java).encrypt(klartext, info)
         }
 
