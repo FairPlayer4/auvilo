@@ -181,10 +181,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # API 37 als ATD-Abbild (für automatisierte Tests verschlankt): google_apis
+          # bootete am 2026-12-19 in 10 Minuten nicht. Conscrypt mit X-Wing ist auch dort.
           - api: 37
             abbild: "37.0"
+            ziel: aosp_atd
           - api: 34
             abbild: "34"
+            ziel: google_apis
     defaults:
       run:
         working-directory: avlreminder
@@ -230,8 +234,11 @@ jobs:
         with:
           # Die Action nimmt api-level nur für die Pakete; ab Android 17 heißen sie android-37.0.
           api-level: ${{ matrix.abbild }}
-          target: google_apis
+          target: ${{ matrix.ziel }}
           arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          emulator-boot-timeout: 900
           working-directory: avlreminder
           script: ./gradlew -I tools/maven-spiegel.init.gradle.kts -PbackendStreng=true :app:connectedDebugAndroidTest
 
