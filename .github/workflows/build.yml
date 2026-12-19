@@ -228,8 +228,8 @@ jobs:
       - name: Gerätetests auf API ${{ matrix.api }}
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: ${{ matrix.api }}
-          system-image-api-level: ${{ matrix.abbild }}
+          # Die Action nimmt api-level nur für die Pakete; ab Android 17 heißen sie android-37.0.
+          api-level: ${{ matrix.abbild }}
           target: google_apis
           arch: x86_64
           working-directory: avlreminder
