@@ -3,6 +3,7 @@ package com.avlreminder.cloud
 import android.content.Context
 import com.avlreminder.data.AvlDatabase
 import com.avlreminder.data.Settings
+import com.avlreminder.protokoll.LokaleAblage
 import com.avlreminder.restore.DatabaseRestore
 import com.avlreminder.restore.LocalRestore
 import com.avlreminder.restore.RestoreFiles
@@ -11,6 +12,7 @@ import com.avlreminder.system.Diag
 import com.avlreminder.verbindung.Verbindung
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
+import java.time.Instant
 
 /**
  * The cloud backup (design.md 16) and the restore from a daily copy (R-1, W-6), wired for the
@@ -31,25 +33,40 @@ class CloudWiring(
     private val snapshots = Snapshots(File(context.filesDir, "backup"), Snapshots.vacuumInto(db))
     private val connection by lazy { Verbindung(CloudConfig.SERVER_URL) }
 
+    // Once per process: the trial generates a key, and the Android version does not change meanwhile.
+    private val xwing by lazy { if (TinkXwing.available()) TinkXwing else null }
+    private val backendDir = File(context.filesDir, "backend")
+    private val keys: (String) -> LokaleAblage = { account -> KeyFile(backendDir, KeystoreSealer(), account) }
+
     val cloud = CloudBackup(
         store,
         server = { ConnectCloudServer(connection, KeystoreDeviceKey(), store) },
-        keys = { account -> KeyFile(File(context.filesDir, "backend"), KeystoreSealer(), account) },
+        keys = keys,
         google = CredentialManagerSignIn(),
         passwords = CredentialManagerSafe(),
         screenLock = SystemScreenLock(),
         wipe = {
-            File(context.filesDir, "backend").deleteRecursively()
+            backendDir.deleteRecursively()
             deleteBackendKeystoreEntries()
         },
         scope = scope,
-        backupState = { account -> BackupStateFile(File(context.filesDir, "backend"), account) },
+        backupState = { account -> BackupStateFile(backendDir, account) },
         source = AppBackupSource(db, settings, context.cacheDir),
         events = log,
         schedule = WorkManagerSchedule(context, Diag::log),
         notices = AndroidCloudNotices(context),
         restore = restoreTarget,
         reminders = { db.dao().reminderCount() },
+        identity = CloudIdentity(
+            store,
+            keys = keys,
+            logState = { account -> LogstandFile(backendDir, account) },
+            xwing = { xwing },
+            contacts = ContactStore(db),
+            events = log,
+            log = Diag::log,
+            clock = Instant::now,
+        ),
         log = Diag::log,
         configured = CloudConfig.configured(),
     )

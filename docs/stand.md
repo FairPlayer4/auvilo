@@ -84,7 +84,9 @@ Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (B
 
 **Teilen (Backend B3):** B3a bis B3c im Backend fertig und in der Cloud getestet; X-Wing
 in der App (B3b-2). **B3d** (Teilen in der App) ist als Entwurf am Ende von design.md
-(2026-12-20), F1–F5 bestätigt; B3d-1 in Arbeit.
+(2026-12-20), F1–F5 bestätigt. B3d-1 (Identität, Kontakte per QR unter
+*Einstellungen → Cloud → Teilen*) ist seit 2026-12-20 auf `develop`; Gerätetest auf dem S24
+und Cloud-Test mit dem Zweitkonto stehen aus, danach B3d-2.
 
 ## Offen
 0. **Gerätetests zu V1.3c0–V1.3c11** (alle installiert, siehe oben): ein verpasster Termin

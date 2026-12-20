@@ -36,6 +36,9 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import com.avlreminder.cloud.CloudPhase
+import com.avlreminder.cloud.CloudStatus
+import com.avlreminder.protokoll.Schluesselbund
 
 /** V1.2a: suggestions from anywhere, reminder list with groups, sorting and the archive. */
 @RunWith(AndroidJUnit4::class)
@@ -158,6 +161,26 @@ class ListAndSuggestionsTest {
         compose.onNodeWithText("Wichtig: Knopf größer").performClick()
         compose.onNodeWithText("Umgesetzt").performClick()
         assertEquals(SuggestionStatus.DONE, actions.updated.single().status)
+    }
+
+    // "Einstellungen → Cloud → Teilen" (B3d-1) and back; built without a server there is no "Teilen".
+    @Test
+    fun settingsLeadToSharingAndBack() {
+        val fingerprint = Schluesselbund.erzeugen().person.oeffentlich.identitaet.text
+        val ready = CloudStatus(CloudPhase.Ready("a1".repeat(16), "d1".repeat(16), fingerprint, unlocked = true))
+        compose.setContent { AvlTheme(dark = false) { AvlAppUi(state().copy(cloud = ready), FakeActions(), now, zone, startRoute = Routes.SETTINGS) } }
+        compose.onNodeWithTag("cloudSharing").performScrollTo().performClick()
+        compose.onNodeWithTag("sharingQr").assertExists()
+        compose.onNodeWithTag("sharingBack").performClick()
+        compose.onNodeWithText("Vorschläge ansehen").assertExists()
+    }
+
+    @Test
+    fun withoutServerSharingLeadsBackToTheSettings() {
+        compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(), FakeActions(), now, zone, startRoute = Routes.SHARING) } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("sharingQr").assertDoesNotExist()
+        compose.onNodeWithText("Vorschläge ansehen").assertExists()
     }
 
     @Test

@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity() {
             val snoozeHints by vm.snoozeHints.collectAsStateWithLifecycle()
             val claudeAccess by vm.claudeAccess.collectAsStateWithLifecycle()
             val cloud by vm.cloud.collectAsStateWithLifecycle()
+            val contacts by vm.contacts.collectAsStateWithLifecycle()
             val local by vm.local.collectAsStateWithLifecycle()
             var now by androidx.compose.runtime.remember { mutableStateOf(graph.now()) }
             var dnd by androidx.compose.runtime.remember { mutableStateOf(device.isDoNotDisturb()) }
@@ -220,6 +221,7 @@ class MainActivity : ComponentActivity() {
                             reminderSort = reminderSort, suggestions = suggestions, shopping = shopping, overview = overview,
                             blockers = blockers, templates = templates, snoozeHints = snoozeHints,
                             claudeAccess = claudeAccess, cloud = cloud.takeIf { CloudConfig.configured() }, local = local,
+                            contacts = contacts, pasteCode = graph.debuggable,
                             // Only on a fresh install: never in front of existing reminders (Anf. 7.28 PS15).
                             intro = !introSeen && reminders?.isEmpty() == true,
                         ),
@@ -338,6 +340,9 @@ class MainActivity : ComponentActivity() {
             override fun cancelDeletion() { graph.cloud.cancelDeletion() }
             override fun resetPhone() { graph.cloud.resetPhone() }
             override fun askInvitation(identifier: String?) = openMail(Contact.invitation(graph.appVersion, identifier))
+            override fun openSharing() { graph.cloud.openSharing() }
+            override fun addContact(code: String, name: String) { graph.cloud.addContact(code, name) }
+            override fun deleteContact(account: String) { graph.cloud.deleteContact(account) }
         }
         override val local = object : com.avlreminder.ui.screens.LocalActions {
             override fun fromSnapshot(date: java.time.LocalDate) { graph.local.fromSnapshot(date) }

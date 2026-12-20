@@ -158,6 +158,17 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
+/** The contacts for sharing (B3d, E-B3d-4), as Room generates them (see schemas/…/13.json). */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `contact` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `account` TEXT NOT NULL, " +
+                "`fingerprint` TEXT NOT NULL, `bundle` BLOB NOT NULL, `name` TEXT NOT NULL, `addedAt` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_contact_account` ON `contact` (`account`)")
+    }
+}
+
 /** The new tables of version 6, as Room generates them (see schemas/…/6.json). */
 private val CREATE_6 = listOf(
     "CREATE TABLE IF NOT EXISTS `blocker` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `reminderId` INTEGER NOT NULL, " +

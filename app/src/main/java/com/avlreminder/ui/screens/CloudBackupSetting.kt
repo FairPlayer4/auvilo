@@ -66,6 +66,11 @@ interface CloudActions {
 
     /** A mail asking for an invitation, with the account's identifier (Anf. 7.28 PS16). */
     fun askInvitation(identifier: String?) {}
+
+    /** "Teilen" opened (B3d-1): identity and contacts up to date. */
+    fun openSharing() {}
+    fun addContact(code: String, name: String) {}
+    fun deleteContact(account: String) {}
 }
 
 /**
@@ -74,7 +79,7 @@ interface CloudActions {
  * a diagnosis.
  */
 @Composable
-fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
+fun CloudBackupSetting(status: CloudStatus, actions: CloudActions, onSharing: () -> Unit = {}) {
     val c = Avl.colors
     val phase = status.phase
     var asking by remember { mutableStateOf(false) }
@@ -124,6 +129,15 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
             )
             is CloudPhase.AskBrake -> AskBrake(phase.before, phase.now, actions)
             is CloudPhase.Ready -> {
+                if (phase.logMismatch > 0) {
+                    // E-B3-2: the server lists devices the signed log does not know, or the other way round.
+                    Text(
+                        "Achtung: Die Geräteliste des Servers passt bei ${phase.logMismatch} " +
+                            (if (phase.logMismatch == 1) "Gerät" else "Geräten") + " nicht zum signierten Geräte-Log. " +
+                            "Bitte eine Diagnose senden.",
+                        Modifier.testTag("cloudLogMismatch"), color = c.strict, fontSize = 13.sp,
+                    )
+                }
                 Text("Fingerabdruck ${phase.fingerprint}", Modifier.padding(top = 8.dp).testTag("cloudFingerprint"), color = c.text, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
                 Text("Gerät ${phase.device.take(12)}", color = c.muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                 // KRITISCH: in full and selectable. The server knows neither name nor address, so a
@@ -151,6 +165,8 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions) {
                         Modifier.testTag("cloudAutomatic"), color = c.muted, fontSize = 13.sp,
                     )
                 }
+                // Sharing (B3d-1): own code, scanning, contacts.
+                OutlinedButton(onClick = onSharing, Modifier.padding(top = 4.dp).testTag("cloudSharing")) { Text("Teilen") }
                 if (phase.unlocked) {
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = actions::backUp, Modifier.testTag("cloudBackUp")) { Text("Jetzt sichern") }

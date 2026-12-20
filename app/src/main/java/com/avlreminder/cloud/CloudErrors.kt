@@ -5,12 +5,20 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.avlreminder.protokoll.AeltereSicherung
+import com.avlreminder.protokoll.BuendelFehlt
+import com.avlreminder.protokoll.BuendelRueckschritt
+import com.avlreminder.protokoll.BuendelUngueltig
+import com.avlreminder.protokoll.BuendelVersionVeraltet
 import com.avlreminder.protokoll.DiagnoseNichtFreigeschaltet
 import com.avlreminder.protokoll.DiagnoseTageslimit
 import com.avlreminder.protokoll.DiagnoseZuGross
 import com.avlreminder.protokoll.EinrichtungAbgebrochen
 import com.avlreminder.protokoll.EntschluesselnFehlgeschlagen
 import com.avlreminder.protokoll.GeraetNichtFreigeschaltet
+import com.avlreminder.protokoll.KontaktcodeUngueltig
+import com.avlreminder.protokoll.LogNummerVergeben
+import com.avlreminder.protokoll.LogRueckschritt
+import com.avlreminder.protokoll.LogUngueltig
 import com.avlreminder.protokoll.LoeschungLaeuft
 import com.avlreminder.protokoll.NeueresSchema
 import com.avlreminder.protokoll.SicherungTageslimit
@@ -82,6 +90,15 @@ object CloudErrors {
         is RestoreBusy -> "Es läuft schon eine Prüfung oder ein Wiederherstellen wartet auf den Neustart."
         is DiagnoseNichtFreigeschaltet -> "Dieses Konto darf keine Diagnose senden."
         is DiagnoseZuGross -> "Diagnose zu groß, nichts gesendet."
+        // Sharing (B3d). The reason of an invalid code names only what is wrong with its form.
+        is KontaktcodeUngueltig -> "Kein gültiger Kontaktcode (${e.message})."
+        is BuendelFehlt -> "Diese Person hat Teilen noch nicht eingerichtet. Sie öffnet dazu in der App Cloud → Teilen."
+        // KRITISCH: The bundle on the server does not belong to the scanned code: someone may pose
+        // as the person. Nothing is stored.
+        is BuendelUngueltig -> "Der Schlüssel auf dem Server passt nicht zum gescannten Code. Nichts gespeichert; bitte erneut scannen."
+        is BuendelRueckschritt -> "Der Server liefert einen älteren Schlüssel dieser Person, als dieses Gerät kennt. Nichts geändert."
+        is LogUngueltig, is LogRueckschritt -> "Die Geräteliste vom Server passt nicht zu dem, was dieses Gerät kennt. Bitte eine Diagnose senden."
+        is LogNummerVergeben, is BuendelVersionVeraltet -> "Ein anderes Gerät hat gerade dasselbe geändert. Später erneut versuchen."
         // KRITISCH: An answer not from the service (kill switch, proxy) is an outage, not a verdict.
         is Serverfehler ->
             if (e.vomDienst) "Der Server meldet einen Fehler (${e.code.codeName})." else "Server gerade nicht erreichbar (gesperrt oder gestört). Später erneut versuchen."
@@ -103,7 +120,8 @@ object CloudErrors {
 /** The kind of error, for [CloudEvent.FAILED]; the same split as [CloudErrors.describe]. */
 enum class FailureKind {
     GOOGLE, REJECTED, NOT_ALLOWED, LOCKED, SIGNED_OUT, NOT_UNLOCKED, SETUP_CANCELLED, OTHER_ACCOUNT, TOO_LARGE, DAILY_LIMIT,
-    OLDER_BACKUP, CHANGED_MEANWHILE, NEWER_SCHEMA, DIAGNOSIS_NOT_ALLOWED, DELETION_DUE, SERVER, NETWORK, DAMAGED, BUSY, OTHER;
+    OLDER_BACKUP, CHANGED_MEANWHILE, NEWER_SCHEMA, DIAGNOSIS_NOT_ALLOWED, DELETION_DUE, SERVER, NETWORK, DAMAGED, BUSY,
+    CONTACT_CODE, NO_BUNDLE, BUNDLE_INVALID, DEVICE_LOG, OTHER;
 
     companion object {
         fun of(e: Throwable) = when (e) {
@@ -118,7 +136,11 @@ enum class FailureKind {
             is SicherungZuGross, is DiagnoseZuGross -> TOO_LARGE
             is SicherungTageslimit, is DiagnoseTageslimit -> DAILY_LIMIT
             is AeltereSicherung -> OLDER_BACKUP
-            is VersionVeraltet -> CHANGED_MEANWHILE
+            is VersionVeraltet, is LogNummerVergeben, is BuendelVersionVeraltet -> CHANGED_MEANWHILE
+            is KontaktcodeUngueltig -> CONTACT_CODE
+            is BuendelFehlt -> NO_BUNDLE
+            is BuendelUngueltig, is BuendelRueckschritt -> BUNDLE_INVALID
+            is LogUngueltig, is LogRueckschritt -> DEVICE_LOG
             is NeueresSchema, is NewerDatabase -> NEWER_SCHEMA
             is DamagedBackup, is DamagedDatabase, is EntschluesselnFehlgeschlagen -> DAMAGED
             is RestoreBusy -> BUSY

@@ -310,6 +310,7 @@ enum class BackupTable(val sql: String) {
     BLOCKER("blocker"),
     TEMPLATE("template"),
     SHOPPING_ITEM("shopping_item"),
+    CONTACT("contact"),
 }
 
 /**

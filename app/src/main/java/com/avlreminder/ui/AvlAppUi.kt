@@ -69,6 +69,7 @@ import com.avlreminder.ui.screens.PermissionItem
 import com.avlreminder.ui.screens.ReminderForm
 import com.avlreminder.ui.screens.RemindersScreen
 import com.avlreminder.ui.screens.SettingsScreen
+import com.avlreminder.ui.screens.SharingScreen
 import com.avlreminder.ui.screens.ShoppingScreen
 import com.avlreminder.ui.screens.StatsScreen
 import com.avlreminder.ui.screens.SuggestButton
@@ -121,6 +122,10 @@ data class AppState(
     val claudeAccess: Boolean? = null,
     /** Cloud backup (A-14): null = not shown. */
     val cloud: CloudStatus? = null,
+    /** The contacts for sharing (B3d-1). */
+    val contacts: List<com.avlreminder.cloud.Contact> = emptyList(),
+    /** Debug build: a contact code can be pasted as text (E-B3d-4). */
+    val pasteCode: Boolean = false,
     val local: com.avlreminder.restore.LocalStatus? = null,
     /** Reminders, "Startklar" answers and places are loaded; the form is built only then (Review-Lauf 5). */
     val formReady: Boolean = true,
@@ -197,6 +202,8 @@ object Routes {
     const val SHOPPING = "shopping"
     /** The introduction (Anf. 7.28 PS15). */
     const val INTRO = "intro"
+    /** "Einstellungen → Cloud → Teilen" (B3d-1). */
+    const val SHARING = "sharing"
     const val NEW = "edit:0"
     /** "Neuer Reminder": pick a template or start empty. */
     const val CHOOSE = "choose"
@@ -237,7 +244,7 @@ fun AvlAppUi(
     BackHandler(enabled = route != Routes.TODAY && route != Routes.INTRO) {
         go(
             when {
-                route == Routes.SUGGESTIONS -> Routes.SETTINGS
+                route == Routes.SUGGESTIONS || route == Routes.SHARING -> Routes.SETTINGS
                 route.startsWith("stats:") -> "edit:" + route.removePrefix("stats:")
                 else -> Routes.TODAY
             },
@@ -334,7 +341,7 @@ fun AvlAppUi(
                     theme = state.theme, onTheme = actions::setTheme, alert = state.alert, onAlert = actions::setAlert,
                     onPause = actions::setAlarmsPaused, now = now, zone = zone, version = state.appVersion,
                     claudeAccess = state.claudeAccess, onClaudeAccess = actions::setClaudeAccess,
-                    cloud = state.cloud, cloudActions = actions.cloud,
+                    cloud = state.cloud, cloudActions = actions.cloud, onSharing = { go(Routes.SHARING) },
                     local = state.local, localActions = actions.local,
                     permissions = state.permissions, onBack = { go(Routes.TODAY) },
                     places = state.places, onSetPlace = actions::setPlaceHere,
@@ -358,6 +365,11 @@ fun AvlAppUi(
                 paused = state.alert.alarmsPaused(now),
                 onResume = { actions.setAlarmsPaused(null) },
             )
+            route == Routes.SHARING -> when (val cloud = state.cloud) {
+                // Built without a server: there is nothing to share.
+                null -> LaunchedEffect(Unit) { go(Routes.SETTINGS) }
+                else -> SharingScreen(cloud, state.contacts, actions.cloud, state.pasteCode, onBack = { go(Routes.SETTINGS) }, modifier = m)
+            }
             route == Routes.SUGGESTIONS -> Box(m) {
                 SuggestionsScreen(
                     state.suggestions, zone, onBack = { go(Routes.SETTINGS) },

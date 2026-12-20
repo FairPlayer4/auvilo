@@ -3,16 +3,22 @@ package com.avlreminder.cloud
 import com.avlreminder.protokoll.BackupAblage
 import com.avlreminder.protokoll.DiagnoseAblage
 import com.avlreminder.protokoll.GeraeteFreischaltung
+import com.avlreminder.protokoll.GeraeteLogServer
 import com.avlreminder.protokoll.KontoLoeschenAmServer
+import com.avlreminder.protokoll.PersonenServer
 import com.avlreminder.protokoll.SicherungsAblage
+import com.avlreminder.protokoll.XwingSchluesselServer
 import com.avlreminder.verbindung.Angemeldet
 import com.avlreminder.verbindung.Anmeldung
 import com.avlreminder.verbindung.Geraeteschluessel
 import com.avlreminder.verbindung.ServerBackupAblage
 import com.avlreminder.verbindung.ServerDiagnoseAblage
 import com.avlreminder.verbindung.ServerGeraete
+import com.avlreminder.verbindung.ServerGeraeteLog
 import com.avlreminder.verbindung.ServerKontoLoeschen
+import com.avlreminder.verbindung.ServerPersonen
 import com.avlreminder.verbindung.ServerSicherungsAblage
+import com.avlreminder.verbindung.ServerXwingSchluessel
 import com.avlreminder.verbindung.Sitzung
 import com.avlreminder.verbindung.SitzungsAblage
 import java.util.concurrent.atomic.AtomicBoolean
@@ -66,6 +72,17 @@ interface CloudServer {
 
     /** Locks [device] for good; the own device may always lock itself. */
     suspend fun lock(token: String, device: String)
+
+    /**
+     * For sharing (backend B3): the signed device log, the bundles of persons and the X-Wing key
+     * of the account. Like [keyBackups] they fetch a current token before every call.
+     */
+    fun deviceLog(): GeraeteLogServer
+    fun people(): PersonenServer
+    fun xwingKeys(): XwingSchluesselServer
+
+    /** The devices the server counts as unlocked (and not locked), to compare with the device log. */
+    suspend fun unlockedDevices(token: String): Set<String>
 }
 
 /** [at]: when the server deletes the account, null = no deletion requested. */
@@ -138,4 +155,8 @@ class ConnectCloudServer(private val verbindung: Verbindung, key: Geraeteschlues
     override fun deletion(token: String): KontoLoeschenAmServer = ServerKontoLoeschen(verbindung, token, anmeldung)
     override fun deletionNews(): DeletionNews? = if (heard.get()) DeletionNews(anmeldung.loeschenAb) else null
     override suspend fun lock(token: String, device: String) = ServerGeraete(verbindung, token).sperren(device)
+    override fun deviceLog(): GeraeteLogServer = ServerGeraeteLog(verbindung) { anmeldung.sitzung().token }
+    override fun people(): PersonenServer = ServerPersonen(verbindung) { anmeldung.sitzung().token }
+    override fun xwingKeys(): XwingSchluesselServer = ServerXwingSchluessel(verbindung) { anmeldung.sitzung().token }
+    override suspend fun unlockedDevices(token: String): Set<String> = ServerGeraete(verbindung, token).liste().freigeschaltet
 }

@@ -7,6 +7,7 @@ import androidx.credentials.exceptions.CreateCredentialNoCreateOptionException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.exceptions.NoCredentialException
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avlreminder.data.AvlDatabase
@@ -26,7 +27,11 @@ import com.avlreminder.protokoll.GeholteSicherung
 import com.avlreminder.protokoll.GeholtesBackup
 import com.avlreminder.protokoll.GeraeteFreischaltung
 import com.avlreminder.protokoll.GeraetNichtFreigeschaltet
+import com.avlreminder.protokoll.Kontakte
+import com.avlreminder.protokoll.Kontaktcode
 import com.avlreminder.protokoll.KontoLoeschenAmServer
+import com.avlreminder.protokoll.Personenbuendel
+import com.avlreminder.schnittstelle.v1.GeraeteLogArt
 import com.avlreminder.protokoll.KontoLoeschung
 import com.avlreminder.protokoll.LokaleAblage
 import com.avlreminder.protokoll.LoeschungLaeuft
@@ -73,6 +78,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.util.zip.GZIPInputStream
@@ -87,6 +93,9 @@ class CloudBackupTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).get()
     private val account = "konto-1"
+
+    /** As the server hands them out: 32 hex digits (the device log checks them, B3d-1). */
+    private val DEVICE = "d1".repeat(16)
 
     /** The server: one account, its key backup, and what was asked of it. */
     private inner class FakeServer : CloudServer {
@@ -106,7 +115,7 @@ class CloudBackupTest {
             idToken("nonce-${signIns + 1}")
             signInError?.let { throw it }
             signIns++
-            val session = Sitzung(account, "geraet-1", "token-$signIns", 4_000_000_000)
+            val session = Sitzung(account, DEVICE, "token-$signIns", 4_000_000_000)
             store.speichern(session)
             hear()
             return Angemeldet(session, neuesKonto = backup == null, freigeschaltet = unlockedAtSignIn)
@@ -218,6 +227,19 @@ class CloudBackupTest {
         override suspend fun lock(token: String, device: String) {
             locked += device
         }
+
+        /** Sharing (B3d-1): device log, bundles, X-Wing key. */
+        val deviceLog = FakeDeviceLog()
+        val people = FakePeople()
+        val xwingKeys = FakeXwingKeys()
+
+        /** The devices the server counts as unlocked. */
+        var serverUnlocked = setOf(DEVICE)
+
+        override fun deviceLog() = deviceLog
+        override fun people() = people
+        override fun xwingKeys() = xwingKeys
+        override suspend fun unlockedDevices(token: String) = serverUnlocked
     }
 
     private val server = FakeServer()
@@ -287,19 +309,27 @@ class CloudBackupTest {
     /** The logged events after the header, as JSON. */
     private fun events() = events.lines().drop(1).map(::JSONObject)
 
+    private val keys: (String) -> LokaleAblage = { acc ->
+        object : LokaleAblage {
+            override fun laden(): LokalerStand? {
+                brokenKeys?.let { throw it }
+                return local[acc]
+            }
+            override fun speichern(stand: LokalerStand) { local[acc] = stand }
+            override fun loeschen() { local.remove(acc) }
+        }
+    }
+
+    /** Sharing (B3d-1): the checked device log, X-Wing of this device (null = older than Android 17), the contacts. */
+    private val logstand = MemoryLogstand()
+    private var xwing: FakeXwing? = null
+    private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AvlDatabase::class.java)
+        .allowMainThreadQueries().build()
+
     private fun cloud(configured: Boolean = true) = CloudBackup(
         store,
         server = { serversCreated++; server.heard = false; server },
-        keys = { acc ->
-            object : LokaleAblage {
-                override fun laden(): LokalerStand? {
-                    brokenKeys?.let { throw it }
-                    return local[acc]
-                }
-                override fun speichern(stand: LokalerStand) { local[acc] = stand }
-                override fun loeschen() { local.remove(acc) }
-            }
-        },
+        keys = keys,
         google = { _, nonce ->
             googleCalls++
             googleError?.let { throw it }
@@ -324,6 +354,7 @@ class CloudBackupTest {
         notices = notices,
         restore = restoreTarget,
         reminders = { reminderCount },
+        identity = CloudIdentity(store, keys, { logstand }, { xwing }, ContactStore(db) { now }, events, { logged += it }, { now }),
         log = { logged += it },
         clock = { now },
         configured = configured,
@@ -418,7 +449,10 @@ class CloudBackupTest {
     fun clean() = blocking { store.clear() }
 
     @After
-    fun stop() = scope.cancel()
+    fun stop() {
+        scope.cancel()
+        db.close()
+    }
 
     // KRITISCH: switched off means no network and no key (PS8).
     @Test
@@ -476,6 +510,10 @@ class CloudBackupTest {
         assertEquals(CloudPhase.NotSetUp, cloud.status.value.phase)
         assertNull(server.backup)
         assertNotNull("kept locally with the open backup", local[account]?.offenesBackup)
+        // KRITISCH (B3d-1): keys nobody can restore yet are not published for sharing.
+        blocking { cloud.openSharing().join() }
+        assertTrue(server.deviceLog.entries.isEmpty())
+        assertTrue(server.people.bundles.isEmpty())
 
         server.uploadError = null
         blocking { cloud.continueSetup().join() }
@@ -492,7 +530,7 @@ class CloudBackupTest {
         val cloud = cloud()
         blocking {
             store.setEnabled(true)
-            store.speichern(Sitzung(account, "geraet-1", "token", 4_000_000_000))
+            store.speichern(Sitzung(account, DEVICE, "token", 4_000_000_000))
         }
         brokenKeys = KeysOfOtherAccount()
         blocking { cloud.load().join() }
@@ -639,7 +677,7 @@ class CloudBackupTest {
         val cloud = cloud()
         blocking {
             store.setEnabled(true)
-            store.speichern(Sitzung(account, "geraet-1", "alt", 1))
+            store.speichern(Sitzung(account, DEVICE, "alt", 1))
         }
         server.sessionError = AnmeldungAbgelehnt()
         blocking { cloud.continueSetup().join() }
@@ -708,7 +746,7 @@ class CloudBackupTest {
             val cloud = cloud()
             blocking {
                 store.setEnabled(true)
-                store.speichern(Sitzung(account, "geraet-1", "token", 4_000_000_000))
+                store.speichern(Sitzung(account, DEVICE, "token", 4_000_000_000))
             }
             val job = start(cloud)
             val shown = cloud.awaitPhase(CloudPhase.ShowKey::class.java).phase as CloudPhase.ShowKey
@@ -1175,7 +1213,7 @@ class CloudBackupTest {
     private fun replaceOnServer(nutzlast: ByteArray, schema: Int) {
         val before = requireNotNull(server.data)
         val c = Datensicherung.verschluesseln(
-            Sicherung(Sicherungskopf(onServer().kopf.zaehler, now, "geraet-1", schema), nutzlast),
+            Sicherung(Sicherungskopf(onServer().kopf.zaehler, now, DEVICE, schema), nutzlast),
             local.getValue(account).bund.tresor,
             account,
         )
@@ -1398,7 +1436,7 @@ class CloudBackupTest {
             assertEquals(1, wiped)
             assertNull(blocking { store.lesen() })
             if (reachable) {
-                assertEquals(listOf("geraet-1"), server.locked)
+                assertEquals(listOf(DEVICE), server.locked)
             } else {
                 assertTrue(server.locked.isEmpty())
                 assertTrue(cloud.status.value.notes.toString(), cloud.status.value.notes.any { "nicht abgemeldet" in it })
@@ -1448,7 +1486,7 @@ class CloudBackupTest {
         assertNull(cloud.status.value.error)
         val backup = onServer()
         assertTrue(backup.nutzlast.contentEquals(payload))
-        assertEquals("geraet-1", backup.kopf.geraetId)
+        assertEquals(DEVICE, backup.kopf.geraetId)
         assertEquals(1L, backup.kopf.zaehler)
         assertEquals(GemerkteSicherung(1, 1), remembered[account])
         assertEquals(listOf("gesichert"), events().map { it.getString("ereignis") }.filter { it == "gesichert" })
@@ -1491,7 +1529,7 @@ class CloudBackupTest {
         cloud.answerOverwrite(true)
         blocking { job.join() }
         val backup = onServer()
-        assertEquals("geraet-1", backup.kopf.geraetId)
+        assertEquals(DEVICE, backup.kopf.geraetId)
         assertTrue(backup.nutzlast.contentEquals(payload))
         assertEquals(2L, backup.kopf.zaehler)
         assertNotNull((cloud.status.value.phase as CloudPhase.Ready).lastBackup)
@@ -1674,7 +1712,7 @@ class CloudBackupTest {
         val phase = cloud.status.value.phase as CloudPhase.Ready
         assertFalse(phase.paused)
         assertTrue(phase.automatic)
-        assertEquals("geraet-1", onServer().kopf.geraetId)
+        assertEquals(DEVICE, onServer().kopf.geraetId)
         assertTrue(notices.shown.isEmpty())
     }
 
@@ -1888,5 +1926,247 @@ class CloudBackupTest {
         assertEquals(CloudPhase.Off, cloud.status.value.phase)
         assertEquals(3, schedule.starts)
     }
-}
 
+    // ---- Sharing, first part (B3d-1): device log, own bundle, contacts ----
+
+    /** The setup on a device that can use X-Wing ([canXwing]) or not. */
+    private fun setupEntersTheLog(canXwing: Boolean) {
+        xwing = if (canXwing) FakeXwing() else null
+        val cloud = cloud()
+        ready(cloud)
+        assertEquals(listOf(DEVICE to GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET), server.deviceLog.kinds())
+        val bundle = Personenbuendel.pruefen(
+            requireNotNull(server.people.bundles[account]), account, local.getValue(account).bund.person.oeffentlich.identitaet,
+        )
+        assertEquals(canXwing, bundle.kannXwing)
+        assertEquals(canXwing, server.xwingKeys.stored != null)
+        assertEquals(canXwing, event("identitaet").single().getJSONObject("felder").getBoolean("kann_xwing"))
+        assertEquals(0, (cloud.status.value.phase as CloudPhase.Ready).logMismatch)
+    }
+
+    // KRITISCH (E-B3-1, E-B3-2, B3-9): the setup enters this device into the signed device log and
+    // publishes the bundle; the X-Wing key goes in only from a device that can use it.
+    @Test
+    fun theSetupEntersThisDeviceInTheDeviceLogAndPublishesTheBundle() = setupEntersTheLog(canXwing = false)
+
+    @Test
+    fun theSetupOnAnAndroid17DevicePublishesTheXwingKey() = setupEntersTheLog(canXwing = true)
+
+    // KRITISCH: a device that is not unlocked writes nothing into the log and publishes no bundle
+    // (its keys are not confirmed yet; the server would refuse it anyway).
+    @Test
+    fun aDeviceThatIsNotUnlockedWritesNoLogEntryAndNoBundle() {
+        val bund = existingAccount()
+        local[account] = LokalerStand(bund, null)
+        val cloud = cloud()
+        blocking { cloud.setEnabled(true).join() }
+        val job = cloud.signIn(activity)
+        cloud.awaitPhase(CloudPhase.AskKey::class.java)
+        cloud.submitKey(null)
+        blocking { job.join() }
+        blocking { cloud.openSharing().join() }
+        assertTrue(server.deviceLog.entries.isEmpty())
+        assertTrue(server.people.bundles.isEmpty())
+        assertTrue(event("identitaet").isEmpty())
+    }
+
+    // The setup is done even when the device log is not reachable; the error is logged, not shown.
+    @Test
+    fun anUnreachableDeviceLogLeavesTheSetupDone() {
+        server.deviceLog.error = IOException("weg")
+        val cloud = cloud()
+        val ready = ready(cloud)
+        assertTrue(ready.unlocked)
+        assertNull(cloud.status.value.error)
+        val failed = event("fehlgeschlagen").single().getJSONObject("felder")
+        assertEquals("SHARING", failed.getString("schritt"))
+        assertEquals("NETWORK", failed.getString("art"))
+    }
+
+    /** Signing out with the device log reachable or not. */
+    private fun signOutLocksInTheLog(logReachable: Boolean) {
+        val cloud = cloud()
+        backedUp(cloud)
+        if (!logReachable) server.deviceLog.error = IOException("weg")
+        blocking { cloud.signOut().join() }
+        assertEquals(listOf(DEVICE), server.locked)
+        val expected = listOf(GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET) +
+            if (logReachable) listOf(GeraeteLogArt.GERAETE_LOG_ART_GESPERRT) else emptyList()
+        assertEquals(expected, server.deviceLog.kinds().map { it.second })
+        assertEquals(logReachable, event("abgemeldet").single().getJSONObject("felder").getBoolean("im_log"))
+    }
+
+    // KRITISCH (E-B3-2): signing out writes "gesperrt" into the device log first, while this device
+    // may still write there; without the log it is locked on the server all the same.
+    @Test
+    fun signingOutLocksThisDeviceInTheDeviceLogFirst() = signOutLocksInTheLog(logReachable = true)
+
+    @Test
+    fun withoutTheDeviceLogSigningOutStillLocksOnTheServer() = signOutLocksInTheLog(logReachable = false)
+
+    // KRITISCH: the hourly backup brings the identity up to date about once a day (a device from
+    // before B3 enters itself, an update to Android 17 brings X-Wing), within the day not again.
+    @Test
+    fun theHourlyBackupBringsTheIdentityUpToDateDaily() {
+        val cloud = cloud()
+        backedUpByHand(cloud)
+        // As before B3: nothing in the log, no bundle, nothing checked.
+        server.deviceLog.entries.clear()
+        server.people.bundles.clear()
+        logstand.stand = null
+        for (hour in 1..22) {
+            now = now.plusSeconds(3600)
+            auto(cloud)
+        }
+        assertTrue("within the day", server.deviceLog.entries.isEmpty())
+        now = now.plusSeconds(3600)
+        xwing = FakeXwing()
+        auto(cloud)
+        assertEquals(listOf(DEVICE to GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET), server.deviceLog.kinds())
+        assertTrue("X-Wing after the update", server.people.offersXwing(account))
+        assertEquals(2, event("identitaet").size)
+    }
+
+    // KRITISCH (A-9): set up but never backed up by hand, the hourly run leaves the identity alone too.
+    @Test
+    fun theHourlyBackupLeavesTheIdentityAloneUnlessItMayRun() {
+        val cloud = cloud()
+        ready(cloud)
+        val servers = serversCreated
+        now = now.plus(Duration.ofDays(2))
+        auto(cloud)
+        assertEquals(servers, serversCreated)
+        assertEquals(1, event("identitaet").size)
+    }
+
+    // KRITISCH (E-B3-2): a device the server lists but the signed log does not know (or the other
+    // way round) shows under Cloud and as an event, until a check finds none.
+    @Test
+    fun aDifferenceBetweenServerListAndDeviceLogShowsUnderCloud() {
+        val cloud = cloud()
+        ready(cloud)
+        server.serverUnlocked = setOf(DEVICE, "e2".repeat(16))
+        blocking { cloud.openSharing().join() }
+        assertEquals(1, (cloud.status.value.phase as CloudPhase.Ready).logMismatch)
+        val mismatch = event("log_abweichung").single().getJSONObject("felder")
+        assertEquals(1, mismatch.getInt("nur_server"))
+        assertEquals(0, mismatch.getInt("nur_log"))
+
+        server.serverUnlocked = setOf(DEVICE)
+        blocking { cloud.openSharing().join() }
+        assertEquals(0, (cloud.status.value.phase as CloudPhase.Ready).logMismatch)
+    }
+
+    /** Another person with keys and a published bundle. */
+    private inner class Person(val account: String, xwing: Boolean = false) {
+        val bund: Schluesselbund = Schluesselbund.erzeugen()
+
+        init {
+            publish(xwing)
+        }
+
+        fun publish(xwing: Boolean) = blocking {
+            val key = if (xwing) FakeXwing().let { it.laden(it.erzeugen()).oeffentlich } else null
+            Kontakte.eigenesVeroeffentlichen(bund.person, account, server.people, key)
+        }
+
+        val fingerprint: String get() = bund.person.oeffentlich.identitaet.text
+        val code: String get() = Kontaktcode(account, bund.person.oeffentlich.identitaet).text
+    }
+
+    private fun contacts(cloud: CloudBackup) = blocking { cloud.contacts.first() }
+
+    // KRITISCH (E-B3-3): a contact is kept, with its name, only if the bundle on the server matches
+    // the scanned code; otherwise nothing is stored.
+    @Test
+    fun aContactIsKeptOnlyIfTheBundleMatchesTheCode() {
+        val cloud = cloud()
+        ready(cloud)
+        val anna = Person("a1".repeat(16))
+        blocking { cloud.addContact(anna.code, "  Anna ").join() }
+        assertEquals(listOf(Contact(anna.account, "Anna", anna.fingerprint, xwing = false)), contacts(cloud))
+        assertTrue(cloud.status.value.notes.toString(), cloud.status.value.notes.any { "„Anna“ ist als Kontakt gespeichert" in it })
+
+        // Someone else's key under Bernd's code: refused.
+        val bernd = Person("b2".repeat(16))
+        val impostor = Kontaktcode(bernd.account, Schluesselbund.erzeugen().person.oeffentlich.identitaet).text
+        blocking { cloud.addContact(impostor, "Bernd").join() }
+        val error = cloud.status.value.error.orEmpty()
+        assertTrue(error, "passt nicht zum gescannten Code" in error)
+        assertEquals(listOf("Anna"), contacts(cloud).map { it.name })
+        assertEquals("BUNDLE_INVALID", event("fehlgeschlagen").last().getJSONObject("felder").getString("art"))
+    }
+
+    // Codes that are no contact code, or of a person without a bundle, are refused with the reason.
+    @Test
+    fun anInvalidCodeOrAPersonWithoutBundleStoresNothing() {
+        val cloud = cloud()
+        ready(cloud)
+        blocking { cloud.addContact("hallo", "Anna").join() }
+        assertTrue(cloud.status.value.error.orEmpty(), cloud.status.value.error.orEmpty().startsWith("Kein gültiger Kontaktcode"))
+        val nobody = Kontaktcode("c3".repeat(16), Schluesselbund.erzeugen().person.oeffentlich.identitaet).text
+        blocking { cloud.addContact(nobody, "Carla").join() }
+        assertTrue(cloud.status.value.error.orEmpty(), "noch nicht eingerichtet" in cloud.status.value.error.orEmpty())
+        assertTrue(contacts(cloud).isEmpty())
+    }
+
+    // KRITISCH: scanned again with another fingerprint (the person set up anew), the new scan counts,
+    // with a warning; scanned again with the same one, only the name changes.
+    @Test
+    fun aRescanReplacesTheKeyOnlyWithAWarning() {
+        val cloud = cloud()
+        ready(cloud)
+        val anna = Person("a1".repeat(16))
+        blocking { cloud.addContact(anna.code, "Anna").join() }
+        blocking { cloud.addContact(anna.code, "Anna B.").join() }
+        assertTrue(cloud.status.value.notes.toString(), cloud.status.value.notes.any { "schon gespeichert" in it })
+        assertEquals(listOf("Anna B."), contacts(cloud).map { it.name })
+
+        server.people.bundles.remove(anna.account)
+        val anew = Person(anna.account)
+        blocking { cloud.addContact(anew.code, "Anna").join() }
+        assertTrue(cloud.status.value.notes.toString(), cloud.status.value.notes.any { it.startsWith("Achtung") })
+        assertEquals(listOf(anew.fingerprint), contacts(cloud).map { it.fingerprint })
+        assertEquals("REPLACED", event("kontakt_aufgenommen").last().getJSONObject("felder").getString("art"))
+    }
+
+    // A second tap while the contact is checked does nothing (one step at a time).
+    @Test
+    fun aSecondTapAddsTheContactOnce() {
+        val cloud = cloud()
+        ready(cloud)
+        val anna = Person("a1".repeat(16))
+        val fetched = server.people.fetched
+        val first = cloud.addContact(anna.code, "Anna")
+        val second = cloud.addContact(anna.code, "Anna")
+        blocking { first.join(); second.join() }
+        assertEquals(fetched + 1, server.people.fetched)
+        assertEquals(1, event("kontakt_aufgenommen").size)
+    }
+
+    // Opening "Teilen" fetches the contacts' bundles anew: a contact that got X-Wing shows it.
+    @Test
+    fun openingSharingFetchesTheContactsAnew() {
+        val cloud = cloud()
+        ready(cloud)
+        val anna = Person("a1".repeat(16))
+        blocking { cloud.addContact(anna.code, "Anna").join() }
+        anna.publish(xwing = true)
+        blocking { cloud.openSharing().join() }
+        assertEquals(listOf(true), contacts(cloud).map { it.xwing })
+    }
+
+    // Removing a contact changes only this phone.
+    @Test
+    fun removingAContactChangesOnlyThisPhone() {
+        val cloud = cloud()
+        ready(cloud)
+        val anna = Person("a1".repeat(16))
+        blocking { cloud.addContact(anna.code, "Anna").join() }
+        val bundles = server.people.bundles.toMap()
+        blocking { cloud.deleteContact(anna.account).join() }
+        assertTrue(contacts(cloud).isEmpty())
+        assertEquals(bundles, server.people.bundles.toMap())
+        assertEquals(1, event("kontakt_geloescht").size)
+    }
+}

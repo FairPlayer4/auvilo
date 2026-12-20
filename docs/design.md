@@ -1182,6 +1182,26 @@ Sicherheitsphase.
   älteres Gerät dazu, zeigt es den geteilten Reminder nicht („auf diesem Gerät nicht
   verfügbar“); ihre anderen Geräte gehen weiter.
 
+**Stand B3d-1 (2026-12-20, `develop`, Gerätetest **[P]** und Cloud-Test offen):**
+- Backend `protokoll`: `Identitaet` (einrichten, anderes Gerät freischalten, dieses Gerät
+  sperren, Abweichung Server-Liste/Log), Commit 35cd6fa.
+- App `CloudIdentity`: nach dem Einrichten, etwa täglich im stündlichen Lauf (nur unter
+  denselben Bedingungen wie das automatische Backup, A-9) und beim Öffnen von *Teilen*.
+  Nur ein freigeschaltetes Gerät mit hochgeladenem Schlüssel-Backup schreibt. Fehler
+  werden protokolliert, das Einrichten bleibt gültig. Beim Abmelden kommt zuerst „gesperrt“
+  ins Geräte-Log; ohne Log sperrt der Server trotzdem.
+- Geprüfter Stand des Geräte-Logs: Datei `backend/geraetelog.json` neben den Schlüsseln
+  (Zurücksetzen löscht sie). Eine Abweichung ergibt das Ereignis `log_abweichung` und einen
+  Hinweis unter *Cloud*. Ein Gerät, das der Server schon freigeschaltet hat und das sich
+  noch nicht eingetragen hat, kann kurz als Abweichung erscheinen. Das ist bewusst so.
+- Kontakte: Tabelle `contact` (Version 13, in der Sicherung), `ContactStore`. Sie bleiben
+  beim Abmelden und Zurücksetzen, weil sie Nutzerdaten sind. Der Name geht nie ins Log.
+- Oberfläche *Einstellungen → Cloud → Teilen*: QR mit ZXing core, Scannen mit CameraX,
+  im Debug-Build *Code einfügen*. Tests: `CloudBackupTest` (Teilen), `SharingStoresTest`,
+  `QrCodesTest`, `SharingUiTest`, `MigrationTest`; Mutanten M34–M49. Die Test-Doppel der
+  Server liegen in der App (`SharingFakes.kt`), weil die aus `protokoll` dort nicht
+  ankommen.
+
 ### E-B3d-1: Was geteilt wird und was persönlich bleibt (bestätigt)
 | Geteilt (im Log der Freigabe) | Persönlich (nur lokal, je Person) |
 |---|---|

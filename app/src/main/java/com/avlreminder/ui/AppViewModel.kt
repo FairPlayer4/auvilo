@@ -310,6 +310,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Cloud backup (A-14). */
     val cloud: StateFlow<com.avlreminder.cloud.CloudStatus> = graph.cloud.status
 
+    /** The contacts for sharing (B3d-1). */
+    val contacts: StateFlow<List<com.avlreminder.cloud.Contact>> = state(emptyList(), graph.cloud.contacts)
+
     /** Daily copies and undo (R-1, W-6). */
     val local: StateFlow<com.avlreminder.restore.LocalStatus> = graph.local.status
 
