@@ -82,6 +82,10 @@ Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (B
 `CLAUDE.md`). Ältere Fassungen holen (R-4): Backend und `protokoll` fertig
 (`fassungEinspielen`), in der App fehlen die Auswahl einer Fassung und der Aufruf.
 
+**Teilen (Backend B3):** B3a bis B3c im Backend fertig und in der Cloud getestet; X-Wing
+in der App (B3b-2). **B3d** (Teilen in der App) ist als Entwurf am Ende von design.md
+(2026-12-20), Fragen F1–F5 an Kevin offen.
+
 ## Offen
 0. **Gerätetests zu V1.3c0–V1.3c11** (alle installiert, siehe oben): ein verpasster Termin
    und ein Notaus-Skip nehmen die Benachrichtigung mit; ein abgelehnter Knopf in der
