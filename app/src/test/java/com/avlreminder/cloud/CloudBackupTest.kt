@@ -510,10 +510,6 @@ class CloudBackupTest {
         assertEquals(CloudPhase.NotSetUp, cloud.status.value.phase)
         assertNull(server.backup)
         assertNotNull("kept locally with the open backup", local[account]?.offenesBackup)
-        // KRITISCH (B3d-1): keys nobody can restore yet are not published for sharing.
-        blocking { cloud.openSharing().join() }
-        assertTrue(server.deviceLog.entries.isEmpty())
-        assertTrue(server.people.bundles.isEmpty())
 
         server.uploadError = null
         blocking { cloud.continueSetup().join() }
@@ -522,6 +518,25 @@ class CloudBackupTest {
         val restored = Schluesselbund.ausBackup(requireNotNull(server.backup).chiffrat, Wiederherstellungsschluessel.ausText(shown), account)
         assertEquals(restored.person.oeffentlich.fingerabdruck(), ready.fingerprint)
         assertNull(local.getValue(account).offenesBackup)
+    }
+
+    // KRITISCH (B3d-1): keys whose backup is not on the server yet are not published for sharing,
+    // also on a device the server already counts as unlocked.
+    @Test
+    fun keysWithoutUploadedBackupAreNotPublishedForSharing() {
+        server.unlockedAtSignIn = true
+        val cloud = cloud()
+        blocking { cloud.setEnabled(true).join() }
+        server.uploadError = Serverfehler(ConnectException(Code.UNAVAILABLE), vomDienst = false)
+        val job = cloud.signIn(activity)
+        cloud.awaitPhase(CloudPhase.ShowKey::class.java)
+        cloud.confirmKey(true)
+        blocking { job.join() }
+        assertNotNull(local[account]?.offenesBackup)
+        assertTrue(blocking { store.unlocked() })
+        blocking { cloud.openSharing().join() }
+        assertTrue(server.deviceLog.entries.isEmpty())
+        assertTrue(server.people.bundles.isEmpty())
     }
 
     // KRITISCH: the backup may fail, the app may not (backend.md).
