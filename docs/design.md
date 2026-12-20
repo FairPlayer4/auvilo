@@ -1159,7 +1159,8 @@ Benachrichtigungs-Knöpfe durch den echten Receiver. Neue Mutanten in `tools/mut
 > Stand 2026-12-20. Grundlage: Backend `docs/b3-entwurf.md` (E-B3-1 bis E-B3-9, B3a bis
 > B3c umgesetzt und in der Cloud getestet), E-B3-8 (zuerst ein einzelner Reminder),
 > [backend.md](backend.md) (X-Wing in der App), 16. Cloud-Backup. **[F]** = Frage an Kevin
-> mit Empfehlung, **[P]** = auf dem Gerät prüfen.
+> mit Empfehlung, **[P]** = auf dem Gerät prüfen. **F1–F5 bestätigt am 2026-12-20**
+> (Kevin: „Ja Empfehlungen übernehmen und mit B3d-1 anfangen“).
 
 **Ziel.** Kevin teilt einen Reminder mit einer zweiten Person. Beide Handys haben
 dieselben Termine. Wer einen Termin erledigt, erledigt ihn für beide. Inhalte sind
@@ -1168,7 +1169,7 @@ Gebaut und getestet wird im **Eigenbetrieb** mit Kevins Zweitkonto (Backend-CLAU
 2026-12-18). Das erste Teilen mit einer anderen Person (auch Familie) beginnt die
 Sicherheitsphase.
 
-**Aufteilung [F1].** Zwei Schritte, jeder mit grüner CI, Gerätetest und Cloud-Test:
+**Aufteilung (bestätigt).** Zwei Schritte, jeder mit grüner CI, Gerätetest und Cloud-Test:
 - **B3d-1 Identität:** Bündel veröffentlichen, Geräte-Log mit `kann_xwing`, Kontakte per
   QR. Backend-Teil: Die Abläufe, die heute nur der Test-Client hat (Geräte-Log beim
   Einrichten, Freischalten und Sperren; Bündel mit X-Wing-Schlüssel, solange alle Geräte
@@ -1181,7 +1182,7 @@ Sicherheitsphase.
   älteres Gerät dazu, zeigt es den geteilten Reminder nicht („auf diesem Gerät nicht
   verfügbar“); ihre anderen Geräte gehen weiter.
 
-### E-B3d-1: Was geteilt wird und was persönlich bleibt [F2]
+### E-B3d-1: Was geteilt wird und was persönlich bleibt (bestätigt)
 | Geteilt (im Log der Freigabe) | Persönlich (nur lokal, je Person) |
 |---|---|
 | Titel, *Warum* | Charakter, Strenge, Alarm, Verschieben-Limits, *Später* |
@@ -1204,7 +1205,7 @@ Sicherheitsphase.
 - Zeitzone: Takte gelten in Ortszeit wie bisher. Teilen über Zeitzonen hinweg ist kein
   Ziel (gedacht ist der eigene Haushalt).
 
-### E-B3d-2: Erledigen für beide [F3]
+### E-B3d-2: Erledigen für beide (bestätigt)
 - *Fertig* und *Minimum* (auch per Sitzung) gelten für beide: Beim nächsten Abgleich
   schließt die andere Person denselben Termin mit der neuen Auflösung `BY_OTHER`
   („erledigt von Anna“), der Alarm verstummt, die Benachrichtigung geht weg.
@@ -1215,7 +1216,7 @@ Sicherheitsphase.
 - Takt *Nach Erledigung* rechnet vom geteilten Erledigt-Zeitpunkt.
 - *Zurücknehmen* (7.31) nimmt auch das geteilte Erledigt zurück (Feld wieder leer).
 
-### E-B3d-3: Abgleich [F4]
+### E-B3d-3: Abgleich (bestätigt)
 - **Holen:** beim App-Start, beim Öffnen eines geteilten Reminders, nach eigenem
   Erledigen, sonst alle 15 Minuten im Hintergrund (WorkManager-Minimum, nur mit Netz, nur
   solange es eine Freigabe gibt) und einmal etwa 10 Minuten vor jedem geteilten Termin. Ein
@@ -1227,7 +1228,7 @@ Sicherheitsphase.
 - **Kosten:** zwei Geräte × etwa 100 Abrufe am Tag, weit unter den freien Kontingenten.
   Push kommt mit B4.
 
-### E-B3d-4: Kontakte per QR [F5]
+### E-B3d-4: Kontakte per QR (bestätigt)
 - *Einstellungen → Cloud → Teilen*: **Mein Code** (QR und Fingerabdruck als Text) und
   **Kontakt scannen**. Beide scannen einander (E-B3-3), am besten nebeneinander.
 - Scannen mit CameraX (schon in der App) und **ZXing core** (Open Source, Apache-2.0, läuft
