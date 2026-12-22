@@ -82,6 +82,10 @@ interface ShareDao {
     @Update
     suspend fun update(share: ShareEntity)
 
+    /** What was sent; the rest of the row stays as it is now. */
+    @Query("UPDATE share SET base = :base WHERE id = :id AND state = 'ACTIVE'")
+    suspend fun sent(id: Long, base: String)
+
     /** The contact is deleted: nothing of the person can be checked any more, so nothing is compared. */
     @Query("UPDATE share SET state = 'ENDED', title = NULL, base = NULL WHERE partner = :partner AND state IN ('ACTIVE', 'INVITED')")
     fun endWith(partner: String)

@@ -346,6 +346,34 @@ class CloudSharesTest {
         assertEquals(at(26, 18), kevin.sim.open(id).dueAt)
     }
 
+    // KRITISCH: "Rückgängig" while the phones still compare: what went out already is taken back.
+    @Test
+    fun takenBackWhileItIsSentItIsOpenAgainForBoth() = runBlocking {
+        val (id, annas) = shared()
+        time(at(26, 18, 5))
+        val o = kevin.done(id)
+        kevin.meanwhile = { kevin.meanwhile = { assertTrue(kevin.sim.engine.reopen(o.id) is TransitionResult.Ok) } }
+        repeat(2) { kevin.sync() }
+        anna.sync()
+        assertEquals(at(26, 18), kevin.sim.open(id).dueAt)
+        assertEquals(at(26, 18), anna.sim.open(annas).dueAt)
+    }
+
+    // Sent, then the network broke: the older title must not overwrite the other person's newer one.
+    @Test
+    fun whatWasSentBeforeABreakIsNotSentAgain() = runBlocking {
+        shared()
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Von Kevin"))
+        kevin.meanwhile = { kevin.meanwhile = { error("no network") } }
+        kevin.sync()
+        anna.sync()
+        assertEquals("Von Kevin", anna.reminder().title)
+        anna.sim.engine.save(anna.reminder().copy(title = "Von Anna"))
+        anna.sync()
+        repeat(2) { listOf(kevin, anna).forEach { it.sync() } }
+        assertEquals(listOf("Von Anna", "Von Anna"), listOf(kevin, anna).map { it.reminder().title })
+    }
+
     @Test
     fun changesOfTextsPointsAndScheduleArriveInBothDirections() = runBlocking {
         val (id, annas) = shared(bathroom.copy(checklist = listOf(ChecklistItem(title = "Spiegel"), ChecklistItem(title = "Boden"))))
@@ -604,7 +632,8 @@ class CloudSharesTest {
     @Test
     fun goneOnTheServerItGoesOnHereAndCanBeSharedAgain() = runBlocking {
         val (id, _) = shared()
-        server.shares.clear()
+        // As the server does it: only the person leaves, the share and its log stay.
+        server.shares.replaceAll { _, s -> FakeShareServer.Share(s.members - anna.account, s.envelopes, s.log) }
         kevin.sync()
         assertEquals(ShareProblem.GONE, kevin.view().byReminder.getValue(id).problem)
         assertNotNull(kevin.sim.open(id))
