@@ -447,6 +447,28 @@ class CloudSharesTest {
         assertEquals(at(28, 18), anna.sim.open(annas).dueAt)
     }
 
+    // KRITISCH: the proof screen was open when the other person finished it. Left without a proof the
+    // same termin goes on; the next comparison must close it, although the server has nothing new.
+    @Test
+    fun afterAnAbandonedProofWhatTheOtherPersonDidStillArrives() = runBlocking {
+        val (id, annas) = shared()
+        anna.sim.engine.save(anna.reminder().copy(proof = ProofSpec.PHOTO))
+        anna.sync()
+        time(at(26, 18, 5))
+        val o = checkNotNull(anna.sim.engine.onAlarm(anna.sim.open(annas).id)).occurrence
+        assertTrue(anna.sim.engine.act(o.id, Action.StartProof(at(26, 18, 15))) is TransitionResult.Ok)
+        kevin.done(id)
+        kevin.sync()
+        anna.sync()
+        assertTrue("nothing closes the open proof", anna.repo.occurrence(o.id)!!.isOpen)
+
+        assertTrue(anna.sim.engine.act(o.id, Action.AbortProof(at(26, 18, 10))) is TransitionResult.Ok)
+        time(at(26, 18, 11))
+        anna.sync()
+        assertEquals(Resolution.BY_OTHER, anna.repo.occurrence(o.id)!!.resolution)
+        assertEquals(at(27, 18), anna.sim.open(annas).dueAt)
+    }
+
     // --- When, and what it costs ------------------------------------------------------------------
 
     @Test
