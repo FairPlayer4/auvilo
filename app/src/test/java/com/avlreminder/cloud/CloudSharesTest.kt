@@ -21,6 +21,7 @@ import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.core.scenarios.Simulation
 import com.avlreminder.core.usecases.ReminderEngine
+import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.data.AvlDatabase
 import com.avlreminder.data.RoomReminderRepository
 import com.avlreminder.data.ShareProblem
@@ -353,6 +354,62 @@ class CloudSharesTest {
         assertEquals(at(26, 18), kevin.sim.open(id).dueAt)
     }
 
+    // KRITISCH (backend b3e-entwurf.md, "Was heute schiefgeht"): Anna moves the time, Kevin has not
+    // seen it yet and does it at the old one. It is the same termin: it does not ring for Anna.
+    @Test
+    fun doneAtTheOldTimeItIsAlsoDoneAtTheNewOne() = runBlocking {
+        val (id, annas) = shared()
+        time(at(26, 17))
+        anna.sim.engine.save(anna.reminder().copy(schedule = Schedule.Daily(LocalTime.of(20, 0))))
+        anna.sync()
+        time(at(26, 18, 5))
+        kevin.done(id)
+        kevin.sync()
+        anna.sync()
+        assertEquals(at(27, 20), anna.sim.open(annas).dueAt)
+        assertEquals(at(27, 20), kevin.sim.open(id).dueAt)
+    }
+
+    // KRITISCH: done once and set anew, it rings again for both; the round goes with the schedule.
+    @Test
+    fun aOneOffSetAnewIsOpenForBothAgain() = runBlocking {
+        fun once(day: Int) = Schedule.Once(LocalDateTime.of(2026, 10, day, 18, 0))
+        val (id, annas) = shared(bathroom.copy(schedule = once(26)))
+        time(at(26, 18, 5))
+        kevin.done(id)
+        kevin.sync()
+        anna.sync()
+        assertNull(anna.repo.openOccurrence(annas))
+        assertTrue(kevin.sim.engine.save(kevin.reminder().copy(schedule = once(28), active = true)) is SaveResult.Saved)
+        kevin.sync()
+        anna.sync()
+        assertEquals(at(28, 18), anna.sim.open(annas).dueAt)
+        assertEquals(kevin.sim.open(id).termin, anna.sim.open(annas).termin)
+        anna.done(annas)
+        anna.sync()
+        kevin.sync()
+        assertNull(kevin.repo.openOccurrence(id))
+    }
+
+    // KRITISCH: the ticks belong to who made them; taking back the own one leaves the other's.
+    @Test
+    fun bothTickAndOneTakesItBack() = runBlocking {
+        val (id, annas) = shared(bathroom.copy(checklist = listOf(ChecklistItem(title = "Spiegel"), ChecklistItem(title = "Boden"))))
+        time(at(26, 18, 5))
+        suspend fun Phone.tick(reminder: Long, item: Int) =
+            assertTrue(sim.engine.act(sim.open(reminder).id, Action.CheckItem(reminder().checklist[item].id)) is TransitionResult.Ok)
+        kevin.tick(id, 0)
+        kevin.sync()
+        anna.sync()
+        assertEquals(listOf(true), anna.repo.itemsDone(anna.sim.open(annas).id).map { it.byOther })
+        anna.tick(annas, 1)
+        anna.sync()
+        kevin.sync()
+        // Complete: Kevin's list closes too, and both points show who did them.
+        val done = kevin.repo.lastResolved(id)!!
+        assertEquals(kevin.reminder().checklist.map { it.id to (it.title == "Boden") }, kevin.repo.itemsDone(done.id).map { it.itemId to it.byOther }.sortedBy { it.first })
+    }
+
     // KRITISCH: "Rückgängig" while the phones still compare: what went out already is taken back.
     @Test
     fun takenBackWhileItIsSentItIsOpenAgainForBoth() = runBlocking {
@@ -471,6 +528,7 @@ class CloudSharesTest {
         kevin.sync()
         anna.sync()
         assertTrue(anna.repo.occurrence(o.id)!!.isRunning)
+        assertTrue(anna.row().incomplete)
         // KRITISCH: waiting for the session must not start one comparison after the other.
         anna.planned.clear()
         anna.shares.changed()
@@ -479,6 +537,7 @@ class CloudSharesTest {
         assertTrue(anna.sim.engine.act(o.id, Action.Abort) is TransitionResult.Ok)
         anna.sync()
         assertEquals(at(28, 18), anna.sim.open(annas).dueAt)
+        assertFalse(anna.row().incomplete)
     }
 
     // KRITISCH: the proof screen was open when the other person finished it. Left without a proof the
@@ -514,6 +573,21 @@ class CloudSharesTest {
         kevin.sync()
         anna.sync()
         assertEquals(listOf("auflisten", "auflisten"), server.aufrufe.map { it.second })
+    }
+
+    // When it last worked is kept (for the hints of B3e-3), but not written every quarter of an
+    // hour: each write would make the next automatic backup a new one.
+    @Test
+    fun theLastComparisonIsKnownToTheHour() = runBlocking {
+        shared()
+        kevin.sync()
+        val first = kevin.row().syncedAt!!
+        time(first.plusSeconds(59 * 60))
+        kevin.sync()
+        assertEquals(first, kevin.row().syncedAt)
+        time(first.plusSeconds(60 * 60))
+        kevin.sync()
+        assertEquals(first.plusSeconds(60 * 60), kevin.row().syncedAt)
     }
 
     // KRITISCH: whoever shares nothing sends nothing; nor does anyone switched off or signed out.
@@ -718,7 +792,7 @@ class CloudSharesTest {
         kevin.sync()
         anna.sync()
         // What the comparison with SharedOutcome.PARTLY leaves behind.
-        anna.db.shares().update(anna.row().copy(number = 0))
+        anna.db.shares().update(anna.row().copy(incomplete = true))
         share.show(before)
         anna.sync()
         assertEquals(ShareProblem.LOG, anna.view().byReminder.getValue(annas).problem)

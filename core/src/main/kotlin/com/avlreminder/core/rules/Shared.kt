@@ -1,5 +1,6 @@
 package com.avlreminder.core.rules
 
+import com.avlreminder.core.model.AtTimes
 import com.avlreminder.core.model.ChecklistItem
 import com.avlreminder.core.model.ItemDone
 import com.avlreminder.core.model.Occurrence
@@ -7,11 +8,11 @@ import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.model.Termin
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDateTime
+import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 
 /** A checklist point as both persons see it; [id] is the same on both phones. */
 data class SharedItem(val id: String, val title: String)
@@ -21,7 +22,7 @@ data class SharedDone(val at: Instant, val minimum: Boolean = false)
 
 /**
  * The shared part of a reminder as it is on this phone (design.md 18): what has to be done when,
- * and what this person did. Occurrences are named by their termin ([Shared.termin]).
+ * and what this person did. Occurrences are named by their [Termin].
  */
 data class SharedReminder(
     val title: String,
@@ -29,17 +30,19 @@ data class SharedReminder(
     val schedule: Schedule,
     val items: List<SharedItem> = emptyList(),
     /** Only what this person did; never what the other one did. */
-    val done: Map<LocalDateTime, SharedDone> = emptyMap(),
-    /** Points done per termin, whoever did them. */
-    val itemsDone: Map<LocalDateTime, Map<String, Instant>> = emptyMap(),
+    val done: Map<Termin, SharedDone> = emptyMap(),
+    /** Points this person ticked, per termin; never those of the other one. */
+    val itemsDone: Map<Termin, Map<String, Instant>> = emptyMap(),
+    /** For a one-off or a deadline: which round it is. */
+    val round: Termin.Round? = null,
 )
 
 /** [state] with what is needed to tell "taken back" from "no longer known here". */
 data class SharedLocal(
     val state: SharedReminder,
     /** The termins with an occurrence on this phone. */
-    val known: Set<LocalDateTime>,
-    val open: LocalDateTime?,
+    val known: Set<Termin>,
+    val open: Termin?,
     val openId: Long?,
 )
 
@@ -51,23 +54,29 @@ data class SharedRemote(
     val schedule: Schedule? = null,
     val items: List<SharedItem> = emptyList(),
     /** Done by the other person, by termin. */
-    val done: Map<LocalDateTime, SharedDone> = emptyMap(),
-    /** Termins that were done and taken back. */
-    val cleared: Set<LocalDateTime> = emptySet(),
-    val itemsDone: Map<LocalDateTime, Map<String, Instant>> = emptyMap(),
+    val done: Map<Termin, SharedDone> = emptyMap(),
+    /** Termins the other person did and took back. */
+    val cleared: Set<Termin> = emptySet(),
+    /** Points the other person ticked. */
+    val itemsDone: Map<Termin, Map<String, Instant>> = emptyMap(),
+    /** The round that belongs to [schedule]. */
+    val round: Termin.Round? = null,
 )
+
+/** All points of a list are done, by both persons together; [byMe]: the last one here. */
+data class SharedListDone(val firstAt: Instant, val lastAt: Instant, val byMe: Boolean)
 
 /** One change of this phone that the other one has to learn. */
 sealed interface SharedChange {
     data class Title(val text: String) : SharedChange
     data class Why(val text: String?) : SharedChange
-    data class Takt(val schedule: Schedule) : SharedChange
+    data class Takt(val schedule: Schedule, val round: Termin.Round? = null) : SharedChange
     data class Item(val item: SharedItem, val position: Int) : SharedChange
     data class ItemGone(val id: String) : SharedChange
-    data class Done(val termin: LocalDateTime, val done: SharedDone) : SharedChange
-    data class NotDone(val termin: LocalDateTime) : SharedChange
-    data class ItemDone(val termin: LocalDateTime, val id: String, val at: Instant) : SharedChange
-    data class ItemNotDone(val termin: LocalDateTime, val id: String) : SharedChange
+    data class Done(val termin: Termin, val done: SharedDone) : SharedChange
+    data class NotDone(val termin: Termin) : SharedChange
+    data class ItemDone(val termin: Termin, val id: String, val at: Instant) : SharedChange
+    data class ItemNotDone(val termin: Termin, val id: String) : SharedChange
 }
 
 /** Rules of a shared reminder (design.md 18). */
@@ -77,6 +86,9 @@ object Shared {
 
     /** So far the other phone's clock may be ahead for its completion to be waited for. */
     private val CLOCK_AHEAD = Duration.ofDays(1)
+
+    /** So exactly the last comparison that worked is known. */
+    private val SYNCED_EVERY = Duration.ofHours(1)
 
     /** At most so many resolved occurrences are compared: [KEEP_DAYS] with the most times a day. */
     const val KEEP_COUNT = KEEP_DAYS.toInt() * Validation.MAX_TIMES
@@ -96,29 +108,24 @@ object Shared {
         else -> null
     }
 
-    /**
-     * The name of [occurrence] on both phones: its planned local time; for a deadline the deadline,
-     * because the windows ring at different times.
-     */
-    fun termin(schedule: Schedule, occurrence: Occurrence, zone: ZoneId): LocalDateTime =
-        if (schedule is Schedule.Deadline) schedule.due.truncatedTo(ChronoUnit.MINUTES)
-        else occurrence.dueAt.atZone(zone).toLocalDateTime().truncatedTo(ChronoUnit.MINUTES)
-
     /** The point's id for the other phone; a new one has none yet and gets it before it is sent. */
     fun idOf(item: ChecklistItem): String = item.sharedId ?: "neu-${item.id}"
 
-    /** The shared part of [reminder]. [occurrences]: the open one and the last resolved ones. */
-    fun local(reminder: Reminder, occurrences: List<Occurrence>, itemsDone: List<ItemDone>, now: Instant, zone: ZoneId): SharedLocal {
+    /**
+     * The shared part of [reminder]. [occurrences]: the open one and the last resolved ones; those
+     * without a name are from before sharing and stay out of it.
+     */
+    fun local(reminder: Reminder, occurrences: List<Occurrence>, itemsDone: List<ItemDone>, now: Instant): SharedLocal {
         val from = now.minus(Duration.ofDays(KEEP_DAYS))
-        // The newest occurrence stands for its termin: a one-off moved away and back has two.
+        // The newest occurrence stands for its termin: the windows of a deadline share one, and a
+        // time changed to later that day opens it again.
         val newest = compareBy<Occurrence>({ it.isOpen }, { it.resolvedAt ?: Instant.MIN }, { it.id })
         val open = occurrences.filter { it.isOpen }.minByOrNull { it.id }
-        // Several windows of one deadline share its termin; an older deadline has none any more.
-        val candidates = if (reminder.schedule is Schedule.Deadline) listOfNotNull(occurrences.maxWithOrNull(newest)) else occurrences
-        val byTermin = candidates.filter { it.isOpen || it.dueAt >= from }
-            .groupBy { termin(reminder.schedule, it, zone) }.mapValues { (_, list) -> list.maxWith(newest) }
+        val byTermin = occurrences.filter { it.termin != null && (it.isOpen || it.dueAt >= from) }
+            .groupBy { it.termin!! }.mapValues { (_, list) -> list.maxWith(newest) }
+        val once = reminder.schedule is Schedule.Once || reminder.schedule is Schedule.Deadline
         val ids = reminder.checklist.associate { it.id to idOf(it) }
-        val done = itemsDone.groupBy { it.occurrenceId }
+        val done = itemsDone.filter { !it.byOther }.groupBy { it.occurrenceId }
         return SharedLocal(
             SharedReminder(
                 title = reminder.title, why = reminder.why, schedule = reminder.schedule,
@@ -130,8 +137,9 @@ object Shared {
                 itemsDone = byTermin.mapValues { (_, o) ->
                     done[o.id].orEmpty().mapNotNull { d -> ids[d.itemId]?.let { it to d.doneAt } }.toMap()
                 }.filterValues { it.isNotEmpty() },
+                round = if (once) occurrences.maxWithOrNull(newest)?.termin as? Termin.Round else null,
             ),
-            known = byTermin.keys, open = open?.let { termin(reminder.schedule, it, zone) }, openId = open?.id,
+            known = byTermin.keys, open = open?.termin, openId = open?.id,
         )
     }
 
@@ -146,7 +154,9 @@ object Shared {
         val now = local.state
         if (base?.title != now.title) add(SharedChange.Title(now.title))
         if (base == null || base.why.orEmpty() != now.why.orEmpty()) add(SharedChange.Why(now.why))
-        if (base?.schedule != now.schedule && now.schedule != Schedule.OnArrival) add(SharedChange.Takt(now.schedule))
+        if ((base?.schedule != now.schedule || base.round != now.round) && now.schedule != Schedule.OnArrival) {
+            add(SharedChange.Takt(now.schedule, now.round))
+        }
 
         val before = base?.items.orEmpty()
         now.items.forEachIndexed { i, item -> if (before.getOrNull(i) != item) add(SharedChange.Item(item, i)) }
@@ -168,33 +178,69 @@ object Shared {
     }
 
     /**
-     * Known here, or after the open one: taking back an earlier occurrence removes the later ones
-     * (done in advance). A one-off or a deadline has only one; a later termin is just the old time.
+     * Known here, or after the current one: taking back an earlier occurrence removes the later
+     * ones (done in advance).
      */
-    private fun takenBack(termin: LocalDateTime, local: SharedLocal): Boolean =
-        termin in local.known ||
-            (local.state.schedule !is Schedule.Once && local.state.schedule !is Schedule.Deadline && local.open != null && termin > local.open)
+    private fun takenBack(termin: Termin, local: SharedLocal): Boolean =
+        termin in local.known || when (termin) {
+            is Termin.Slot -> local.open is Termin.Slot && termin > local.open
+            // Also if the earlier round is done again already: the later one will get its number again.
+            is Termin.Round -> local.state.round != null && termin.number > local.state.round.number
+        }
 
     /**
-     * Which completion of the other person closes the open [occurrence] here: the one of the same
-     * termin. "Nach Erledigung" counts from the completion, so the termins can drift apart (one
-     * missed a day): there also one after which it would only be due later. [lastDoneAt]: what is
-     * known already does not count again. KRITISCH: neither does a time that is still to come (the
-     * other clock is ahead, or it is made up): it would close one termin after the other.
+     * Which completion of the other person closes the open [occurrence] here (design.md 18.2):
+     *  1. the one of the same termin;
+     *  2. this one is postponed: one of a later day, at the latest the day it was postponed to;
+     *  3. theirs was postponed: one of an earlier day that came when this one was due already.
+     * 2 and 3 only with one time a day: with several, each time is its own.
+     *
+     * "Nach Erledigung" counts from the completion, so the termins can drift apart (one missed a
+     * day): there also one after which it would only be due later. [lastDoneAt]: what is known
+     * already does not count again.
+     *
+     * KRITISCH: a time that is still to come does not count (the other clock is ahead, or it is
+     * made up): it would close one termin after the other.
      */
-    fun closing(schedule: Schedule, occurrence: Occurrence, done: Map<LocalDateTime, SharedDone>, lastDoneAt: Instant?, now: Instant, zone: ZoneId): Pair<LocalDateTime, SharedDone>? {
-        val termin = termin(schedule, occurrence, zone)
+    fun closing(schedule: Schedule, occurrence: Occurrence, done: Map<Termin, SharedDone>, lastDoneAt: Instant?, now: Instant, zone: ZoneId): Pair<Termin, SharedDone>? {
+        val termin = occurrence.termin ?: return null
         done[termin]?.let { return termin to it }
-        if (schedule !is Schedule.AfterDone) return null
-        return done.entries.filter { (_, d) ->
-            val next = d.at.atZone(zone).toLocalDate().plusDays(schedule.intervalDays.toLong()).atTime(schedule.time).atZone(zone).toInstant()
-            d.at <= now && (lastDoneAt == null || d.at > lastDoneAt) && next > occurrence.dueAt
-        }.maxByOrNull { it.value.at }?.toPair()
+        if (schedule is Schedule.AfterDone) {
+            return done.entries.filter { (_, d) ->
+                val next = d.at.atZone(zone).toLocalDate().plusDays(schedule.intervalDays.toLong()).atTime(schedule.time).atZone(zone).toInstant()
+                d.at <= now && (lastDoneAt == null || d.at > lastDoneAt) && next > occurrence.dueAt
+            }.maxByOrNull { it.value.at }?.toPair()
+        }
+        val day = onceADay(schedule, termin) ?: return null
+        val postponedTo = occurrence.currentAt.atZone(zone).toLocalDate()
+        val days = done.entries.mapNotNull { (t, d) -> (t as? Termin.Slot)?.let { it to d } }
+        return days.filter { (t, _) -> t.day > day && t.day <= postponedTo }.minByOrNull { it.first }
+            ?: days.filter { (t, d) -> t.day < day && d.at >= occurrence.dueAt && d.at <= now }.maxByOrNull { it.second.at }
     }
 
-    /** A completion that counts later, once its time has come: the other clock is a little ahead. */
-    fun laterDone(schedule: Schedule, done: Map<LocalDateTime, SharedDone>, now: Instant): Boolean =
-        schedule is Schedule.AfterDone && done.values.any { it.at > now && it.at <= now.plus(CLOCK_AHEAD) }
+    /** The day of [termin] with one time a day; null otherwise. */
+    private fun onceADay(schedule: Schedule, termin: Termin): LocalDate? =
+        (termin as? Termin.Slot)?.day.takeIf { schedule is AtTimes && !schedule.severalADay }
+
+    /** A completion that counts for the open [occurrence] once its time has come: the other clock is a little ahead. */
+    fun laterDone(schedule: Schedule, occurrence: Occurrence, done: Map<Termin, SharedDone>, now: Instant): Boolean {
+        val day = occurrence.termin?.let { onceADay(schedule, it) }
+        return done.any { (t, d) ->
+            d.at > now && d.at <= now.plus(CLOCK_AHEAD) &&
+                (schedule is Schedule.AfterDone || (day != null && t is Termin.Slot && t.day < day && d.at >= occurrence.dueAt))
+        }
+    }
+
+    /**
+     * How the points of a shared list came together (design.md 18.2): [mine] and [theirs] with the
+     * time of each tick. Null while one of [items] is open. The person with the last tick did the
+     * list; ticked by both, the first tick of a point counts.
+     */
+    fun listDone(items: Set<String>, mine: Map<String, Instant>, theirs: Map<String, Instant>): SharedListDone? {
+        val first = items.associateWith { id -> listOfNotNull(mine[id], theirs[id]).minOrNull() ?: return null }
+        val last = first.values.maxOrNull() ?: return null
+        return SharedListDone(first.values.min(), last, byMe = first.any { (id, at) -> at == last && mine[id] == last })
+    }
 
     /**
      * The form shows the reminder as it was when it was opened ([shown]); the other person may have
@@ -227,9 +273,15 @@ object Shared {
     fun nextFetch(occurrences: List<Occurrence>, now: Instant): Instant? =
         occurrences.filter { it.state == OccurrenceState.PLANNED }.map { it.currentAt.minus(FETCH_BEFORE) }.filter { it > now }.minOrNull()
 
-    /** The detail of the event of [Action.DoneByOther]; [terminOf] reads it back. */
-    fun detail(termin: LocalDateTime): String = "${Resolution.BY_OTHER.name} $termin"
+    /**
+     * Whether a comparison that worked without news is written down; [last]: the one known so far.
+     * Not every quarter of an hour: each write would make the next automatic backup a new one.
+     */
+    fun noteSynced(last: Instant?, now: Instant): Boolean = last == null || last.plus(SYNCED_EVERY) <= now
 
-    fun terminOf(detail: String?): LocalDateTime? =
-        detail?.takeIf { it.startsWith(Resolution.BY_OTHER.name + " ") }?.let { d -> runCatching { LocalDateTime.parse(d.substringAfter(' ')) }.getOrNull() }
+    /** The detail of the event of [Action.DoneByOther]; [terminOf] reads it back. */
+    fun detail(termin: Termin): String = "${Resolution.BY_OTHER.name} $termin"
+
+    fun terminOf(detail: String?): Termin? =
+        detail?.takeIf { it.startsWith(Resolution.BY_OTHER.name + " ") }?.let { Termin.parse(it.substringAfter(' ')) }
 }

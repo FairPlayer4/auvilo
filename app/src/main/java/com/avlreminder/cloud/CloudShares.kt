@@ -222,13 +222,13 @@ class CloudShares(
         var base = row.base
         repeat(TRIES) {
             val here = engine.withEngine { it.shared(reminderId) } ?: return ended(row)
-            if (row.problem == null && row.number == stand.letzteNummer && !waiting(row.copy(base = base), here)) return
+            if (row.problem == null && !row.incomplete && row.number == stand.letzteNummer && !waiting(row.copy(base = base), here)) return synced(row)
             val shares = sharing.get() ?: return
             val local = engine.withEngine { it.prepareShared(reminderId, newId = newId) } ?: return ended(row)
             val changes = Shared.changes(base?.let(ShareCodec::read), local)
-            // Only taking something back needs the state before.
-            val before = if (changes.any(::takesBack)) shares.oeffnen(row.share, partner).checked() else null
-            val operations = ShareCodec.operations(changes, before?.inhalt, sharing.account) { list, id -> shares.entfernen(before!!, list, id) }
+            // Only removing a point needs the state before.
+            val before = if (changes.any { it is SharedChange.ItemGone }) shares.oeffnen(row.share, partner).checked() else null
+            val operations = ShareCodec.operations(changes, before?.inhalt) { list, id -> shares.entfernen(before!!, list, id) }
             for (o in operations) shares.aendern(row.share, o, partner)
             // KRITISCH: remembered right away, not only when all is taken over: what is taken back
             // before that would otherwise never be sent, and a break here would send it all again.
@@ -244,8 +244,7 @@ class CloudShares(
                     dao.update(
                         row.copy(
                             base = ShareCodec.write(after.state), appliedTo = after.openId, problem = null,
-                            // 0: not everything yet (a session runs), the next comparison takes it all again.
-                            number = if (outcome == SharedOutcome.APPLIED) last else 0,
+                            number = last, incomplete = outcome != SharedOutcome.APPLIED, syncedAt = clock(),
                         ),
                     )
                 }
@@ -260,7 +259,11 @@ class CloudShares(
         }
     }
 
-    private fun takesBack(c: SharedChange) = c is SharedChange.NotDone || c is SharedChange.ItemGone || c is SharedChange.ItemNotDone
+    /** Nothing new, but it worked. */
+    private suspend fun synced(row: ShareEntity) {
+        val now = clock()
+        if (Shared.noteSynced(row.syncedAt, now)) dao.synced(row.id, now)
+    }
 
     /** KRITISCH: after a gap or two different courses in the log nothing of it counts (backend B3-5). */
     private fun GeoeffneteFreigabe.checked(): GeoeffneteFreigabe = also { f -> f.stoerung?.let { throw LogGestoert(it) } }
@@ -367,9 +370,9 @@ class CloudShares(
                 why = remote.why?.ifEmpty { null },
                 checklist = remote.items.map { ChecklistItem(title = it.title, sharedId = it.id) },
             )
-            val base = SharedReminder(title, reminder.why, takt, remote.items)
+            val base = SharedReminder(title, reminder.why, takt, remote.items, round = remote.round)
             val saved = engine.withEngine {
-                it.acceptShared(reminder) { reminderId ->
+                it.acceptShared(reminder, remote.round) { reminderId ->
                     dao.update(row.copy(state = ShareState.ACTIVE, reminderId = reminderId, base = ShareCodec.write(base), number = 0, title = null))
                 }
             }

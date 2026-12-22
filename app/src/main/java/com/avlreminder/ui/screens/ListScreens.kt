@@ -38,6 +38,7 @@ import com.avlreminder.cloud.SharesView
 import com.avlreminder.ui.AvlSwitch
 import com.avlreminder.ui.EntryCard
 import com.avlreminder.ui.Format
+import com.avlreminder.ui.OTHER_PERSON
 import com.avlreminder.ui.ResultBadge
 import com.avlreminder.ui.SectionTitle
 import com.avlreminder.ui.StrictnessTag
@@ -203,7 +204,7 @@ fun HistoryScreen(
                         proofLine(own),
                         own.firstOrNull { it.type == ProofType.TEXT }?.text?.let { "„$it“" },
                         o.note,
-                        itemLine(e.reminder.checklist, itemsDone[o.id].orEmpty(), zone),
+                        itemLine(e.reminder.checklist, itemsDone[o.id].orEmpty(), zone, shares.byReminder[e.reminder.id]?.name),
                     ).joinToString(" · ")
                 }
                 EntryCard(title = e.reminder.title, detail = detail, time = time) {
@@ -216,11 +217,13 @@ fun HistoryScreen(
     }
 }
 
-/** When each checklist item was done (C7), in the order of the list. */
-private fun itemLine(items: List<ChecklistItem>, done: List<ItemDone>, zone: ZoneId): String? {
+/** When each checklist item was done (C7), in the order of the list; [partner]: whose are marked. */
+private fun itemLine(items: List<ChecklistItem>, done: List<ItemDone>, zone: ZoneId, partner: String?): String? {
     if (done.isEmpty()) return null
-    val at = done.associate { it.itemId to it.doneAt }
-    return items.filter { it.id in at }.joinToString(", ") { "${it.title} ${Format.time(at.getValue(it.id), zone)}" }
+    val rows = done.associateBy { it.itemId }
+    return items.mapNotNull { item ->
+        rows[item.id]?.let { "${item.title} ${Format.time(it.doneAt, zone)}" + if (it.byOther) " (von ${partner ?: OTHER_PERSON})" else "" }
+    }.joinToString(", ")
 }
 
 private fun proofLine(proofs: List<Proof>): String? {

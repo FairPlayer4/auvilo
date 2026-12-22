@@ -6,9 +6,15 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avlreminder.cloud.BackupContents
+import com.avlreminder.cloud.BackupZip
+import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.model.Termin
 import com.avlreminder.data.AvlDatabase
+import com.avlreminder.data.RoomReminderRepository
 import com.avlreminder.data.SchemaDatabases
 import com.avlreminder.data.Settings
+import com.avlreminder.data.ShareEntity
+import com.avlreminder.data.ShareState
 import com.avlreminder.data.SuggestionEntity
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -23,6 +29,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * The files of restoring (cloud-entscheidungen.md W-5, W-6): the swap at the start (W-5, step 5), the
@@ -333,6 +341,56 @@ class RestoreFilesTest {
         val before = files.befores().single()
         assertEquals(listOf("hier"), texts(before))
         assertTrue(File(before.path.removeSuffix(".db") + ".json").exists())
+    }
+
+    // KRITISCH (backend E-B3e-4): restoring marks every share as coming from a backup, whatever the
+    // kind; the running data are not marked, and the mark is no difference in the comparison.
+    @Test
+    fun aRestoredShareSaysItComesFromABackup() = runBlocking {
+        fun marked(file: File) = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT fromBackup FROM share", null).use { c -> buildList { while (c.moveToNext()) add(c.getInt(0)) } }
+        }
+        val settings = Settings(context)
+        for (kind in RestoreKind.entries) {
+            DatabaseSwap.deleteWithSidecars(live)
+            database(live, "hier")
+            val db = Room.databaseBuilder(context, AvlDatabase::class.java, live.path).build()
+            db.shares().insert(ShareEntity(share = "s", account = "a", partner = "b", state = ShareState.ACTIVE, classic = false, createdAt = Instant.EPOCH))
+            val restore = DatabaseRestore(context, db, settings, files)
+            db.openHelper.writableDatabase.execSQL("VACUUM INTO '${File(tmp.root, "$kind.db").path}'")
+            assertTrue(restore.compare(BackupContents(File(tmp.root, "$kind.db").readBytes(), settings.backup())).same)
+            restore.stage(kind)
+            db.close()
+            assertEquals("$kind", listOf(0), marked(live))
+            assertTrue(DatabaseSwap.applyPending(live, files) is SwapOutcome.Swapped)
+            assertEquals("$kind", listOf(1), marked(live))
+            assertEquals("$kind", listOf("hier"), texts(live))
+            tmp.root.resolve("files").deleteRecursively()
+        }
+    }
+
+    // KRITISCH (E29): a backup made on 2026-12-23 by the app of schema 15 (AppBackupSource, invented
+    // data) stays readable. The file is never made anew: if this fails, real backups no longer load.
+    @Test
+    fun aBackupOfAnEarlierAppIsStillReadable() {
+        val contents = BackupZip.unpack(checkNotNull(javaClass.getResource("/sicherung-schema-15.zip")).readBytes())
+        Settings.checkBackup(contents.settings)
+        assertEquals(1320, JSONObject(contents.settings).getJSONObject("values").getInt("dayEnd"))
+        assertEquals(15, CheckFile.prepare(context, contents.database, files))
+        val db = Room.databaseBuilder(context, AvlDatabase::class.java, files.check.path).addMigrations(*AvlDatabase.MIGRATIONS).build()
+        try {
+            runBlocking {
+                val repo = RoomReminderRepository(db)
+                val r = repo.reminders().single()
+                assertEquals(listOf("Bad putzen", "Spiegel", "Boden"), listOf(r.title) + r.checklist.map { it.title })
+                assertEquals(Schedule.Daily(LocalTime.of(18, 0)), r.schedule)
+                val o = repo.openOccurrence(r.id)!!
+                assertEquals(Termin.Slot(LocalDate.of(2026, 10, 26)), o.termin)
+                assertEquals(listOf(true), repo.itemsDone(o.id).map { it.byOther })
+            }
+        } finally {
+            db.close()
+        }
     }
 
     @Test

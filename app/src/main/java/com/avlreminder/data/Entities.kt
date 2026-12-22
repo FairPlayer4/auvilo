@@ -191,6 +191,8 @@ data class ItemDoneEntity(
     val itemId: Long,
     val doneAt: Instant,
     val withProof: Boolean,
+    /** Ticked by the other person of a shared reminder. */
+    @ColumnInfo(defaultValue = "0") val byOther: Boolean = false,
 )
 
 @Entity(
@@ -217,6 +219,8 @@ data class OccurrenceEntity(
     val startedAt: Instant? = null,
     val nextCheckAt: Instant? = null,
     val finalCallAt: Instant? = null,
+    /** Its name on both phones of a shared reminder, e.g. "2026-12-22/1" or "runde/3". */
+    val termin: String? = null,
 )
 
 @Entity(

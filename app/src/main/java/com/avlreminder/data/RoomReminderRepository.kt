@@ -20,6 +20,7 @@ import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.rules.Lifecycle
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.model.WeeklyGoal
 import com.avlreminder.core.model.WhenAway
 import com.avlreminder.core.ports.ReminderRepository
@@ -182,7 +183,7 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
     override suspend fun itemsDoneOfReminder(reminderId: Long) = dao.itemsDoneOfReminder(reminderId).map { it.toModel() }
 
     override suspend fun addItemDone(done: ItemDone) =
-        dao.insert(ItemDoneEntity(occurrenceId = done.occurrenceId, itemId = done.itemId, doneAt = done.doneAt, withProof = done.withProof))
+        dao.insert(ItemDoneEntity(occurrenceId = done.occurrenceId, itemId = done.itemId, doneAt = done.doneAt, withProof = done.withProof, byOther = done.byOther))
 
     override suspend fun deleteItemsDone(occurrenceId: Long, from: Instant) = dao.deleteItemsDone(occurrenceId, from)
 
@@ -353,6 +354,7 @@ fun OccurrenceEntity.toModel() = Occurrence(
     postponeCount = postponeCount, resolvedAt = resolvedAt, resolution = resolution, note = note,
     pausedUntil = pausedUntil, firstProgressAt = firstProgressAt, firedAt = firedAt, awaitsArrival = awaitsArrival,
     arrivedAt = arrivedAt, startedAt = startedAt, nextCheckAt = nextCheckAt, finalCallAt = finalCallAt,
+    termin = termin?.let(Termin::parse),
 )
 
 fun Occurrence.toEntity() = OccurrenceEntity(
@@ -360,6 +362,7 @@ fun Occurrence.toEntity() = OccurrenceEntity(
     postponeCount = postponeCount, resolvedAt = resolvedAt, resolution = resolution, note = note,
     pausedUntil = pausedUntil, firstProgressAt = firstProgressAt, firedAt = firedAt, awaitsArrival = awaitsArrival,
     arrivedAt = arrivedAt, startedAt = startedAt, nextCheckAt = nextCheckAt, finalCallAt = finalCallAt,
+    termin = termin?.toString(),
 )
 
 fun PrepAnswerEntity.toModel() = PrepAnswer(id = id, reminderId = reminderId, question = question, text = text, unknown = unknown, at = at)
@@ -371,4 +374,4 @@ fun PlaceEntity.toModel(wifis: List<PlaceWifiEntity> = emptyList()) = Place(
     wifis = wifis.map { PlaceWifi(it.bssid, it.ssid) },
 )
 
-fun ItemDoneEntity.toModel() = ItemDone(id = id, occurrenceId = occurrenceId, itemId = itemId, doneAt = doneAt, withProof = withProof)
+fun ItemDoneEntity.toModel() = ItemDone(id = id, occurrenceId = occurrenceId, itemId = itemId, doneAt = doneAt, withProof = withProof, byOther = byOther)

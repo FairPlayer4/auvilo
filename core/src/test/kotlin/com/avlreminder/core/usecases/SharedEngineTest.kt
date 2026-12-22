@@ -14,6 +14,7 @@ import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.SessionSpec
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.model.WeeklyGoal
 import com.avlreminder.core.reminder
 import com.avlreminder.core.rules.Action
@@ -22,6 +23,7 @@ import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.SharedChange
 import com.avlreminder.core.rules.SharedDone
 import com.avlreminder.core.rules.SharedItem
+import com.avlreminder.core.rules.SharedLocal
 import com.avlreminder.core.rules.SharedReminder
 import com.avlreminder.core.rules.SharedRemote
 import com.avlreminder.core.rules.TransitionResult
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
@@ -48,29 +51,46 @@ class SharedEngineTest {
         var why = ""
         var schedule: Schedule? = null
         val items = linkedMapOf<String, Pair<Int, String>>()
-        val done = mutableMapOf<LocalDateTime, Pair<Phone, SharedDone?>>()
-        val itemsDone = mutableMapOf<LocalDateTime, MutableMap<String, Instant>>()
+        var round: Termin.Round? = null
+
+        /** Everybody writes only their own field (E-B3e-1); null: taken back. */
+        val done = mutableMapOf<Pair<Phone, Termin>, SharedDone?>()
+        val itemsDone = mutableMapOf<Triple<Phone, Termin, String>, Instant>()
+
+        fun clear() {
+            title = ""
+            why = ""
+            schedule = null
+            round = null
+            items.clear()
+            done.clear()
+            itemsDone.clear()
+        }
 
         fun add(from: Phone, c: SharedChange) {
             when (c) {
                 is SharedChange.Title -> title = c.text
                 is SharedChange.Why -> why = c.text.orEmpty()
-                is SharedChange.Takt -> schedule = c.schedule
+                is SharedChange.Takt -> {
+                    schedule = c.schedule
+                    round = c.round
+                }
                 is SharedChange.Item -> items[c.item.id] = c.position to c.item.title
                 is SharedChange.ItemGone -> items -= c.id
-                is SharedChange.Done -> done[c.termin] = from to c.done
-                is SharedChange.NotDone -> if (done[c.termin]?.first == from) done[c.termin] = from to null
-                is SharedChange.ItemDone -> itemsDone.getOrPut(c.termin) { mutableMapOf() }[c.id] = c.at
-                is SharedChange.ItemNotDone -> itemsDone[c.termin]?.remove(c.id)
+                is SharedChange.Done -> done[from to c.termin] = c.done
+                is SharedChange.NotDone -> done[from to c.termin] = null
+                is SharedChange.ItemDone -> itemsDone[Triple(from, c.termin, c.id)] = c.at
+                is SharedChange.ItemNotDone -> itemsDone -= Triple(from, c.termin, c.id)
             }
         }
 
         fun remote(self: Phone) = SharedRemote(
             title, why, schedule,
             items.entries.sortedBy { it.value.first }.map { SharedItem(it.key, it.value.second) },
-            done = done.filterValues { it.first != self && it.second != null }.mapValues { it.value.second!! },
-            cleared = done.filterValues { it.second == null }.keys,
-            itemsDone = itemsDone,
+            done = done.filter { (k, v) -> k.first != self && v != null }.map { (k, v) -> k.second to v!! }.toMap(),
+            cleared = done.filter { (k, v) -> k.first != self && v == null }.keys.map { it.second }.toSet(),
+            itemsDone = itemsDone.entries.filter { it.key.first != self }.groupBy({ it.key.second }) { it.key.third to it.value }.mapValues { it.value.toMap() },
+            round = round,
         )
     }
 
@@ -85,10 +105,17 @@ class SharedEngineTest {
         var base: SharedReminder? = null
         var stored: SharedOutcome? = null
 
-        /** One comparison: send what changed, take over the rest. */
-        suspend fun sync(): SharedOutcome {
+        /** Sends what changed; the network breaks before the rest comes. */
+        suspend fun send(): SharedLocal {
             val local = engine.prepareShared(id, first = base == null) { "p${++ids}" }!!
             Shared.changes(base, local).forEach { log.add(this, it) }
+            base = local.state
+            return local
+        }
+
+        /** One comparison: send what changed, take over the rest. */
+        suspend fun sync(): SharedOutcome {
+            val local = send()
             return engine.applyShared(id, local.state, log.remote(this)) { l, outcome ->
                 base = l.state
                 stored = outcome
@@ -99,6 +126,8 @@ class SharedEngineTest {
         suspend fun last(): Occurrence = repo.lastResolved(id)!!
         suspend fun reminder(): Reminder = repo.reminder(id)!!
         suspend fun done(minimum: Boolean = false) = act(Action.Complete(minimumOnly = minimum))
+        suspend fun tick(point: Int) = act(Action.CheckItem(reminder().checklist[point].id))
+        suspend fun undo() = assertInstanceOf(TransitionResult.Ok::class.java, engine.reopen(last().id))
         suspend fun act(action: Action) = assertInstanceOf(TransitionResult.Ok::class.java, engine.act(open().id, action))
         suspend fun edit(change: (Reminder) -> Reminder) = assertInstanceOf(SaveResult.Saved::class.java, engine.save(change(reminder())))
     }
@@ -112,20 +141,22 @@ class SharedEngineTest {
     }
 
     /** Anna shares [reminder], Bernd accepts it with [own] settings. */
-    private suspend fun share(reminder: Reminder, own: (Reminder) -> Reminder = { it }) {
-        anna.id = anna.sim.create(reminder)
-        anna.sync()
-        val invitation = log.remote(bernd)
+    private suspend fun share(reminder: Reminder, a: Phone = anna, b: Phone = bernd, own: (Reminder) -> Reminder = { it }) {
+        a.id = a.sim.create(reminder)
+        a.sync()
+        val invitation = log.remote(b)
         val new = own(
-            reminder(invitation.schedule!!, created = bernd.sim.clock.now).copy(
+            reminder(invitation.schedule!!, created = b.sim.clock.now).copy(
                 title = invitation.title!!, why = invitation.why!!.ifEmpty { null },
                 checklist = invitation.items.map { ChecklistItem(title = it.title, sharedId = it.id) },
             ),
         )
-        assertInstanceOf(SaveResult.Saved::class.java, bernd.engine.acceptShared(new) { bernd.id = it })
-        bernd.base = bernd.engine.shared(bernd.id)!!.state
-        bernd.sync()
+        assertInstanceOf(SaveResult.Saved::class.java, b.engine.acceptShared(new, invitation.round) { b.id = it })
+        b.base = b.engine.shared(b.id)!!.state
+        b.sync()
     }
+
+    private fun slot(day: Int, number: Int = 1) = Termin.Slot(LocalDate.of(2026, 10, day), number)
 
     private val daily = reminder(Schedule.Daily(LocalTime.of(18, 0)))
     private val list = daily.copy(checklist = listOf(ChecklistItem(title = "Küche"), ChecklistItem(title = "Bad"), ChecklistItem(title = "Flur")))
@@ -146,7 +177,7 @@ class SharedEngineTest {
         assertEquals(at(27, 18), bernd.open().dueAt)
         // It stays Anna's: Bernd's phone does not send it as his own.
         assertTrue(bernd.base!!.done.isEmpty())
-        assertEquals(anna, log.done.values.single().first)
+        assertEquals(anna, log.done.keys.single().first)
     }
 
     @Test
@@ -155,7 +186,7 @@ class SharedEngineTest {
         time(at(26, 18, 5))
         anna.done(minimum = true)
         anna.sync()
-        assertTrue(log.done.values.single().second!!.minimum)
+        assertTrue(log.done.values.single()!!.minimum)
         bernd.sync()
         assertEquals(Resolution.BY_OTHER, bernd.last().resolution)
 
@@ -220,7 +251,7 @@ class SharedEngineTest {
         bernd.sync()
         assertInstanceOf(TransitionResult.Ok::class.java, anna.engine.reopen(anna.last().id))
         anna.sync()
-        assertNull(log.done.values.single().second)
+        assertNull(log.done.values.single())
         bernd.sync()
         val open = bernd.open()
         assertEquals(at(26, 18), open.dueAt)
@@ -290,7 +321,7 @@ class SharedEngineTest {
         bernd.sync()
         assertEquals(at(9, 9, month = 11), bernd.open().dueAt)
         // Taken back under Anna's termin, not the own one.
-        assertEquals(LocalDateTime.of(2026, 10, 26, 9, 0), Shared.terminOf(bernd.repo.events(bernd.last().id).last().detail))
+        assertEquals(slot(26), Shared.terminOf(bernd.repo.events(bernd.last().id).last().detail))
         // A longer interval later does not count the old completion again.
         anna.edit { it.copy(schedule = Schedule.AfterDone(30, LocalTime.of(9, 0))) }
         anna.sync()
@@ -321,6 +352,7 @@ class SharedEngineTest {
             Schedule.Once(LocalDateTime.of(2026, 10, 30, 12, 0)) to Schedule.Once(LocalDateTime.of(2026, 10, 29, 12, 0)),
         )) {
             log.done.clear()
+            log.round = null
             anna.base = null
             share(reminder(old))
             anna.done()
@@ -328,7 +360,7 @@ class SharedEngineTest {
             bernd.sync()
             anna.edit { it.copy(schedule = new) }
             anna.sync()
-            assertTrue(log.done.values.all { it.second != null })
+            assertTrue(log.done.values.all { it != null })
             bernd.sync()
             assertEquals(new, bernd.reminder().schedule)
             assertTrue(bernd.open().isOpen)
@@ -412,14 +444,449 @@ class SharedEngineTest {
         bernd.sync()
         assertEquals(listOf(bernd.reminder().checklist[0].id), bernd.engine.itemsDone(bernd.open().id).map { it.itemId })
         // Both do the rest without knowing of each other.
-        anna.act(Action.CheckItem(anna.reminder().checklist[1].id))
-        bernd.act(Action.CheckItem(bernd.reminder().checklist[2].id))
+        bernd.tick(2)
+        time(at(26, 18, 10))
+        anna.tick(1)
         anna.sync()
+        // KRITISCH: Bernd's last point came earlier, so it is Anna's; her phone may stay offline now.
         bernd.sync()
         assertEquals(Resolution.BY_OTHER, bernd.last().resolution)
         anna.sync()
+        assertEquals(Resolution.GOAL, anna.last().resolution)
         assertEquals(at(27, 18), anna.open().dueAt)
         assertEquals(at(27, 18), bernd.open().dueAt)
+    }
+
+    // KRITISCH: her own completion comes about only while taking over; it still has to go out.
+    @Test
+    fun `the last tick is the own completion, is sent and can be taken back`() = runTest {
+        share(list)
+        time(at(26, 18, 5))
+        bernd.tick(0)
+        bernd.tick(1)
+        time(at(26, 18, 10))
+        anna.tick(2)
+        bernd.sync()
+        anna.sync()
+        assertEquals(Resolution.GOAL to at(26, 18, 10), anna.last().let { it.resolution to it.resolvedAt })
+        assertTrue(log.done.isEmpty())
+        anna.sync()
+        assertEquals(anna to slot(26), log.done.keys.single())
+        bernd.sync()
+        assertEquals(Resolution.BY_OTHER, bernd.last().resolution)
+
+        // Only her own point is open again, for both.
+        anna.undo()
+        repeat(2) { listOf(anna, bernd).forEach { it.sync() } }
+        for (p in listOf(anna, bernd)) {
+            assertEquals(slot(26), p.open().termin)
+            assertEquals(p.reminder().checklist.take(2).map { it.id }, p.engine.itemsDone(p.open().id).map { it.itemId })
+        }
+        assertEquals(listOf(true, true), anna.engine.itemsDone(anna.open().id).map { it.byOther })
+    }
+
+    @Test
+    fun `the last tick without its proof is not a goal`() = runTest {
+        share(list.copy(proof = ProofSpec(ProofKind.EVIDENCE, textMinChars = 3)))
+        time(at(26, 18, 5))
+        bernd.tick(0)
+        bernd.tick(1)
+        bernd.sync()
+        time(at(26, 18, 10))
+        anna.act(Action.CheckItem(anna.reminder().checklist[2].id))
+        anna.sync()
+        assertEquals(Resolution.NO_PROOF, anna.last().resolution)
+    }
+
+    // Closed here by the last tick alone, before her completion ever reached the log.
+    @Test
+    fun `a last tick taken back before the completion was sent opens the list again`() = runTest {
+        share(list)
+        time(at(26, 18, 5))
+        bernd.tick(0)
+        bernd.tick(1)
+        bernd.sync()
+        time(at(26, 18, 10))
+        log.itemsDone[Triple(anna, slot(26), bernd.reminder().checklist[2].sharedId!!)] = at(26, 18, 10)
+        bernd.sync()
+        assertEquals(Resolution.BY_OTHER, bernd.last().resolution)
+        assertTrue(log.done.isEmpty())
+        bernd.sync()
+        assertEquals(slot(27), bernd.open().termin)
+        log.itemsDone.keys.removeAll { it.first == anna }
+        bernd.sync()
+        assertEquals(slot(26), bernd.open().termin)
+        assertEquals(2, bernd.engine.itemsDone(bernd.open().id).size)
+    }
+
+    // KRITISCH (F1): only who ticked a point takes it back.
+    @Test
+    fun `ticked by both a point stays done until both took it back`() = runTest {
+        share(list)
+        time(at(26, 18, 5))
+        anna.tick(0)
+        bernd.tick(0)
+        repeat(2) { listOf(anna, bernd).forEach { it.sync() } }
+        val point = bernd.reminder().checklist[0].id
+        assertEquals(listOf(false), bernd.engine.itemsDone(bernd.open().id).map { it.byOther })
+        anna.repo.deleteItemDone(anna.open().id, anna.reminder().checklist[0].id)
+        listOf(anna, bernd, anna).forEach { it.sync() }
+        assertEquals(listOf(point to false), bernd.engine.itemsDone(bernd.open().id).map { it.itemId to it.byOther })
+        assertEquals(listOf(true), anna.engine.itemsDone(anna.open().id).map { it.byOther })
+        assertEquals(setOf(point), bernd.engine.alarmView(bernd.open().id)!!.done)
+        assertEquals(emptySet<Long>(), bernd.engine.alarmView(bernd.open().id)!!.doneByOther)
+        assertEquals(1, anna.engine.alarmView(anna.open().id)!!.doneByOther.size)
+        bernd.repo.deleteItemDone(bernd.open().id, point)
+        listOf(bernd, anna).forEach { it.sync() }
+        for (p in listOf(anna, bernd)) assertTrue(p.engine.itemsDone(p.open().id).isEmpty())
+    }
+
+    // KRITISCH: the other person's points are no achievement of this one.
+    @Test
+    fun `a session without an answer is missed although the other person ticked something`() = runTest {
+        share(list) { it.copy(session = SessionSpec()) }
+        time(at(26, 18, 5))
+        bernd.engine.start(bernd.open().id)
+        anna.tick(0)
+        anna.sync()
+        // Taken over only before the start; so once more, now with the point in it.
+        bernd.repo.addItemDone(com.avlreminder.core.model.ItemDone(occurrenceId = bernd.open().id, itemId = bernd.reminder().checklist[0].id, doneAt = at(26, 18, 4), byOther = true))
+        val session = bernd.open().id
+        time(at(27, 12))
+        assertEquals(Resolution.MISSED, bernd.repo.occurrence(session)!!.resolution)
+    }
+
+    // --- Names instead of times (E-B3e-2) --------------------------------------------------------
+
+    // KRITISCH: the termin of 18:00 stands, Kevin moves it to 18:30, Anna does it before she knows.
+    @Test
+    fun `done before the changed time arrived closes it all the same`() = runTest {
+        share(daily)
+        time(at(26, 17, 55))
+        bernd.edit { it.copy(schedule = Schedule.Daily(LocalTime.of(18, 30))) }
+        bernd.sync()
+        anna.done()
+        anna.sync()
+        bernd.sync()
+        assertEquals(Resolution.BY_OTHER, bernd.last().resolution)
+        time(at(26, 23))
+        assertTrue(bernd.sim.rings.isEmpty())
+        for (p in listOf(anna, bernd)) assertEquals(at(27, 18, 30), p.open().dueAt)
+    }
+
+    // KRITISCH: moved and moved back, it is not the one that was done.
+    @Test
+    fun `a done deadline or one-off moved away and back is open again`() = runTest {
+        val week = java.time.DayOfWeek.entries.toSet()
+        val deadline = Schedule.Deadline(LocalDateTime.of(2026, 10, 30, 12, 0), week, LocalTime.of(9, 0), LocalTime.of(17, 0), 60)
+        for ((old, new) in listOf(
+            deadline to deadline.copy(due = LocalDateTime.of(2026, 10, 31, 12, 0)),
+            Schedule.Once(LocalDateTime.of(2026, 10, 30, 12, 0)) to Schedule.Once(LocalDateTime.of(2026, 10, 31, 12, 0)),
+        )) {
+            log.done.clear()
+            log.round = null
+            anna.base = null
+            share(reminder(old))
+            assertEquals(Termin.Round(1), bernd.open().termin)
+            anna.done()
+            listOf(anna, bernd).forEach { it.sync() }
+            for (schedule in listOf(new, old)) {
+                bernd.edit { it.copy(schedule = schedule) }
+                listOf(bernd, anna, bernd).forEach { it.sync() }
+            }
+            for (p in listOf(anna, bernd)) {
+                assertEquals(old, p.reminder().schedule)
+                // Set anew once; moved back while it was open it keeps its round.
+                assertEquals(Termin.Round(2), p.open().termin)
+            }
+        }
+    }
+
+    @Test
+    fun `set anew for the same time by the other person it begins again`() = runTest {
+        val friday = Schedule.Once(LocalDateTime.of(2026, 10, 30, 12, 0))
+        share(reminder(friday))
+        val first = anna.open().id
+        bernd.done()
+        bernd.edit { it.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 31, 12, 0))) }
+        bernd.edit { it.copy(schedule = friday) }
+        bernd.sync()
+        anna.sync()
+        assertEquals(Resolution.BY_OTHER, anna.repo.occurrence(first)!!.resolution)
+        assertEquals(Termin.Round(2) to at(30, 12), anna.open().let { it.termin to it.dueAt })
+    }
+
+    // KRITISCH: the second round is gone with the undo of the first one; both are taken back there too.
+    @Test
+    fun `two rounds taken back are open for both`() = runTest {
+        share(reminder(Schedule.Once(LocalDateTime.of(2026, 10, 30, 12, 0))))
+        anna.done()
+        anna.edit { it.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 31, 12, 0))) }
+        anna.done()
+        listOf(anna, bernd).forEach { it.sync() }
+        repeat(2) { anna.undo() }
+        listOf(anna, bernd).forEach { it.sync() }
+        assertTrue(log.done.values.all { it == null })
+        for (p in listOf(anna, bernd)) assertEquals(Termin.Round(1), p.open().termin)
+    }
+
+    // KRITISCH: moved there while it was open, done here: the same round, it must not ring again.
+    @Test
+    fun `done here and moved there at the same time it stays done for both`() = runTest {
+        share(reminder(Schedule.Once(LocalDateTime.of(2026, 10, 30, 12, 0))))
+        anna.done()
+        bernd.edit { it.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 31, 12, 0))) }
+        repeat(2) { listOf(bernd, anna).forEach { it.sync() } }
+        for (p in listOf(anna, bernd)) assertNull(p.repo.openOccurrence(p.id))
+        assertEquals(Resolution.GOAL, anna.last().resolution)
+        assertEquals(Resolution.BY_OTHER, bernd.last().resolution)
+    }
+
+    // The change to the old round is sent last; without the rule it would undo the new one.
+    @Test
+    fun `the newer round wins over a later change to the old one`() = runTest {
+        val next = Schedule.Once(LocalDateTime.of(2026, 11, 6, 12, 0))
+        share(reminder(Schedule.Once(LocalDateTime.of(2026, 10, 30, 12, 0))))
+        anna.done()
+        anna.edit { it.copy(schedule = next) }
+        bernd.edit { it.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 31, 12, 0))) }
+        anna.sync()
+        bernd.send()
+        repeat(2) { listOf(anna, bernd).forEach { it.sync() } }
+        for (p in listOf(anna, bernd)) assertEquals(next to Termin.Round(2), p.reminder().schedule to p.open().termin)
+    }
+
+    @Test
+    fun `with several times a day the place counts, not the time`() = runTest {
+        share(reminder(Schedule.Daily(listOf(LocalTime.of(8, 0), LocalTime.of(18, 0)))))
+        time(at(26, 8, 5))
+        anna.done()
+        anna.sync()
+        bernd.sync()
+        assertEquals(slot(26, 2), bernd.open().termin)
+        bernd.edit { it.copy(schedule = Schedule.Daily(listOf(LocalTime.of(9, 0), LocalTime.of(20, 0)))) }
+        bernd.sync()
+        time(at(26, 17))
+        anna.sync()
+        anna.done()
+        anna.sync()
+        bernd.sync()
+        time(at(26, 22))
+        assertEquals(slot(27, 1) to at(27, 9), bernd.open().let { it.termin to it.dueAt })
+        assertTrue(bernd.sim.rings.none { "18:00" in it || "20:00" in it })
+    }
+
+    // A changed time opens the day again (as without sharing), but not for who did it themselves.
+    @Test
+    fun `moved to later on the same day it comes again, unless both did it`() = runTest {
+        val late = Schedule.Daily(LocalTime.of(21, 0))
+        share(daily)
+        time(at(26, 18, 5))
+        anna.done()
+        listOf(anna, bernd).forEach { it.sync() }
+        anna.edit { it.copy(schedule = late) }
+        repeat(2) { listOf(anna, bernd).forEach { it.sync() } }
+        for (p in listOf(anna, bernd)) assertEquals(slot(26) to at(26, 21), p.open().let { it.termin to it.currentAt })
+
+        time(at(27, 20))
+        anna.edit { it.copy(schedule = daily.schedule) }
+        listOf(anna, bernd).forEach { it.sync() }
+        for (p in listOf(anna, bernd)) p.done()
+        val day = anna.last().termin
+        listOf(anna, bernd).forEach { it.sync() }
+        anna.edit { it.copy(schedule = Schedule.Daily(LocalTime.of(23, 0))) }
+        repeat(2) { listOf(anna, bernd).forEach { it.sync() } }
+        for (p in listOf(anna, bernd)) assertTrue((p.open().termin as Termin.Slot) > (day as Termin.Slot))
+        assertEquals(Resolution.GOAL, bernd.last().resolution)
+    }
+
+    // Done in advance on the day it was made, the next one is planned for the same day again.
+    @Test
+    fun `after done in advance keeps the two apart`() = runTest {
+        share(reminder(Schedule.AfterDone(3, LocalTime.of(9, 0))))
+        anna.done()
+        anna.sync()
+        bernd.sync()
+        assertEquals(Resolution.BY_OTHER, bernd.last().resolution)
+        for (p in listOf(anna, bernd)) assertEquals(slot(29, 2) to at(29, 9), p.open().let { it.termin to it.dueAt })
+    }
+
+    // --- Postponed (E-B3e-3) ----------------------------------------------------------------------
+
+    // KRITISCH: postponed to tomorrow, and tomorrow the other person does it.
+    @Test
+    fun `postponed here, the other person's termin of that day closes both`() = runTest {
+        share(daily)
+        time(at(26, 18, 5))
+        bernd.act(Action.Postpone(at(27, 19)))
+        time(at(27, 0, 30))
+        assertEquals(slot(27), anna.open().termin)
+        time(at(27, 12))
+        anna.done()
+        anna.sync()
+        bernd.sync()
+        assertEquals(slot(28), bernd.open().termin)
+        assertEquals(2, bernd.repo.recentResolved(bernd.id, 9).count { it.resolution == Resolution.BY_OTHER })
+        // Taken back both are open again, first the postponed one.
+        anna.undo()
+        listOf(anna, bernd).forEach { it.sync() }
+        assertEquals(slot(26), bernd.open().termin)
+        anna.done()
+        listOf(anna, bernd).forEach { it.sync() }
+        time(at(27, 23))
+        assertTrue(bernd.sim.rings.none { it.startsWith("Di") }, "${bernd.sim.rings}")
+    }
+
+    @Test
+    fun `postponed there and done while this one rings, it is done for both`() = runTest {
+        share(daily)
+        time(at(26, 18, 5))
+        anna.act(Action.Postpone(at(27, 18, 30)))
+        time(at(27, 19))
+        assertEquals(slot(27), bernd.open().termin)
+        val ringing = bernd.open().id
+        assertTrue(ringing in bernd.sim.showing)
+        anna.done()
+        anna.sync()
+        bernd.sync()
+        assertFalse(ringing in bernd.sim.showing)
+        assertEquals(slot(26), Shared.terminOf(bernd.repo.events(ringing).last { it.type == com.avlreminder.core.model.EventType.COMPLETED }.detail))
+        for (p in listOf(anna, bernd)) assertEquals(slot(28), p.open().termin)
+    }
+
+    // --- In any order --------------------------------------------------------------------------------
+
+    /**
+     * KRITISCH: whatever two persons do and whenever their phones compare, in the end both know the
+     * same. Fixed seeds: a red run names its seed and is repeatable.
+     */
+    @Test
+    fun `in any order both phones end up the same`() = runTest {
+        for (seed in 1..SEEDS) {
+            val story = Story(seed)
+            try {
+                story.run()
+            } catch (e: Throwable) {
+                throw AssertionError("Startwert $seed: ${story.steps.joinToString(", ")}\n${story.state()}", e)
+            }
+        }
+    }
+
+    private inner class Story(seed: Int) {
+        val random = kotlin.random.Random(seed)
+        val steps = mutableListOf<String>()
+        val a = Phone(at(26, 7))
+        val b = Phone(at(26, 7))
+        var now: Instant = at(26, 7)
+        var timeMoved = false
+
+        /**
+         * Moved to a time that has passed that day, the termin is gone, and so is what was sent for
+         * it. Until the log itself says what was sent (E-B3e-4, B3e-3), taking it back stays unsaid.
+         */
+        val dropped = mutableSetOf<Pair<Phone, Termin?>>()
+
+        suspend fun run() {
+            log.clear()
+            val schedule = listOf(Schedule.Daily(LocalTime.of(18, 0)), Schedule.Once(LocalDateTime.of(2026, 10, 28, 12, 0)), Schedule.AfterDone(2, LocalTime.of(9, 0))).random(random)
+            share(if (random.nextBoolean()) list.copy(schedule = schedule) else reminder(schedule), a = a, b = b)
+            repeat(STEPS) { step(listOf(a, b).random(random)) }
+            // The network is back: a few comparisons later nothing is left to say.
+            repeat(4) { listOf(a, b).forEach { it.sync() } }
+            same()
+        }
+
+        /** For a red run: every occurrence of both phones and the log. */
+        suspend fun state(): String {
+            val phones = listOf(a, b).flatMap { p ->
+                val all = listOfNotNull(p.repo.openOccurrence(p.id)) + p.repo.recentResolved(p.id, 99)
+                listOf("${name(p)} ${p.reminder().schedule}") + all.map { "    ${it.termin} due ${it.dueAt} now ${it.currentAt} ${it.state} ${it.resolution} ${it.resolvedAt}" }
+            }
+            return (phones + log.done.map { (k, v) -> "${name(k.first)} did ${k.second} ${v?.at}" }).joinToString("\n")
+        }
+
+        private fun name(p: Phone) = if (p === a) "A" else "B"
+
+        private suspend fun step(p: Phone) {
+            val name = name(p)
+            val open = p.repo.openOccurrence(p.id)
+            val points = open?.let { o -> p.engine.itemsDone(o.id).map { it.itemId } }.orEmpty()
+            when (random.nextInt(10)) {
+                0 -> if (open != null) p.done().also { steps += "$name fertig ${open.termin}" }
+                1 -> p.repo.lastResolved(p.id)?.let { steps += "$name zurück ${it.termin} ${p.engine.reopen(it.id) is TransitionResult.Ok}" }
+                2, 3 -> p.reminder().checklist.filter { it.id !in points }.randomOrNull(random)?.takeIf { open != null }?.let {
+                    p.act(Action.CheckItem(it.id))
+                    steps += "$name hakt ${it.title} ${open?.termin}"
+                }
+                4 -> {
+                    val new = when (val s = p.reminder().schedule) {
+                        is Schedule.Daily -> Schedule.Daily(LocalTime.of(random.nextInt(8, 23), 0)).also { timeMoved = true }
+                        is Schedule.Once -> s.copy(at = now.atZone(ZONE).toLocalDate().plusDays(random.nextLong(1, 4)).atTime(12, 0))
+                        else -> s
+                    }
+                    p.edit { it.copy(schedule = new) }
+                    if (open?.termin != p.repo.openOccurrence(p.id)?.termin) dropped += p to open?.termin
+                    steps += "$name $new"
+                }
+                5 -> {
+                    now = now.plusSeconds(random.nextLong(1, 9) * 3600 + 60)
+                    listOf(a, b).forEach { it.sim.runUntil(now) }
+                    steps += "$now"
+                }
+                9 -> if (open != null && open.state != OccurrenceState.PLANNED && p.reminder().schedule !is Schedule.Once) {
+                    p.act(Action.Postpone(now.atZone(ZONE).toLocalDate().plusDays(1).atTime(19, 0).atZone(ZONE).toInstant()))
+                    timeMoved = true
+                    steps += "$name verschiebt ${open.termin}"
+                }
+                6 -> p.send().also { steps += "$name sendet" }
+                else -> p.sync().also { steps += "$name gleicht ab" }
+            }
+            // Never the same instant twice.
+            now = now.plusSeconds(7)
+            listOf(a, b).forEach { it.sim.runUntil(now) }
+        }
+
+        /** [p] knows [open] of the other phone as resolved, and resolved another one after it. */
+        private suspend fun wentOn(p: Phone, open: Occurrence?): Boolean =
+            p.repo.recentResolved(p.id, 99).map { it.termin }.let { open != null && open.termin in it && it.first() != open.termin }
+
+        private suspend fun same() {
+            val done = log.done.filterValues { it != null }.keys
+            for (p in listOf(a, b)) {
+                val local = p.engine.shared(p.id)!!
+                assertTrue(Shared.changes(p.base, local).isEmpty(), "still something to send")
+                // A termin that is gone here altogether is no longer reported (`Shared.changes`).
+                assertEquals(
+                    done.filter { it.first === p && it.second in local.known && it !in dropped }.map { it.second }.toSet(),
+                    local.state.done.keys.filter { (p to it) !in dropped }.toSet(), "own completions",
+                )
+                // KRITISCH: what somebody did does not ring any more, and nothing is done that nobody did.
+                assertFalse(done.any { it.second == local.open && it !in dropped }, "open although done: ${local.open}")
+                // After its day nothing opens again (7.31), also if it was taken back over there.
+                val today = now.atZone(ZONE).toLocalDate()
+                p.repo.lastResolved(p.id)?.takeIf { it.resolution == Resolution.BY_OTHER && it.termin != local.open && it.dueAt.atZone(ZONE).toLocalDate() >= today }?.let { last ->
+                    val termin = Shared.terminOf(p.repo.events(last.id).last { it.type == com.avlreminder.core.model.EventType.COMPLETED }.detail)
+                    // Without anybody's "Fertig" only if all points are ticked, by whomever.
+                    val points = p.reminder().checklist.map { it.sharedId }
+                    val ticked = log.itemsDone.keys.filter { it.second == termin }.map { it.third }
+                    assertTrue(done.any { it.second == termin && it.first !== p } || (points.isNotEmpty() && ticked.containsAll(points)), "done by nobody: $termin")
+                }
+            }
+            assertEquals(a.reminder().schedule, b.reminder().schedule)
+            val (x, y) = listOf(a, b).map { it.repo.openOccurrence(it.id) }
+            // Only the last one can be taken back: who went on already keeps the earlier one closed.
+            // And a time that has passed today means tomorrow, unless it rings already.
+            if (a.reminder().schedule !is Schedule.AfterDone && !timeMoved && !wentOn(a, y) && !wentOn(b, x)) assertEquals(x?.termin, y?.termin, "open termin")
+            if (x != null && y != null && x.termin == y.termin) {
+                val (here, there) = listOf(a to x, b to y).map { (p, o) -> p.engine.itemsDone(o.id).map { d -> p.reminder().checklist.first { it.id == d.itemId }.sharedId }.toSet() }
+                assertEquals(here, there, "points")
+            }
+        }
+    }
+
+    private companion object {
+        const val SEEDS = 600
+        const val STEPS = 25
     }
 
     @Test
@@ -536,8 +1003,8 @@ class SharedEngineTest {
         share(daily)
         time(at(26, 18, 5))
         bernd.done()
-        log.done[LocalDateTime.of(2026, 10, 27, 18, 0)] = anna to SharedDone(at(27, 9))
-        log.done[LocalDateTime.of(2026, 10, 28, 18, 0)] = anna to SharedDone(at(26, 9))
+        log.done[anna to slot(27)] = SharedDone(at(27, 9))
+        log.done[anna to slot(28)] = SharedDone(at(26, 9))
         bernd.sync()
         assertEquals(at(29, 18), bernd.open().dueAt)
         assertEquals(at(28, 18), bernd.last().dueAt)
@@ -550,7 +1017,7 @@ class SharedEngineTest {
     fun `a completion a little ahead over midnight counts once its time has come`() = runTest {
         share(reminder(Schedule.AfterDone(3, LocalTime.of(9, 0))))
         time(at(26, 23, 58))
-        log.done[LocalDateTime.of(2026, 10, 26, 9, 0)] = anna to SharedDone(at(27, 0, 1))
+        log.done[anna to slot(26)] = SharedDone(at(27, 0, 1))
         val before = bernd.open().id
         assertEquals(SharedOutcome.PARTLY, bernd.sync())
         assertEquals(before, bernd.open().id)
@@ -563,7 +1030,7 @@ class SharedEngineTest {
     @Test
     fun `a completion in the far future changes nothing`() = runTest {
         share(reminder(Schedule.AfterDone(3, LocalTime.of(9, 0))))
-        log.done[LocalDateTime.of(2026, 10, 20, 9, 0)] = anna to SharedDone(Instant.parse("2100-01-01T00:00:00Z"))
+        log.done[anna to slot(20)] = SharedDone(Instant.parse("2100-01-01T00:00:00Z"))
         val before = bernd.open()
         assertEquals(SharedOutcome.APPLIED, bernd.sync())
         assertEquals(before, bernd.open())

@@ -1,5 +1,7 @@
 package com.avlreminder.core.rules
 
+import java.time.Instant
+import java.time.LocalDate
 import com.avlreminder.core.ZONE
 import com.avlreminder.core.at
 import com.avlreminder.core.model.Arrival
@@ -9,8 +11,10 @@ import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.reminder
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -20,16 +24,18 @@ import java.time.LocalTime
 
 class SharedTest {
     private val daily = reminder(Schedule.Daily(LocalTime.of(18, 0)))
-    private val monday = LocalDateTime.of(2026, 10, 26, 18, 0)
+    private val monday = slot(26)
+
+    private fun slot(day: Int, number: Int = 1, month: Int = 10) = Termin.Slot(LocalDate.of(2026, month, day), number)
 
     private fun done(id: Long, day: Int, resolution: Resolution = Resolution.GOAL, month: Int = 10) = Occurrence(
         id = id, reminderId = 1, dueAt = at(day, 18, month = month), state = OccurrenceState.DONE, resolution = resolution,
-        resolvedAt = at(day, 18, 5, month = month),
+        resolvedAt = at(day, 18, 5, month = month), termin = slot(day, month = month),
     )
 
-    private fun open(id: Long, day: Int) = Occurrence(id = id, reminderId = 1, dueAt = at(day, 18))
+    private fun open(id: Long, day: Int) = Occurrence(id = id, reminderId = 1, dueAt = at(day, 18), termin = slot(day))
 
-    private fun local(vararg occurrences: Occurrence) = Shared.local(daily, occurrences.toList(), emptyList(), at(28, 12), ZONE)
+    private fun local(vararg occurrences: Occurrence) = Shared.local(daily, occurrences.toList(), emptyList(), at(28, 12))
 
     // KRITISCH (E-B3d-1): a place never leaves the phone.
     @Test
@@ -51,7 +57,7 @@ class SharedTest {
         )
         assertTrue(Shared.changes(now.state, now).isEmpty())
         assertEquals(
-            listOf(SharedChange.Done(LocalDateTime.of(2026, 10, 28, 18, 0), SharedDone(at(28, 18, 5)))),
+            listOf(SharedChange.Done(slot(28), SharedDone(at(28, 18, 5)))),
             Shared.changes(now.state, local(done(1, 28), open(2, 29))),
         )
     }
@@ -63,7 +69,7 @@ class SharedTest {
         assertEquals(2, base.done.size)
         assertTrue(Shared.changes(base, local(open(3, 28))).isEmpty())
         val reopened = local(open(1, 26))
-        assertEquals(setOf(SharedChange.NotDone(monday), SharedChange.NotDone(monday.plusDays(1))), Shared.changes(base, reopened).toSet())
+        assertEquals(setOf(SharedChange.NotDone(monday), SharedChange.NotDone(slot(27))), Shared.changes(base, reopened).toSet())
     }
 
     @Test
@@ -72,32 +78,32 @@ class SharedTest {
         val byOther = done(2, 26, Resolution.BY_OTHER)
         val state = local(old, byOther, open(3, 28)).state
         assertTrue(state.done.isEmpty())
-        assertEquals(setOf(monday, LocalDateTime.of(2026, 10, 28, 18, 0)), local(old, byOther, open(3, 28)).known)
+        assertEquals(setOf(monday, slot(28)), local(old, byOther, open(3, 28)).known)
     }
 
     // The proof is private: whether one was missing does not go to the other person.
     @Test
     fun `without proof it is just done`() {
         val state = local(done(1, 26, Resolution.NO_PROOF), done(2, 27, Resolution.MINIMUM), open(3, 28)).state
-        assertEquals(listOf(false, true), state.done.toSortedMap().values.map { it.minimum })
+        assertEquals(listOf(false, true), listOf(monday, slot(27)).map { state.done.getValue(it).minimum })
     }
 
     @Test
     fun `points are compared by their shared id`() {
         val list = daily.copy(checklist = listOf(ChecklistItem(1, "Küche", "a"), ChecklistItem(2, "Bad", "b")))
         val o = open(1, 28)
-        val termin = LocalDateTime.of(2026, 10, 28, 18, 0)
+        val termin = slot(28)
         val item = ItemDone(1, occurrenceId = 1, itemId = 1, doneAt = at(28, 11))
-        val base = Shared.local(list, listOf(o), listOf(item), at(28, 12), ZONE)
+        val base = Shared.local(list, listOf(o), listOf(item), at(28, 12))
         assertEquals(mapOf(termin to mapOf("a" to at(28, 11))), base.state.itemsDone)
 
-        val unchecked = Shared.local(list, listOf(o), emptyList(), at(28, 12), ZONE)
+        val unchecked = Shared.local(list, listOf(o), emptyList(), at(28, 12))
         assertEquals(listOf(SharedChange.ItemNotDone(termin, "a")), Shared.changes(base.state, unchecked))
         // Moved up: only the positions that changed are sent; the progress of a removed point is not.
-        val moved = Shared.local(list.copy(checklist = listOf(ChecklistItem(2, "Bad", "b"))), listOf(o), emptyList(), at(28, 12), ZONE)
+        val moved = Shared.local(list.copy(checklist = listOf(ChecklistItem(2, "Bad", "b"))), listOf(o), emptyList(), at(28, 12))
         assertEquals(listOf(SharedChange.Item(SharedItem("b", "Bad"), 0), SharedChange.ItemGone("a")), Shared.changes(base.state, moved))
         // A new point has no id yet, but is seen as a change.
-        val new = Shared.local(list.copy(checklist = list.checklist + ChecklistItem(9, "Flur")), listOf(o), listOf(item), at(28, 12), ZONE)
+        val new = Shared.local(list.copy(checklist = list.checklist + ChecklistItem(9, "Flur")), listOf(o), listOf(item), at(28, 12))
         assertEquals(1, Shared.changes(base.state, new).size)
     }
 
@@ -134,9 +140,109 @@ class SharedTest {
 
     @Test
     fun `the detail of the event keeps the termin`() {
-        assertEquals(monday, Shared.terminOf(Shared.detail(monday)))
+        for (t in listOf(monday, slot(27, 3), Termin.Round(4))) assertEquals(t, Shared.terminOf(Shared.detail(t)))
         assertNull(Shared.terminOf("GOAL"))
         assertNull(Shared.terminOf(null))
         assertNull(Shared.terminOf("BY_OTHER kaputt"))
+    }
+
+    // KRITISCH (E-B3e-1): what the other person ticked is never sent as one's own.
+    @Test
+    fun `points ticked by the other person are not part of it`() {
+        val list = daily.copy(checklist = listOf(ChecklistItem(1, "Küche", "a"), ChecklistItem(2, "Bad", "b")))
+        val rows = listOf(ItemDone(1, 1, itemId = 1, doneAt = at(28, 11)), ItemDone(2, 1, itemId = 2, doneAt = at(28, 11), byOther = true))
+        val state = Shared.local(list, listOf(open(1, 28)), rows, at(28, 12)).state
+        assertEquals(mapOf(slot(28) to mapOf("a" to at(28, 11))), state.itemsDone)
+    }
+
+    // From before schema 15: they were never shared, so nobody else knows them.
+    @Test
+    fun `occurrences without a name stay out of it`() {
+        val local = local(done(1, 26).copy(termin = null), open(3, 28))
+        assertTrue(local.state.done.isEmpty())
+        assertEquals(setOf(slot(28)), local.known)
+    }
+
+    @Test
+    fun `a new round is a change although the time is the same`() {
+        val once = daily.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 28, 18, 0)))
+        fun state(round: Int) = Shared.local(once, listOf(open(1, 28).copy(termin = Termin.Round(round))), emptyList(), at(28, 12))
+        assertEquals(listOf(SharedChange.Takt(once.schedule, Termin.Round(2))), Shared.changes(state(1).state, state(2)))
+        assertTrue(Shared.changes(state(2).state, state(2)).isEmpty())
+        assertNull(local(open(1, 28)).state.round)
+    }
+
+    // --- Which completion closes the open occurrence (E-B3e-3) ----------------------------------
+
+    /** The one of the 26th, due at 18:00; [to]: postponed to that day at 20:00. */
+    private fun mine(to: Int = 26) = open(1, 26).copy(currentAt = at(to, 20))
+
+    private fun closing(occurrence: Occurrence, now: Instant, vararg done: Pair<Termin, Instant>, schedule: Schedule = daily.schedule) =
+        Shared.closing(schedule, occurrence, done.associate { it.first to SharedDone(it.second) }, null, now, ZONE)?.first
+
+    @Test
+    fun `the same termin closes it, also in advance`() {
+        assertEquals(monday, closing(mine(), at(26, 9), monday to at(26, 8)))
+        assertNull(closing(mine(), at(26, 9)))
+        assertNull(closing(mine().copy(termin = null), at(26, 9), monday to at(26, 8)))
+    }
+
+    @Test
+    fun `postponed it closes with a later termin, at most of the day it was postponed to`() {
+        val done = at(27, 9)
+        assertEquals(slot(27), closing(mine(to = 27), done, slot(27) to done))
+        assertEquals(slot(27), closing(mine(to = 28), done, slot(28) to done, slot(27) to done))
+        assertNull(closing(mine(to = 27), done, slot(28) to done))
+        assertNull(closing(mine(), done, slot(27) to done))
+    }
+
+    @Test
+    fun `their postponed termin closes it only if this one was due already`() {
+        val now = at(26, 19)
+        assertEquals(slot(25), closing(mine(), now, slot(25) to at(26, 18)))
+        // Before it was due it was just the old one.
+        assertNull(closing(mine(), now, slot(25) to at(26, 17, 59)))
+        // KRITISCH: a time still to come does not count yet.
+        assertNull(closing(mine(), now, slot(25) to at(26, 19, 1)))
+        assertTrue(Shared.laterDone(daily.schedule, mine(), mapOf(slot(25) to SharedDone(at(26, 19, 1))), now))
+        assertFalse(Shared.laterDone(daily.schedule, mine(), mapOf(slot(27) to SharedDone(at(26, 19, 1))), now))
+        assertFalse(Shared.laterDone(daily.schedule, mine(), mapOf(slot(25) to SharedDone(at(28, 19, 1))), now))
+    }
+
+    @Test
+    fun `with several times a day only the same termin counts`() {
+        val twice = Schedule.Daily(listOf(LocalTime.of(8, 0), LocalTime.of(18, 0)))
+        val evening = mine(to = 27).copy(termin = slot(26, 2))
+        assertNull(closing(evening, at(27, 19), slot(27, 1) to at(27, 8), slot(25, 2) to at(27, 8), slot(26, 1) to at(26, 19), schedule = twice))
+        assertEquals(slot(26, 2), closing(evening, at(27, 19), slot(26, 2) to at(26, 8), schedule = twice))
+    }
+
+    @Test
+    fun `a round closes only with the same round`() {
+        val once = Schedule.Once(LocalDateTime.of(2026, 10, 26, 18, 0))
+        val o = mine(to = 27).copy(termin = Termin.Round(2))
+        assertNull(closing(o, at(27, 19), Termin.Round(1) to at(26, 19), Termin.Round(3) to at(26, 19), schedule = once))
+        assertEquals(Termin.Round(2), closing(o, at(27, 19), Termin.Round(2) to at(26, 19), schedule = once))
+    }
+
+    // --- A list done by both --------------------------------------------------------------------
+
+    @Test
+    fun `the list belongs to the person with the last tick`() {
+        val (a, b, c) = listOf(at(26, 8), at(26, 9), at(26, 10))
+        val items = setOf("k", "b")
+        assertEquals(SharedListDone(a, b, byMe = true), Shared.listDone(items, mapOf("b" to b), mapOf("k" to a)))
+        assertEquals(SharedListDone(a, b, byMe = false), Shared.listDone(items, mapOf("k" to a), mapOf("b" to b)))
+        // Ticked by both the first tick counts: the second one changed nothing.
+        assertEquals(SharedListDone(a, b, byMe = false), Shared.listDone(items, mapOf("k" to a, "b" to c), mapOf("b" to b)))
+        assertNull(Shared.listDone(items, mapOf("k" to a), emptyMap()))
+        assertNull(Shared.listDone(emptySet(), emptyMap(), emptyMap()))
+    }
+
+    @Test
+    fun `a comparison without news is written down once an hour`() {
+        assertTrue(Shared.noteSynced(null, at(26, 18)))
+        assertFalse(Shared.noteSynced(at(26, 18), at(26, 18, 59)))
+        assertTrue(Shared.noteSynced(at(26, 18), at(26, 19)))
     }
 }

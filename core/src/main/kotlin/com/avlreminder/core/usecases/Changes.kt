@@ -18,6 +18,7 @@ import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.WhenAway
 import com.avlreminder.core.model.Strictness
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.Blockers
 import com.avlreminder.core.rules.Deadlines
@@ -28,10 +29,12 @@ import com.avlreminder.core.rules.Prep
 import com.avlreminder.core.rules.PreNotices
 import com.avlreminder.core.rules.Presets
 import com.avlreminder.core.rules.ProofCheck
+import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.SkipReasons
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.rules.Snoozing
+import com.avlreminder.core.rules.TerminNames
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.core.rules.Validation
 import java.time.Duration
@@ -50,16 +53,18 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
     /**
      * [shared]: the change comes from the other person (design.md 18). A paused reminder then stays
      * paused, what only the form demands is not checked, and the caller plans the alarm: first the
-     * completions count.
+     * completions count. [round]: which round of a one-off or a deadline it is there.
      */
-    suspend fun save(edited: Reminder, prep: List<PrepAnswer>, shared: Boolean = false): SaveResult {
+    suspend fun save(edited: Reminder, prep: List<PrepAnswer>, shared: Boolean = false, round: Termin.Round? = null): SaveResult {
         val problems = Validation.problems(edited).toMutableList()
         val schedule = edited.schedule
         // A one-off moved to another time is meant to happen again, also when it was paused.
         val stored = if (edited.id == 0L) null else repo.reminder(edited.id)
         // KRITISCH: a running session keeps its settings and its time; only the texts may change (7.11 D7).
         if (stored != null && running(stored.id) && !onlyTexts(stored, edited)) return SaveResult.Invalid(listOf(RUNNING))
-        val moved = (schedule is Schedule.Once || schedule is Schedule.Deadline) && stored != null && stored.schedule != schedule
+        val before = if (stored == null) null else round(stored.id)
+        val moved = (schedule is Schedule.Once || schedule is Schedule.Deadline) && stored != null &&
+            (stored.schedule != schedule || (round != null && round != before))
         // The form does not know the archive; moving a one-off brings it back. Nor the quiet time of
         // the card (NT2): it stays unless the answer to the card sets it (Review-Lauf 5).
         val quiet = edited.hintQuietUntil ?: stored?.hintQuietUntil
@@ -96,20 +101,25 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         val saved = reminder.copy(id = id)
         changed.forEach { repo.addPrepAnswer(it.copy(id = 0, reminderId = id, text = it.text?.trim(), at = now())) }
         changed.firstOrNull { it.question == Prep.READY }?.let { readyChanged(id, it) }
-        // A moved deadline starts anew in its windows, also when it was overdue or done. KRITISCH:
-        // not if the other person only changed the windows and it is done here already; both know
-        // it as done under its deadline, only this phone would ring again.
-        val done = shared && schedule is Schedule.Deadline && (stored?.schedule as? Schedule.Deadline)?.due == schedule.due &&
-            repo.openOccurrence(id) == null && repo.lastResolved(id)?.isOwnDone == true
-        if (moved && !done && schedule is Schedule.Deadline) {
-            repo.openOccurrence(id)?.let { scheduler.close(saved, it, Action.Skip(SkipReasons.SCHEDULE_CHANGED)) }
-            val due = Deadlines.firstDue(schedule, now(), zone)
-            val created = repo.saveOccurrence(Occurrence(reminderId = id, dueAt = due))
-            repo.addEvent(Event(occurrenceId = created, at = now(), type = EventType.CREATED))
+        // KRITISCH: moved by the other person while it was still open there, and done here already:
+        // it is the same round, so it is done for both. Only this phone would ring again.
+        val done = shared && round != null && repo.openOccurrence(id) == null &&
+            repo.lastResolved(id)?.let { it.state == OccurrenceState.DONE && it.termin == round } == true
+        if (moved && !done) {
+            // Still open it keeps its round, also when it is moved; set anew after its end it is the next one.
+            val name = round ?: repo.openOccurrence(id)?.termin as? Termin.Round
+                ?: TerminNames.newRound(repo.recentResolved(id, Shared.KEEP_COUNT).map { it.termin })
+            // A moved deadline starts anew in its windows, also when it was overdue or done.
+            if (schedule is Schedule.Deadline) {
+                repo.openOccurrence(id)?.let { scheduler.close(saved, it, Action.Skip(SkipReasons.SCHEDULE_CHANGED)) }
+                val due = Deadlines.firstDue(schedule, now(), zone)
+                val created = repo.saveOccurrence(Occurrence(reminderId = id, dueAt = due, termin = name))
+                repo.addEvent(Event(occurrenceId = created, at = now(), type = EventType.CREATED))
+            }
+            // KRITISCH: a moved one-off is due again here, explicitly. ScheduleRules only plans its
+            // first occurrence, so a time zone change does not count as a move (stand.md, Zeitzone).
+            if (schedule is Schedule.Once) moveOnce(saved, schedule, name)
         }
-        // KRITISCH: a moved one-off is due again here, explicitly. ScheduleRules only plans its
-        // first occurrence, so a time zone change does not count as a move (stand.md, Zeitzone).
-        if (moved && schedule is Schedule.Once) moveOnce(saved, schedule)
         val open = repo.openOccurrence(id)
         // A changed schedule moves an occurrence that never rang. One that rang and was snoozed or
         // postponed keeps its day: editing must not make today's occurrence vanish (Review B1).
@@ -118,8 +128,11 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
             val due = scheduler.nextDue(saved, repo.lastResolved(id))
             if (due == null) {
                 scheduler.close(saved, open, Action.Skip(SkipReasons.SCHEDULE_CHANGED))
-            } else if (due != open.dueAt) {
-                repo.saveOccurrence(open.copy(dueAt = due, currentAt = due, arrivedAt = null))
+            } else {
+                // Also at the same time: another schedule may name it differently.
+                val moved = if (due == open.dueAt) open else open.copy(dueAt = due, currentAt = due, arrivedAt = null)
+                val named = moved.copy(termin = scheduler.name(saved, due))
+                if (named != open) repo.saveOccurrence(named)
             }
         }
         // A changed arrival rule (place, buffer, lead, rule gone) decides the arrival anew: the
@@ -143,19 +156,23 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
     /**
      * The one-off [reminder] was moved to [schedule]: its occurrence is at the new time. One that
      * never rang just moves; one that rang ends as skipped (schedule changed), and a new one comes,
-     * also after it was done, skipped or missed.
+     * also after it was done, skipped or missed. [name]: its round.
      */
-    private suspend fun moveOnce(reminder: Reminder, schedule: Schedule.Once) {
+    private suspend fun moveOnce(reminder: Reminder, schedule: Schedule.Once, name: Termin.Round) {
         val due = schedule.at.atZone(zone).toInstant()
         val open = repo.openOccurrence(reminder.id)
         if (open != null && open.state == OccurrenceState.PLANNED && !open.hasFired && open.postponeCount == 0) {
-            repo.saveOccurrence(open.copy(dueAt = due, currentAt = due, arrivedAt = null))
+            repo.saveOccurrence(open.copy(dueAt = due, currentAt = due, arrivedAt = null, termin = name))
             return
         }
         open?.let { scheduler.close(reminder, it, Action.Skip(SkipReasons.SCHEDULE_CHANGED)) }
-        val created = repo.saveOccurrence(Occurrence(reminderId = reminder.id, dueAt = due))
+        val created = repo.saveOccurrence(Occurrence(reminderId = reminder.id, dueAt = due, termin = name))
         repo.addEvent(Event(occurrenceId = created, at = now(), type = EventType.CREATED))
     }
+
+    /** The round of a one-off or a deadline: that of the open occurrence, otherwise of the last one. */
+    private suspend fun round(reminderId: Long): Termin.Round? =
+        (repo.openOccurrence(reminderId) ?: repo.lastResolved(reminderId))?.termin as? Termin.Round
 
     /** A session of the reminder is running (7.11 D7). */
     private suspend fun running(reminderId: Long): Boolean = repo.openOccurrence(reminderId)?.isRunning == true
@@ -200,7 +217,10 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
             val due = scheduler.nextDue(reminder, repo.lastResolved(reminderId))
             if (due == null || due <= now()) scheduler.close(reminder, open, Action.Skip(SkipReasons.PAUSED))
             else repo.saveOccurrence(
-                open.copy(state = OccurrenceState.PLANNED, dueAt = due, currentAt = due, pausedUntil = null, firedAt = null, awaitsArrival = false, arrivedAt = null),
+                open.copy(
+                    state = OccurrenceState.PLANNED, dueAt = due, currentAt = due, pausedUntil = null, firedAt = null, awaitsArrival = false, arrivedAt = null,
+                    termin = scheduler.name(reminder, due, open.termin),
+                ),
             )
         }
         scheduler.syncReminder(reminder.copy(active = true))
@@ -329,7 +349,8 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         }
         repo.saveOccurrence(result.occurrence)
         repo.addEvent(result.event)
-        repo.deleteItemsDone(occurrence.id, resolvedAt)
+        // KRITISCH: only the own points; what the other person ticked only they take back.
+        if (!byOther) repo.deleteItemsDone(occurrence.id, resolvedAt)
         reminder.prepFor?.let { main ->
             repo.blockers(main).filter { it.taskReminderId == reminder.id && it.solvedAt == resolvedAt }
                 .forEach { repo.saveBlocker(it.copy(solvedAt = null)) }

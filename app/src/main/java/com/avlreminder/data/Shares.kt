@@ -1,5 +1,6 @@
 package com.avlreminder.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -47,8 +48,18 @@ data class ShareEntity(
     /** Without post-quantum protection: a device is older than Android 17. */
     val classic: Boolean = false,
     val problem: ShareProblem? = null,
-    /** The last operation of the server taken over here. */
+    /** The last operation of the server read here. */
     val number: Long = 0,
+    /** Not all of it could be taken over (a session runs): the next comparison takes it all again. */
+    @ColumnInfo(defaultValue = "0") val incomplete: Boolean = false,
+    /** The last comparison that worked, to the hour ([ShareDao.synced]); null: none yet. */
+    val syncedAt: Instant? = null,
+    /**
+     * The row comes from a restored backup, set by restoring itself (`MarkRestored`). KRITISCH: own
+     * operations that came after the backup are unknown here, not taken back (backend E-B3e-4;
+     * read from B3e-3 on).
+     */
+    @ColumnInfo(defaultValue = "0") val fromBackup: Boolean = false,
     /** The occurrence that was open then; the next one is compared again even without news. */
     val appliedTo: Long? = null,
     /**
@@ -85,6 +96,10 @@ interface ShareDao {
     /** What was sent; the rest of the row stays as it is now. */
     @Query("UPDATE share SET base = :base WHERE id = :id AND state = 'ACTIVE'")
     suspend fun sent(id: Long, base: String)
+
+    /** A comparison without news worked. */
+    @Query("UPDATE share SET syncedAt = :at WHERE id = :id")
+    suspend fun synced(id: Long, at: Instant)
 
     /** The contact is deleted: nothing of the person can be checked any more, so nothing is compared. */
     @Query("UPDATE share SET state = 'ENDED', title = NULL, base = NULL WHERE partner = :partner AND state IN ('ACTIVE', 'INVITED')")

@@ -1,6 +1,6 @@
 # Stand und nächste Schritte
 
-Stand: 2026-11-28. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
+Stand: 2026-12-23. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
@@ -85,8 +85,10 @@ Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (B
 **Teilen (Backend B3):** B3a bis B3c im Backend fertig und in der Cloud getestet; X-Wing
 in der App (B3b-2). **B3d** (Teilen in der App, design.md 18) ist auf `develop` fertig
 gebaut: B3d-1 Identität und Kontakte per QR (2026-12-20), B3d-2 geteilter Reminder
-(2026-12-22), Migrationen auf Schema 13 und 14. **Noch nicht installiert.** Als Nächstes:
-Kevins größeres Review, dann Gerätetest auf dem S24 (nach Go) und Cloud-Test S24 ↔
+(2026-12-22), Migrationen auf Schema 13 und 14. Vor der Installation kommt **B3e** (Backend
+`docs/b3e-entwurf.md`): B3e-2 Regeln und Daten ist gebaut (2026-12-23, Schema 15), es fehlt
+B3e-3 (Gesendetes aus dem Log, erstes Teilen ohne Vergangenheit, Hinweise am Reminder, Dialog
+zu X-Wing). **Noch nichts davon installiert.** Danach: Gerätetest auf dem S24 (nach Go) und Cloud-Test S24 ↔
 Test-Client mit dem Zweitkonto, vor einem PR nach `main` die ganze Mutations-Suite. Offen
 für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapshots.
 

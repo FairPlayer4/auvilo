@@ -197,6 +197,43 @@ class MigrationTest {
         db.execSQL("INSERT INTO shopping_item (id, text, addedAt, doneAt) VALUES (1, 'Milch', 1000, NULL)")
     }
 
+    // KRITISCH (B3e-2): only new columns. What is planned and done stays as it is, without a name
+    // and as the own; nothing is waiting or from a backup.
+    private fun createV14() = create(14) { db ->
+        db.execSQL(
+            "INSERT INTO reminder (id, title, character, strictness, scheduleType, timeMinutes, weekdays, proof, postponeLimit, active, createdAt, " +
+                "proofPhoto, ignoreDnd, snoozeMinutes, solvedBlockerIsMinimum, arrivalLead, arrivalBuffer, arrivalCheck, postponePeriod) " +
+                "VALUES (1, 'Bad putzen', 'DOCUMENT', 'NORMAL', 'DAILY', 1080, 0, 'CONFIRM', 3, 1, 0, 0, 0, '10', 0, 90, 5, 20, 'OCCURRENCE')",
+        )
+        db.execSQL("INSERT INTO checklist_item (id, reminderId, position, title, sharedId) VALUES (7, 1, 0, 'Spiegel', 'p1')")
+        db.execSQL("INSERT INTO occurrence (id, reminderId, dueAt, currentAt, state, postponeCount) VALUES (3, 1, 5000, 6000, 'PLANNED', 1)")
+        db.execSQL("INSERT INTO item_done (id, occurrenceId, itemId, doneAt, withProof) VALUES (4, 3, 7, 4000, 1)")
+        db.execSQL("INSERT INTO share (id, share, account, partner, reminderId, state, classic, number, createdAt) VALUES (2, 's', 'konto-b', 'konto-a', 1, 'ACTIVE', 0, 9, 1000)")
+    }
+
+    @Test
+    fun version14KeepsWhatIsPlannedAndDone() = runTest {
+        createV14()
+        val db = open()
+        try {
+            val repo = RoomReminderRepository(db)
+            val o = repo.openOccurrence(1)!!
+            assertEquals(listOf<Any?>(3L, 5000L, 6000L, 1, null), listOf<Any?>(o.id, o.dueAt.toEpochMilli(), o.currentAt.toEpochMilli(), o.postponeCount, o.termin))
+            assertEquals(ItemDone(4, 3, 7, Instant.ofEpochMilli(4000), withProof = true, byOther = false), repo.itemsDone(3).single())
+            val share = db.shares().of("konto-b").single()
+            assertEquals(listOf(9L, false, null, false), listOf(share.number, share.incomplete, share.syncedAt, share.fromBackup))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun backupIsTakenBeforeTheUpgradeFromVersion14() {
+        createV14()
+        val dir = File(context.filesDir, "backup-test-14").apply { deleteRecursively() }
+        assertTrue(AvlDatabase.backupBeforeMigration(file, dir)!!.name.startsWith("avlreminder-v14-"))
+    }
+
     // KRITISCH: Die Kontakte (B3d-1) kommen als neue, leere Tabelle dazu, ein Konto höchstens einmal;
     // alles andere bleibt.
     private fun createV13() = create(13) { db ->

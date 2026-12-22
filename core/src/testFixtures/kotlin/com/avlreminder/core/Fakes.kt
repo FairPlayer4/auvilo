@@ -235,7 +235,7 @@ class FakeRepository : ReminderRepository {
         this.done += done.copy(id = nextId++)
     }
     override suspend fun deleteItemsDone(occurrenceId: Long, from: Instant) {
-        done.removeAll { it.occurrenceId == occurrenceId && it.doneAt >= from }
+        done.removeAll { it.occurrenceId == occurrenceId && it.doneAt >= from && !it.byOther }
     }
     override suspend fun deleteItemDone(occurrenceId: Long, itemId: Long) {
         done.removeAll { it.occurrenceId == occurrenceId && it.itemId == itemId }

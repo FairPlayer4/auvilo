@@ -1,9 +1,11 @@
 package com.avlreminder.core.scenarios
 
+import java.time.LocalDate
 import com.avlreminder.core.at
 import com.avlreminder.core.model.ChecklistItem
 import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.EventType
+import com.avlreminder.core.model.ItemDone
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.ProofKind
@@ -11,6 +13,7 @@ import com.avlreminder.core.model.ProofSpec
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.SessionSpec
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.ports.ReminderRepository
 import com.avlreminder.core.reminder
 import com.avlreminder.core.rules.Action
@@ -33,6 +36,7 @@ object RepositoryCases {
         "a session counts in the week of its start" to ::sessionCountsInItsStartWeek,
         "moves and a counted rest count for the limit per week or month" to ::postponesCountInTheirSpan,
         "one point taken back leaves the others, and its shared id survives the form" to ::pointsKeepTheirSharedId,
+        "undone, the ticks of the other person stay, and the name of the termin is kept" to ::undoKeepsTheOthersTicks,
     )
 
     private fun list() = reminder().copy(
@@ -59,6 +63,18 @@ object RepositoryCases {
         val o = sim.open(id).id
         sim.repo.deleteItemDone(o, items[0].id)
         check(sim.repo.itemsDone(o).map { it.itemId } == listOf(items[1].id)) { "left ${sim.repo.itemsDone(o)}" }
+    }
+
+    /** Shared (design.md 18): undoing takes back the own ticks only; the name stays with the occurrence. */
+    suspend fun undoKeepsTheOthersTicks(sim: Simulation<out ReminderRepository>) {
+        val id = sim.create(list().copy(proof = ProofSpec()))
+        val (a, b, _) = sim.repo.reminder(id)!!.checklist
+        val o = sim.open(id)
+        check(o.termin == Termin.Slot(LocalDate.of(2026, 10, 26))) { "named ${o.termin}" }
+        sim.repo.addItemDone(ItemDone(occurrenceId = o.id, itemId = a.id, doneAt = at(26, 18), withProof = false, byOther = true))
+        sim.repo.addItemDone(ItemDone(occurrenceId = o.id, itemId = b.id, doneAt = at(26, 18), withProof = false))
+        sim.repo.deleteItemsDone(o.id, at(26, 18))
+        check(sim.repo.itemsDone(o.id).map { it.itemId to it.byOther } == listOf(a.id to true)) { "left ${sim.repo.itemsDone(o.id)}" }
     }
 
     /**

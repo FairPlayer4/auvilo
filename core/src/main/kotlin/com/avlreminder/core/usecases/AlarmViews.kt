@@ -54,6 +54,7 @@ internal class AlarmViews(private val c: EngineContext) {
             minimumToday = minimumDays?.contains(counted.atZone(zone).toLocalDate()) == true,
             lastProofText = repo.lastProofText(reminder.id),
             itemsDone = done.associate { it.itemId to it.withProof },
+            ownItemDone = done.any { !it.byOther },
             itemDoneToday = done.any { it.doneAt.atZone(zone).toLocalDate() == day },
             deadline = deadline,
             blockerSolved = reminder.solvedBlockerIsMinimum && Blockers.solvedSince(repo.blockers(reminder.id), since),
@@ -173,6 +174,7 @@ internal class AlarmViews(private val c: EngineContext) {
             lastProofText = limits.lastProofText,
             early = early,
             done = limits.itemsDone.keys,
+            doneByOther = checklistDone(reminder, occurrence).filter { it.byOther }.map { it.itemId }.toSet(),
             // Doing an item today makes "Rest auf morgen" free; otherwise it is a postponement.
             canDeferRest = reminder.checklist.isNotEmpty() && limits.nextTime == null &&
                 (limits.itemDoneToday || Lifecycle.canPostpone(reminder, occurrence, limits)),

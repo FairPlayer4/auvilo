@@ -8,6 +8,7 @@ import com.avlreminder.core.model.Place
 import com.avlreminder.core.model.PlaceWifi
 import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.Reminder
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.ports.AlarmPort
 import com.avlreminder.core.ports.DeviceStatePort
 import com.avlreminder.core.ports.DiagPort
@@ -148,10 +149,12 @@ class ReminderEngine(
         reminderId: Long, sent: SharedReminder, remote: SharedRemote, store: suspend (SharedLocal, SharedOutcome) -> Unit = { _, _ -> },
     ): SharedOutcome = command { sharedChanges.apply(reminderId, sent, remote, store) }
 
-    /** An accepted invitation: saves the new reminder and runs [store] with its id in the same transaction. */
-    suspend fun acceptShared(reminder: Reminder, store: suspend (Long) -> Unit): SaveResult = command {
-        changes.save(reminder, emptyList()).also { if (it is SaveResult.Saved) store(it.id) }
-    }
+    /**
+     * An accepted invitation: saves the new reminder and runs [store] with its id in the same
+     * transaction. [round]: of a one-off or a deadline, as the other phone counts it.
+     */
+    suspend fun acceptShared(reminder: Reminder, round: Termin.Round? = null, store: suspend (Long) -> Unit): SaveResult =
+        command { sharedChanges.accept(reminder, round, store) }
 
     // --- Places ----------------------------------------------------------------------------
 

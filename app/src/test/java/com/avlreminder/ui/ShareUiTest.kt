@@ -26,6 +26,8 @@ import com.avlreminder.cloud.ShareInvitation
 import com.avlreminder.cloud.SharedWith
 import com.avlreminder.cloud.SharesView
 import com.avlreminder.core.model.Arrival
+import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.ItemDone
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.PrepAnswer
@@ -265,5 +267,17 @@ class ShareUiTest {
         compose.onNode(hasTestTag("reopen4")).assertDoesNotExist()
         route = Routes.HISTORY
         compose.onNodeWithText("erledigt von Anna").assertExists()
+    }
+
+    @Test
+    fun theHistorySaysWhichPointsTheOtherPersonTicked() {
+        val list = bathroom.copy(checklist = listOf(ChecklistItem(1, "Spiegel"), ChecklistItem(2, "Boden")))
+        val done = Entry(list, Occurrence(id = 4, reminderId = 1, dueAt = now, state = OccurrenceState.DONE, resolution = Resolution.GOAL, resolvedAt = now))
+        val state = state(shares = shared(), history = listOf(HistoryDay(LocalDate.of(2026, 12, 22), listOf(done)))).copy(
+            itemsDone = mapOf(4L to listOf(ItemDone(1, 4, 1, now, false), ItemDone(2, 4, 2, now, false, byOther = true))),
+        )
+        show(state, Routes.HISTORY)
+        val time = Format.time(now, zone)
+        compose.onNodeWithText("Spiegel $time, Boden $time (von Anna)", substring = true).assertExists()
     }
 }

@@ -383,6 +383,11 @@ data class Occurrence(
     val nextCheckAt: Instant? = null,
     /** The last reminder rang audibly (D5): the time to react runs from here. */
     val finalCallAt: Instant? = null,
+    /**
+     * Its name on both phones of a shared reminder. Set when it is planned and kept from then on,
+     * also if the schedule changes later. Null: waits for a place, or from before schema 15.
+     */
+    val termin: Termin? = null,
 ) {
     val isOpen: Boolean get() = state != OccurrenceState.DONE && state != OccurrenceState.CLOSED
 
@@ -434,6 +439,8 @@ data class ItemDone(
     val doneAt: Instant,
     /** The proof the reminder asks for was complete. */
     val withProof: Boolean = true,
+    /** Ticked by the other person of a shared reminder; only they can take it back. */
+    val byOther: Boolean = false,
 )
 
 /**

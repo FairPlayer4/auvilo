@@ -184,6 +184,21 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
     }
 }
 
+/**
+ * Names of the occurrences and who ticked a point (B3e-2, design.md 18.6), as Room generates them
+ * (see schemas/…/15.json). Only new columns: occurrences from before keep no name until they are
+ * planned anew or their reminder is shared.
+ */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `occurrence` ADD COLUMN `termin` TEXT")
+        db.execSQL("ALTER TABLE `item_done` ADD COLUMN `byOther` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `share` ADD COLUMN `syncedAt` INTEGER")
+        db.execSQL("ALTER TABLE `share` ADD COLUMN `incomplete` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `share` ADD COLUMN `fromBackup` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 /** The new tables of version 6, as Room generates them (see schemas/…/6.json). */
 private val CREATE_6 = listOf(
     "CREATE TABLE IF NOT EXISTS `blocker` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `reminderId` INTEGER NOT NULL, " +

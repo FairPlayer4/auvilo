@@ -1,6 +1,7 @@
 package com.avlreminder.cloud
 
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.rules.SharedChange
 import com.avlreminder.core.rules.SharedDone
 import com.avlreminder.core.rules.SharedItem
@@ -9,6 +10,7 @@ import com.avlreminder.core.rules.SharedRemote
 import com.avlreminder.core.rules.Validation
 import com.avlreminder.protokoll.Freigabeinhalt
 import com.avlreminder.protokoll.inhalt.v1.Aenderung
+import com.avlreminder.protokoll.inhalt.v1.EigenesFeldGesetzt
 import com.avlreminder.protokoll.inhalt.v1.ElementHinzugefuegt
 import com.avlreminder.protokoll.inhalt.v1.FeldGesetzt
 import com.google.protobuf.ByteString
@@ -24,8 +26,8 @@ import java.time.ZoneOffset
 /**
  * The shared part of a reminder as the values of a share (design.md 18; backend E-B3-7, whose
  * values are bytes only the app reads): small JSON with a version, so that later fields need no
- * new format. Fields `titel`, `warum`, `takt`, `erledigt/<termin>`; lists `punkte` and
- * `punkte/<termin>`.
+ * new format. Common fields `titel`, `warum`, `takt` and the list `punkte`; fields of each person
+ * `erledigt/<termin>` and `haken/<termin>/<punkt>` (backend E-B3e-1). [Termin] is the name.
  *
  * KRITISCH: What comes in was written by another person's phone. Every value is read on its own,
  * cut to its longest length, and what does not fit is passed over: nobody can stop the comparison
@@ -46,33 +48,31 @@ object ShareCodec {
     private const val TAKT = "takt"
     private const val ITEMS = "punkte"
     private const val DONE = "erledigt/"
-    private const val ITEMS_DONE = "punkte/"
+    private const val ITEMS_DONE = "haken/"
+    private const val ROUND = "runde"
 
     // --- Sending ------------------------------------------------------------------------------
 
     /**
      * [changes] as operations' contents, each small enough. [content]: the share as it is now,
-     * only needed to take something back; [remove] names what it removes (`Freigaben.entfernen`).
+     * only needed to remove a point; [remove] names what it removes (`Freigaben.entfernen`).
      *
-     * KRITISCH: "Erledigt" is only taken back while it is the own one ([account]): if the other
-     * person did the same termin meanwhile, theirs stays.
+     * KRITISCH: "Erledigt" and the ticks are own fields: whatever is sent here, those of the other
+     * person stay.
      */
-    fun operations(changes: List<SharedChange>, content: Freigabeinhalt?, account: String, remove: (list: String, id: String) -> Aenderung): List<List<Aenderung>> {
+    fun operations(changes: List<SharedChange>, content: Freigabeinhalt?, remove: (list: String, id: String) -> Aenderung): List<List<Aenderung>> {
         fun gone(list: String, id: String) = if (content?.listen?.get(list)?.containsKey(id) == true) remove(list, id) else null
         val all = changes.mapNotNull { c ->
             when (c) {
                 is SharedChange.Title -> field(TITLE, text(c.text, MAX_TITLE))
                 is SharedChange.Why -> field(WHY, c.text?.takeIf { it.isNotBlank() }?.let { text(it, MAX_WHY) })
-                is SharedChange.Takt -> field(TAKT, schedule(c.schedule))
+                is SharedChange.Takt -> field(TAKT, takt(c.schedule, c.round))
                 is SharedChange.Item -> element(ITEMS, c.item.id, text(c.item.title, MAX_TITLE).put("pos", c.position))
                 is SharedChange.ItemGone -> gone(ITEMS, c.id)
-                is SharedChange.Done -> field(DONE + c.termin, done(c.done))
-                is SharedChange.NotDone -> {
-                    val now = content?.felder?.get(DONE + c.termin)
-                    if (now != null && now.gesetzt.absender == account && now.wert.isNotEmpty()) field(DONE + c.termin, null) else null
-                }
-                is SharedChange.ItemDone -> element(ITEMS_DONE + c.termin, c.id, json().put("am", c.at.toString()))
-                is SharedChange.ItemNotDone -> gone(ITEMS_DONE + c.termin, c.id)
+                is SharedChange.Done -> own(DONE + c.termin, done(c.done))
+                is SharedChange.NotDone -> own(DONE + c.termin, null)
+                is SharedChange.ItemDone -> own("$ITEMS_DONE${c.termin}/${c.id}", json().put("am", c.at.toString()))
+                is SharedChange.ItemNotDone -> own("$ITEMS_DONE${c.termin}/${c.id}", null)
             }
         }
         val chunks = mutableListOf<MutableList<Aenderung>>()
@@ -96,6 +96,10 @@ object ShareCodec {
     private fun field(path: String, value: JSONObject?): Aenderung =
         Aenderung.newBuilder().setFeldGesetzt(FeldGesetzt.newBuilder().setPfad(path).setWert(bytes(value))).build()
 
+    /** As [field], but each person has their own value under the path. */
+    private fun own(path: String, value: JSONObject?): Aenderung =
+        Aenderung.newBuilder().setEigenesFeldGesetzt(EigenesFeldGesetzt.newBuilder().setPfad(path).setWert(bytes(value))).build()
+
     private fun element(list: String, id: String, value: JSONObject): Aenderung =
         Aenderung.newBuilder().setElementHinzugefuegt(ElementHinzugefuegt.newBuilder().setListe(list).setElementId(id).setWert(bytes(value))).build()
 
@@ -106,16 +110,23 @@ object ShareCodec {
      * that is only the cut version of the own one, and a point that cannot be read, stay as they are.
      */
     fun remote(content: Freigabeinhalt, account: String, local: SharedReminder?): SharedRemote {
-        val done = mutableMapOf<LocalDateTime, SharedDone>()
-        val cleared = mutableSetOf<LocalDateTime>()
-        for ((path, value) in content.felder) {
-            val termin = path.takeIf { it.startsWith(DONE) }?.let { termin(it.removePrefix(DONE)) } ?: continue
-            when {
-                value.wert.isEmpty() -> cleared += termin
-                // KRITISCH: who did it is the signed sender, never something in the value.
-                value.gesetzt.absender != account -> parse(value.wert, ::readDone)?.let { done[termin] = it }
+        val done = mutableMapOf<Termin, SharedDone>()
+        val cleared = mutableSetOf<Termin>()
+        val ticks = mutableMapOf<Termin, MutableMap<String, Instant>>()
+        for ((path, values) in content.eigeneFelder) {
+            // KRITISCH: who did it is the signed sender, never something in the path or the value.
+            val theirs = values.filterKeys { it != account }.values.map { it.wert }
+            if (path.startsWith(DONE)) {
+                val termin = termin(path.removePrefix(DONE)) ?: continue
+                theirs.firstNotNullOfOrNull { parse(it, ::readDone) }?.let { done[termin] = it }
+                if (theirs.isNotEmpty() && theirs.all { it.isEmpty() }) cleared += termin
+            } else if (path.startsWith(ITEMS_DONE)) {
+                val termin = termin(path.removePrefix(ITEMS_DONE).substringBeforeLast('/')) ?: continue
+                val at = theirs.mapNotNull { value -> parse(value) { instant(it.getString("am")) } }.minOrNull() ?: continue
+                ticks.getOrPut(termin) { mutableMapOf() }[path.substringAfterLast('/')] = at
             }
         }
+        val takt = content.felder[TAKT]?.let { parse(it.wert, ::readTakt) }
         val own = local?.items.orEmpty().associateBy { it.id }
         val items = content.listen[ITEMS].orEmpty().filterKeys { it.length <= MAX_ID }.mapNotNull { (id, e) ->
             val read = parse(e.wert) { o -> readText(o, MAX_TITLE)?.let { it to o.getInt("pos") } }
@@ -130,13 +141,9 @@ object ShareCodec {
             title = content.felder[TITLE]?.let { f -> parse(f.wert) { readText(it, MAX_TITLE) } }?.takeIf { it != local?.title?.cut(MAX_TITLE) },
             why = content.felder[WHY]?.let { f -> if (f.wert.isEmpty()) "" else parse(f.wert) { readText(it, MAX_WHY) } }
                 ?.takeIf { it != local?.why?.cut(MAX_WHY) },
-            schedule = content.felder[TAKT]?.let { parse(it.wert, ::readSchedule) },
+            schedule = takt?.first,
             items = items.sortedWith(compareBy({ it.first }, { it.second })).take(Validation.MAX_ITEMS).map { SharedItem(it.second, it.third) },
-            done = done, cleared = cleared,
-            itemsDone = content.listen.filterKeys { it.startsWith(ITEMS_DONE) }.mapNotNull { (list, elements) ->
-                val termin = termin(list.removePrefix(ITEMS_DONE)) ?: return@mapNotNull null
-                termin to elements.mapNotNull { (id, e) -> parse(e.wert) { instant(it.getString("am")) }?.let { id to it } }.toMap()
-            }.toMap(),
+            done = done, cleared = cleared, itemsDone = ticks, round = takt?.second,
         )
     }
 
@@ -148,7 +155,15 @@ object ShareCodec {
     private fun readText(o: JSONObject, max: Int): String? = o.getString("text").cut(max).takeIf { it.isNotBlank() }
 
     /** Only in the exact form this app writes, so that one termin never has two names. */
-    private fun termin(text: String): LocalDateTime? = runCatching { dateTime(text) }.getOrNull()?.takeIf { it.toString() == text }
+    private fun termin(text: String): Termin? = Termin.parse(text)?.takeIf {
+        when (it) {
+            is Termin.Slot -> it.day.year in YEARS && it.number <= MAX_NUMBER
+            is Termin.Round -> it.number <= MAX_NUMBER
+        }
+    }
+
+    /** Far more than a day or a reminder ever gets; the next number must still fit. */
+    private const val MAX_NUMBER = 100_000
 
     // KRITISCH: a date far outside any calendar would pass the reading and then crash the planning of
     // the alarms, at every start again.
@@ -168,6 +183,16 @@ object ShareCodec {
 
     private fun times(times: List<LocalTime>) = JSONArray(times.map { it.toString() })
     private fun days(days: Set<DayOfWeek>) = JSONArray(days.map { it.value }.sorted())
+
+    private fun takt(s: Schedule, round: Termin.Round?): JSONObject =
+        schedule(s).apply { if (s is Schedule.Once || s is Schedule.Deadline) put(ROUND, round?.number ?: 1) }
+
+    /** The schedule and, for a one-off or a deadline, its round. */
+    private fun readTakt(o: JSONObject): Pair<Schedule, Termin.Round?>? {
+        val s = readSchedule(o) ?: return null
+        val once = s is Schedule.Once || s is Schedule.Deadline
+        return s to if (once) Termin.Round(o.getInt(ROUND).also { require(it in 1..MAX_NUMBER) }) else null
+    }
 
     private fun schedule(s: Schedule): JSONObject = when (s) {
         is Schedule.Daily -> json().put("art", "taeglich").put("zeiten", times(s.times))
@@ -205,7 +230,7 @@ object ShareCodec {
 
     fun write(s: SharedReminder): String = json()
         .put(TITLE, s.title).put(WHY, s.why)
-        .put(TAKT, if (s.schedule == Schedule.OnArrival) null else schedule(s.schedule))
+        .put(TAKT, if (s.schedule == Schedule.OnArrival) null else takt(s.schedule, s.round))
         .put(ITEMS, JSONArray(s.items.map { JSONObject().put("id", it.id).put("text", it.title) }))
         .put("erledigt", JSONObject().apply { s.done.forEach { (t, d) -> put(t.toString(), done(d)) } })
         .put("abgehakt", JSONObject().apply {
@@ -217,12 +242,13 @@ object ShareCodec {
     fun read(base: String): SharedReminder? = runCatching {
         val o = JSONObject(base).also { require(it.getInt("v") == VERSION) }
         val items = o.getJSONArray(ITEMS)
+        val takt = if (o.has(TAKT)) readTakt(o.getJSONObject(TAKT))!! else Schedule.OnArrival to null
         SharedReminder(
             title = o.getString(TITLE), why = if (o.has(WHY)) o.getString(WHY) else null,
-            schedule = if (o.has(TAKT)) readSchedule(o.getJSONObject(TAKT))!! else Schedule.OnArrival,
+            schedule = takt.first, round = takt.second,
             items = List(items.length()) { i -> items.getJSONObject(i).let { SharedItem(it.getString("id"), it.getString("text")) } },
-            done = o.getJSONObject("erledigt").entries { d -> readDone(d as JSONObject) }.mapKeys { LocalDateTime.parse(it.key) },
-            itemsDone = o.getJSONObject("abgehakt").entries { e -> (e as JSONObject).entries { Instant.parse(it as String) } }.mapKeys { LocalDateTime.parse(it.key) },
+            done = o.getJSONObject("erledigt").entries { d -> readDone(d as JSONObject) }.mapKeys { Termin.parse(it.key)!! },
+            itemsDone = o.getJSONObject("abgehakt").entries { e -> (e as JSONObject).entries { Instant.parse(it as String) } }.mapKeys { Termin.parse(it.key)!! },
         )
     }.getOrNull()
 

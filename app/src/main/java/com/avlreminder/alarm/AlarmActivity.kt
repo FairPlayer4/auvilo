@@ -18,7 +18,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.avlreminder.cloud.SharesView
 import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.TransitionResult
@@ -138,6 +140,7 @@ class AlarmActivity : ComponentActivity() {
                 value = graph.now()
             }
         }
+        val shares by graph.shares.view.collectAsStateWithLifecycle(SharesView())
         // Another alarm (switchTo): nothing of the old one's screen stays – view, photo, text (Review-Lauf 5).
         val current = ui?.takeIf { it.occurrence.id == id } ?: return
         key(id) {
@@ -162,6 +165,7 @@ class AlarmActivity : ComponentActivity() {
                 onStart = { act(id, Action.Start, stay = true) },
                 onStillOn = { act(id, Action.StillOn) },
                 onAbort = { act(id, Action.Abort) },
+                partner = shares.byReminder[current.reminder.id]?.name,
                 devices = AlarmDevices(
                     camera = { onPhoto -> ProofCamera(id, shutterKeys, onPhoto) },
                     recorder = { onRecorded -> AudioRecorder("occ-$id", "● Aufnahme starten", onRecorded) },

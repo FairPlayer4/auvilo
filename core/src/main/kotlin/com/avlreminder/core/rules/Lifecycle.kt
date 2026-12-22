@@ -12,10 +12,10 @@ import com.avlreminder.core.model.OccurrenceState.RUNNING
 import com.avlreminder.core.model.PostponePeriod
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.model.severalADay
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDateTime
 
 sealed interface Action {
     /** The planned time was reached. */
@@ -65,10 +65,16 @@ sealed interface Action {
     data class Reopen(val at: Instant, val byOther: Boolean = false) : Action
 
     /**
-     * The other person of a shared reminder did it at [doneAt] as their [termin] ([Shared.termin]).
+     * The other person of a shared reminder did it at [doneAt] as their [termin].
      * [resolvedAt]: when it counts as resolved here, after everything resolved before.
      */
-    data class DoneByOther(val termin: LocalDateTime, val doneAt: Instant, val resolvedAt: Instant) : Action
+    data class DoneByOther(val termin: Termin, val doneAt: Instant, val resolvedAt: Instant) : Action
+
+    /**
+     * Both persons together ticked all points of a shared list, this one the last: it is their own
+     * completion. [withProof]: every point ticked here had its proof.
+     */
+    data class ListDone(val resolvedAt: Instant, val withProof: Boolean) : Action
 
     /** "Ich starte jetzt" (Anf. 7.11 D1): the session runs, the alarm ends; also before it is due (7.20 V2). */
     data object Start : Action
@@ -96,6 +102,8 @@ data class Limits(
     val lastProofText: String? = null,
     /** Checklist items already done in this occurrence (several a day: in the list's round) → whether their proof was complete. */
     val itemsDone: Map<Long, Boolean> = emptyMap(),
+    /** At least one of them is this person's own, not only the other's of a shared reminder. */
+    val ownItemDone: Boolean = itemsDone.isNotEmpty(),
     /** An item was done today: deferring the rest then does not count as postponing (C5c). */
     val itemDoneToday: Boolean = false,
     /** A deadline not yet passed: postponing must stay before it. */
@@ -318,6 +326,13 @@ object Lifecycle {
                 EventType.COMPLETED, Shared.detail(action.termin),
             )
 
+            is Action.ListDone -> (if (action.withProof) Resolution.GOAL else Resolution.NO_PROOF).let {
+                ok(
+                    occurrence.copy(state = DONE, resolution = it, resolvedAt = action.resolvedAt, pausedUntil = null, awaitsArrival = false),
+                    EventType.COMPLETED, it.name,
+                )
+            }
+
             is Action.CheckItem -> {
                 val item = reminder.checklist.firstOrNull { it.id == action.itemId }
                     ?: return TransitionResult.Rejected("unknown checklist item")
@@ -408,8 +423,9 @@ object Lifecycle {
             is Action.EndSession -> {
                 if (occurrence.state != RUNNING) return TransitionResult.Rejected("no session running")
                 // D5: items already done count as the minimum, also beyond its weekly limit – the system ends it.
+                // Not those of the other person: that is no achievement of this one.
                 val resolution = when {
-                    limits.itemsDone.isNotEmpty() -> Resolution.MINIMUM
+                    limits.ownItemDone -> Resolution.MINIMUM
                     action.paused -> Resolution.ABORTED
                     else -> Resolution.MISSED
                 }
@@ -429,7 +445,7 @@ object Lifecycle {
     /** What a running session does not allow (7.11 D7); completing, checklist items and the proof screen stay. */
     private fun Action.notWhileRunning(): Boolean = when (this) {
         Action.Escalate, is Action.Snooze, is Action.Postpone, is Action.Skip, Action.Miss,
-        is Action.DeferRest, is Action.CloseWindow, is Action.DoneByOther,
+        is Action.DeferRest, is Action.CloseWindow, is Action.DoneByOther, is Action.ListDone,
         -> true
         else -> false
     }

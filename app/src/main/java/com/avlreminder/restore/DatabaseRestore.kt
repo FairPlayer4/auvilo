@@ -98,6 +98,7 @@ class DatabaseRestore(
         check(inUse.get()) { "Erst vergleichen, dann tauschen" }
         val before = current ?: error("Erst vergleichen, dann tauschen")
         check(files.check.exists()) { "Keine geprüfte Datei" }
+        MarkRestored.mark(files.check)
         val name = DatabaseSwap.beforeName(clock())
         DatabaseSwap.writeAtomically(File(files.backupDir, "$name.json"), before)
         Files.move(files.check.toPath(), files.ready.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

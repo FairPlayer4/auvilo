@@ -1060,8 +1060,9 @@ Debugging auf der Uhr wieder ausschalten.
 
 > Grundlage: Backend `docs/b3-entwurf.md` (E-B3-1 bis E-B3-9), Entscheidungen E-B3d-1 bis
 > E-B3d-5 (bestätigt 2026-12-20, anforderungen.md Kap. 9). Umgesetzt auf `develop`:
-> B3d-1 Identität (2026-12-20), B3d-2 geteilter Reminder (2026-12-22). **[P]** = auf dem
-> Gerät prüfen; Gerätetest und Cloud-Test stehen für beides noch aus.
+> B3d-1 Identität (2026-12-20), B3d-2 geteilter Reminder (2026-12-22), B3e-2 Namen der
+> Termine und Haken je Person (2026-12-23, Backend `docs/b3e-entwurf.md`); es fehlt B3e-3.
+> **[P]** = auf dem Gerät prüfen; Gerätetest und Cloud-Test stehen für alles noch aus.
 
 **Ziel.** Zwei Personen haben denselben Reminder; wer einen Termin erledigt, erledigt ihn
 für beide. Inhalte sind Ende-zu-Ende-verschlüsselt; der Server sieht nur, wer mit wem
@@ -1083,12 +1084,19 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
 - **Nicht teilbar** (`Shared.problem`, das Formular nennt den Grund): Reminder mit Ort, weil
   Orte privat sind (6.), Vorbereitungsaufgaben, pausierte und Reminder ohne offenen Termin.
   Solange geteilt ist, bietet das Formular keinen Ort an.
-- **Name eines Termins** auf beiden Handys (`Shared.termin`): seine geplante Ortszeit, bei
-  einer Frist die Frist. Teilen über Zeitzonen hinweg ist kein Ziel.
-- **Werte** (`ShareCodec`): kleines JSON mit Version in den Feldern `titel`, `warum`,
-  `takt`, `erledigt/<termin>` und den Listen `punkte`, `punkte/<termin>`. Was von der
+- **Name eines Termins** auf beiden Handys (`Termin`, `TerminNames`; Backend E-B3e-2): der
+  geplante Tag und die wievielte Uhrzeit (`2026-12-22/1`), bei Einmal und Frist die Runde
+  (`runde/3`). Eine neue Uhrzeit ändert ihn nicht. Er steht an jedem Termin
+  (`occurrence.termin`), auch wenn nichts geteilt ist. Die Runde bleibt beim Verschieben
+  eines offenen Termins und steigt, wenn ein erledigter, ausgelassener oder verpasster neu
+  angesetzt wird; sie wird mit dem Takt gesendet. Ein *Nach Erledigung*, das am selben
+  geplanten Tag noch einmal kommt, zählt weiter (`2026-12-22/2`). Teilen über Zeitzonen
+  hinweg ist kein Ziel.
+- **Werte** (`ShareCodec`): kleines JSON mit Version in den gemeinsamen Feldern `titel`,
+  `warum`, `takt`, der Liste `punkte` und den eigenen Feldern jeder Person
+  `erledigt/<termin>` und `haken/<termin>/<punkt>` (Backend E-B3e-1). Was von der
   anderen Seite kommt, gilt als fremde Eingabe: Unlesbares, leere Titel, Jahre außerhalb
-  2000–2200 und Abstände über 3660 Tage werden einzeln übergangen. Gesendet werden höchstens
+  2000–2200, Abstände über 3660 Tage und Runden über 100 000 werden einzeln übergangen. Gesendet werden höchstens
   200 Zeichen je Titel und Punkt und 2000 beim *Warum*; der eigene längere Text bleibt hier.
 - Wer erledigt hat, sagt der signierte Absender der Operation, nicht ihr Inhalt.
 
@@ -1102,14 +1110,29 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
 - *Auslassen*, *Verpasst* und *Abbruch* bleiben persönlich. Ein schon verpasster Termin
   bleibt verpasst, auch wenn die andere Person ihn erledigt hatte; bei *Nach Erledigung*
   und *Frist* schließt das den nun offenen (`Shared.closing`).
+- **Welches Erledigt den offenen Termin schließt** (`Shared.closing`, Backend E-B3e-3):
+  eines mit demselben Namen; ist meiner verschoben, auch eines von einem späteren Tag bis zu
+  dem, auf den ich verschoben habe; war ihrer verschoben, auch eines von einem früheren Tag,
+  das kam, als meiner schon fällig war. Die letzten beiden nur bei einer Uhrzeit am Tag.
 - *Nach Erledigung* rechnet vom geteilten Zeitpunkt. *Zurücknehmen* (3.) nimmt auch das
-  geteilte Erledigt zurück; `BY_OTHER` kann nur zurücknehmen, wer erledigt hat.
+  geteilte Erledigt zurück; `BY_OTHER` kann nur zurücknehmen, wer erledigt hat. Hatten beide
+  erledigt, bleibt das der anderen Person gültig.
+- **Haken** gehören dem, der sie gesetzt hat (`ItemDone.byOther`); nur er nimmt sie zurück.
+  Alarm und Verlauf zeigen „von Anna abgehakt“ bzw. „(von Anna)“. Die Liste erledigt hat,
+  wer den letzten Punkt abgehakt hat (`Shared.listDone`), auch wenn sich das erst beim
+  Abgleich zeigt (`Action.ListDone`). Endet eine Sitzung ohne Antwort, zählen nur eigene
+  Haken als Minimum.
 - *Ohne Nachweis* erledigt erscheint drüben als „erledigt“; der Nachweis bleibt privat.
 - Während einer Sitzung oder eines offenen Nachweises schließt nichts von außen
   (`Shared.busy`); der Rest folgt danach.
-- **Bekannte Folgen:** Haken beide zugleich die letzten Punkte ab, schließt die Liste als
-  `BY_OTHER`. Widersprechen sich Texte, gilt die später gesendete Änderung. Passt das Wochenziel
-  nicht mehr zum neuen Takt, entfällt es hier.
+- **Bekannte Folgen:** Widersprechen sich Texte, gilt die später gesendete Änderung. Passt das
+  Wochenziel nicht mehr zum neuen Takt, entfällt es hier. Wer die Uhrzeit nach dem Erledigen
+  auf später am selben Tag legt, bekommt den Termin noch einmal, die andere Person nur, wenn
+  sie nicht selbst erledigt hat. Zurückgenommen wird immer nur das letzte Erledigt: Wer schon
+  weiter ist, behält den früheren Termin geschlossen. Nach seinem Tag öffnet sich ein Termin
+  nicht wieder. Verschiebt jemand die Uhrzeit auf eine, die heute schon vorbei ist, fällt der
+  heutige Termin weg; ein Zurücknehmen dafür erfährt die andere Person erst mit B3e-3
+  (Backend E-B3e-4).
 
 ### 18.3 Abgleich (E-B3d-3)
 - **Wann:** App im Vordergrund, geteilter Reminder geöffnet, nach eigenen Änderungen, alle
@@ -1129,7 +1152,11 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
   (`Shared.saved`).
 - **Kein Dauerlauf:** Nach jedem Kommando der Engine schaut die App, ob etwas zu senden ist.
   Ein gescheiterter Abgleich ist deshalb selbst kein Kommando (`prepareShared`), und auf eine
-  Sitzung wartet der nächste reguläre Abgleich (`appliedTo`).
+  Sitzung wartet der nächste reguläre Abgleich (`appliedTo`). Was dann noch fehlt, merkt
+  sich `incomplete`; die gelesene Nummer bleibt stehen.
+- **Einig ist nur, was im Log steht:** Wird beim Übernehmen etwas zum eigenen Erledigt (der
+  letzte Haken einer Liste), geht es mit dem nächsten Abgleich hinaus. Setzt eine Person neu
+  an, während die andere noch die alte Runde verschiebt, gilt die höhere Runde.
 - **Ein Gespräch zur Zeit:** Der Abgleich teilt sich einen Mutex (`line`) mit den Schritten
   von `CloudBackup`, damit ein Abmelden keiner erneuerten Sitzung begegnet. Nach 30 s
   Warten gibt er auf.
@@ -1172,9 +1199,13 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
 ### 18.6 Daten
 Tabelle `share`: Freigabe-ID, eigenes Konto, Gegenüber, `reminderId`, Zustand (`INVITED`,
 `ACTIVE`, `DECLINED`, `ENDED`), Stufe, Störung (`LOG`, `GONE`), letzte Nummer, `base`,
-Titel einer Einladung. Eindeutig je Konto und Freigabe. Kein Fremdschlüssel: Ein gelöschter
+Titel einer Einladung, seit Schema 15 `incomplete` (nicht alles übernommen), `syncedAt`
+(letzter gelungener Abgleich, auf die Stunde, damit nicht jeder Abgleich das nächste
+automatische Backup auslöst) und `fromBackup`. Das setzt das Wiederherstellen selbst
+(`MarkRestored`), bei jeder Art; ausgewertet wird es ab B3e-3. Eindeutig je Konto und Freigabe. Kein Fremdschlüssel: Ein gelöschter
 Reminder darf nicht als neue Einladung zurückkommen. `checklist_item.sharedId` ist die ID
-des Punkts auf beiden Handys. Mit in der Sicherung; die Freigabe-Schlüssel nicht, die holt
+des Punkts auf beiden Handys. Termine von vor Schema 15 haben keinen Namen und bleiben aus dem
+Teilen heraus; der offene bekommt ihn beim ersten Abgleich. Mit in der Sicherung; die Freigabe-Schlüssel nicht, die holt
 jedes Gerät über seinen Umschlag. Beim Abmelden bleiben die Zeilen, *Konto löschen* löscht
 sie.
 
@@ -1187,15 +1218,19 @@ sie.
   nach dem Einspielen einer älteren Sicherung die eigenen späteren Erledigungen.
 - Fehlt nach einer älteren Sicherung der Reminder zu einer eigenen Freigabe, wird sie nicht
   wieder aufgenommen.
+- Kommt bei mehreren Uhrzeiten eine davor dazu, während eine spätere schon vorab erledigt ist,
+  passt der Platz an diesem Tag nicht.
 - Nach *Nach Erledigung* mit geändertem Abstand können die Termine bis zur nächsten
   Erledigung auseinanderlaufen.
 
 ### 18.8 Tests
-`SharedTest`, `SharedEngineTest` (zwei Engines), `CloudSharesTest` (zwei Handys mit eigener
+`TerminNamesTest`, `SharedTest`, `SharedEngineTest` (zwei Engines; dazu ein Test mit zufälliger
+Reihenfolge aus Erledigen, Zurücknehmen, Haken, Takt ändern, Verschieben und Abbruch mit
+festen Startwerten, der am Ende denselben Stand auf beiden Handys verlangt), `CloudSharesTest` (zwei Handys mit eigener
 Datenbank und echter Verschlüsselung gegen `FreigabenImSpeicher` aus dem Backend, das
 derselbe Vertragstest prüft wie den Server), `TrustRuleTest`, `ShareCodecTest`,
 `ShareUiTest`, `CloudWorkerTest`, `SharingStoresTest`, `SharingUiTest`, `QrCodesTest`,
-`MigrationTest`; Mutanten M34–M67, M73, M74. Offen **[P]**: geraetetest.md K50–K55 (QR mit dem Zweitkonto, Alarm
+`MigrationTest`; Mutanten M34–M67, M73–M88. Offen **[P]**: geraetetest.md K50–K55 (QR mit dem Zweitkonto, Alarm
 verstummt nach dem Erledigen auf der anderen Seite, S24 ↔ Test-Client).
 
 ## Entwurf V1.4a3 – Checkliste als Vorrat für Sitzungen

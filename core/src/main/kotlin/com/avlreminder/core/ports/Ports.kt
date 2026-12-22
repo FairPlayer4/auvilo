@@ -69,7 +69,7 @@ interface ReminderRepository {
     /** Checklist items done in any occurrence of the reminder, in the order they were done. */
     suspend fun itemsDoneOfReminder(reminderId: Long): List<ItemDone>
     suspend fun addItemDone(done: ItemDone)
-    /** Removes the checklist items done in the occurrence at or after [from]. */
+    /** Removes the checklist items this person did in the occurrence at or after [from]. */
     suspend fun deleteItemsDone(occurrenceId: Long, from: Instant)
     /** Removes one checklist item done in the occurrence. */
     suspend fun deleteItemDone(occurrenceId: Long, itemId: Long)
