@@ -143,6 +143,11 @@ class SharedEngineTest {
     /** Anna shares [reminder], Bernd accepts it with [own] settings. */
     private suspend fun share(reminder: Reminder, a: Phone = anna, b: Phone = bernd, own: (Reminder) -> Reminder = { it }) {
         a.id = a.sim.create(reminder)
+        share(a, b, own)
+    }
+
+    /** As above, for the reminder [a] has already. */
+    private suspend fun share(a: Phone, b: Phone, own: (Reminder) -> Reminder = { it }) {
         a.sync()
         val invitation = log.remote(b)
         val new = own(
@@ -198,6 +203,29 @@ class SharedEngineTest {
         time(at(28, 1))
         assertEquals(Resolution.MISSED, bernd.last().resolution)
         assertEquals(1, log.done.size)
+    }
+
+    // KRITISCH: reminders from before schema 15 have occurrences without a name. The open one gets it
+    // when it is shared, so it closes like any other; the older ones stay out of the comparison.
+    @Test
+    fun `an occurrence from before the names is shared too`() = runTest {
+        for (schedule in listOf(daily.schedule, Schedule.Once(LocalDateTime.of(2026, 10, 27, 18, 0)), Schedule.AfterDone(1, LocalTime.of(18, 0)))) {
+            log.clear()
+            val (a, b) = Phone(at(26, 7)) to Phone(at(26, 19))
+            a.id = a.sim.create(daily.copy(schedule = schedule))
+            a.sim.runUntil(at(26, 19))
+            if (schedule !is Schedule.Once) a.done()
+            (listOf(a.open()) + a.repo.recentResolved(a.id, 9)).forEach { a.repo.saveOccurrence(it.copy(termin = null)) }
+            share(a, b)
+            assertEquals(a.open().termin, b.open().termin, "$schedule")
+            assertTrue(log.done.isEmpty(), "$schedule: nothing from before")
+            listOf(a, b).forEach { it.sim.runUntil(at(27, 18, 5)) }
+            val open = a.open().id
+            b.done()
+            b.sync()
+            a.sync()
+            assertEquals(Resolution.BY_OTHER, a.repo.occurrence(open)!!.resolution, "$schedule")
+        }
     }
 
     // KRITISCH: a missed one stays missed, but nothing done in advance rings again.
