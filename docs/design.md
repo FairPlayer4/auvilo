@@ -978,8 +978,8 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
 - **Ohne Verbindung** (G9): `WatchScreen.connection` mit dem Alter des letzten Stands,
   alle Knöpfe gesperrt (`WatchScreen.enabled`); die Sitzung läuft am Handy weiter,
   Nachfragen kommen dort.
-- ***Abbruch*** ohne Rückfrage, danach *Rückgängig* auf der Uhr für `Watch.UNDO_MS`
-  (z. B. 60 s), so lange wie am Handy (`Undo.TIMEOUT_MS` ist dieselbe Konstante).
+- ***Abbruch*** ohne Rückfrage. Danach, ebenso nach *Fertig* und *Teilschritt*
+  (7.31 ZR1), *Rückgängig* auf der Uhr für `Watch.UNDO_MS` (z. B. 60 s), so lange wie am Handy (`Undo.TIMEOUT_MS` ist dieselbe Konstante).
 - **Nicht in V1.4a:** Schritte und Signale je Schritt (V1.4b), Checklisten-Punkte (nach
   7.13 C9), Audio-Nachweis auf der Uhr (G8b), Bewegungsdaten (7.16), Aufsteh-Wecker (7.22).
 

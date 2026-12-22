@@ -8,6 +8,7 @@ Aufruf (Git Bash, aus dem Repo, mit Netz wie der Build):
     python -I -X utf8 tools/mutate.py            # Gegenprobe und alle Mutanten
     python -I -X utf8 tools/mutate.py M3 M7      # nur diese
     python -I -X utf8 tools/mutate.py --list
+    python -I -X utf8 tools/mutate.py --check    # nur prüfen, ob alle Mutanten zum Code passen (CI)
 
 Ablauf: zuerst die Gegenprobe (alle betroffenen Tests unverändert grün, mit echter Testzahl),
 dann je Mutant: Datei ändern, nur die genannten Tests laufen lassen, Datei aus dem Speicher
@@ -402,6 +403,11 @@ MUTANTS = [
            "action == WatchAction.REOPEN && (outcome is Outcome.Done || outcome is Outcome.Rejected) -> null",
            "action == WatchAction.REOPEN -> null",
            ("wear:com.avlreminder.wear.WatchRouteTest",)),
+    Mutant("M72", "Uhr: nach Fertig kein Rückgängig (7.31 ZR1)",
+           CORE + "usecases/WatchScreen.kt",
+           """WatchAction.DONE, WatchAction.MINIMUM -> "„$title“ erledigt\"""",
+           """WatchAction.DONE, WatchAction.MINIMUM -> null""",
+           ("wear:com.avlreminder.wear.WatchRouteTest",)),
 ]
 
 
@@ -458,24 +464,48 @@ def dirty(file: str) -> bool:
     return bool(out.strip())
 
 
+def misfit(m: Mutant) -> str | None:
+    """Why [m] no longer fits the code; None if it does."""
+    path = ROOT / m.file
+    if not path.is_file():
+        return f"{m.id}: {m.file} gibt es nicht mehr – Mutant an den Code anpassen."
+    if path.read_text(encoding="utf-8").count(m.old) != 1:
+        return f"{m.id}: Stelle nicht genau einmal gefunden in {m.file} – Mutant an den Code anpassen."
+    for test in m.tests:
+        module, name = test.split(":", 1)
+        relative = name.split("$")[0].replace(".", "/") + ".kt"
+        if not any((ROOT / module / "src" / "test" / folder / relative).is_file() for folder in ("java", "kotlin")):
+            return f"{m.id}: Testklasse {name} nicht gefunden in {module}."
+    return None
+
+
 def main(argv: list[str]) -> int:
     if "--list" in argv:
         for m in MUTANTS:
             print(f"{m.id:4} {m.why}\n     {m.file}\n     Tests: {', '.join(t.split('.')[-1] for t in m.tests)}")
         return 0
+    # For the CI, in a second and without Gradle: does every mutant still fit the code? One that
+    # does not stops the whole suite, and nobody runs it with every change (Review-Lauf 8).
+    check = "--check" in argv
+    argv = [a for a in argv if a != "--check"]
     chosen = [m for m in MUTANTS if not argv or m.id in argv]
     unknown = set(argv) - {m.id for m in MUTANTS}
     if unknown:
         print("Unbekannt:", ", ".join(sorted(unknown)))
         return 2
-    for m in chosen:
-        if dirty(m.file):
+    if not check and (changed := [m for m in chosen if dirty(m.file)]):
+        for m in changed:
             print(f"{m.id}: {m.file} hat uncommittete Änderungen – erst committen.")
-            return 2
-        text = (ROOT / m.file).read_text(encoding="utf-8")
-        if text.count(m.old) != 1:
-            print(f"{m.id}: Stelle nicht genau einmal gefunden in {m.file} – Mutant an den Code anpassen.")
-            return 2
+        return 2
+    misfits = [problem for m in chosen if (problem := misfit(m))]
+    ids = [m.id for m in MUTANTS]
+    misfits += [f"{i}: Kennung doppelt vergeben." for i in sorted({i for i in ids if ids.count(i) > 1})]
+    if misfits:
+        print("\n".join(misfits))
+        return 2
+    if check:
+        print(f"{len(chosen)} Mutanten passen zum Code.")
+        return 0
     LOGS.mkdir(parents=True, exist_ok=True)
 
     all_tests = tuple(sorted({t for m in chosen for t in m.tests}))

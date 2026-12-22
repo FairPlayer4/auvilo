@@ -88,8 +88,15 @@ object WatchScreen {
         if (it == AlertSettings.PAUSED_FOR_GOOD) "Notaus, bis du ihn am Handy ausschaltest" else "Notaus bis ${time(it, zone)}"
     }
 
-    /** After "Abbruch" on the watch it offers "Rückgängig" until then. */
-    fun undoUntil(abortedAt: Instant): Instant = abortedAt.plusMillis(Watch.UNDO_MS)
+    /** What [action] did to the session, for the line above "Rückgängig" (7.31 ZR1); null if it goes on. */
+    fun ended(action: WatchAction, title: String): String? = when (action) {
+        WatchAction.DONE, WatchAction.MINIMUM -> "„$title“ erledigt"
+        WatchAction.ABORT -> "„$title“ abgebrochen"
+        WatchAction.START, WatchAction.STILL_ON, WatchAction.REOPEN -> null
+    }
+
+    /** After the session was ended on the watch it offers "Rückgängig" until then. */
+    fun undoUntil(endedAt: Instant): Instant = endedAt.plusMillis(Watch.UNDO_MS)
 
     private fun time(at: Instant, zone: ZoneId): String = DateTimeFormatter.ofPattern("HH:mm").format(at.atZone(zone))
 }

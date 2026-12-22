@@ -50,8 +50,8 @@ class Busy internal constructor(private val state: MutableState<Boolean>) {
 @Composable
 fun rememberBusy(): Busy = remember { Busy(mutableStateOf(false)) }
 
-/** "Rückgängig" for [occurrenceId] until [until], after *Abbruch* on the watch. */
-private data class Undo(val occurrenceId: Long, val title: String, val until: Instant)
+/** "Rückgängig" for [occurrenceId] until [until], after the session was ended on the watch. */
+private data class Undo(val occurrenceId: Long, val title: String, val text: String, val until: Instant)
 
 /**
  * The watch app's screen. [start] (from the tile) starts that session at once, then [onStarted].
@@ -89,8 +89,9 @@ fun WatchRoute(
                 Outcome.NoAnswer -> WatchScreen.NO_ANSWER
                 Outcome.NoConnection -> WatchScreen.connection(false, graph.shown.value?.receivedAt, zone)
             }
+            val ended = WatchScreen.ended(action, title)
             undo = when {
-                action == WatchAction.ABORT && outcome is Outcome.Done -> Undo(occurrenceId, title, WatchScreen.undoUntil(graph.clock.instant()))
+                ended != null && outcome is Outcome.Done -> Undo(occurrenceId, title, ended, WatchScreen.undoUntil(graph.clock.instant()))
                 // Not reached: it is offered on, until its time is over.
                 action == WatchAction.REOPEN && (outcome is Outcome.Done || outcome is Outcome.Rejected) -> null
                 else -> undo
@@ -117,7 +118,7 @@ fun WatchRoute(
                     state?.let { WatchScreen.paused(it, zone) }?.let { paused -> item { Hint(paused) } }
                     message?.let { m -> item { Hint(m) } }
                     undo?.takeIf { now.isBefore(it.until) }?.let { u ->
-                        item { Hint("„${u.title}“ abgebrochen") }
+                        item { Hint(u.text) }
                         item { Answer(WatchAction.REOPEN, enabled) { press(u.occurrenceId, u.title, WatchAction.REOPEN) } }
                     }
                     when {

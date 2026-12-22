@@ -97,6 +97,10 @@ jobs:
           path: ~/robolectric-vorrat
           key: robolectric-${{ steps.robolectric.outputs.versionen }}
 
+      # Passt ein Mutant nicht mehr zum Code, hält er die ganze Suite an; die läuft nur vor einem PR.
+      - name: Mutanten passen zum Code
+        run: python3 -I -X utf8 tools/mutate.py --check
+
       - name: Build und Tests
         # backendStreng: bricht ab, falls der Backend-Stand nicht zum festgehaltenen passt.
         # Das Init-Skript stellt Googles Spiegel von Maven Central vor alle Repositories (429).

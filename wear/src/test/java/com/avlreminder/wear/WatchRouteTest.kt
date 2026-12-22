@@ -1,5 +1,6 @@
 package com.avlreminder.wear
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -107,6 +108,29 @@ class WatchRouteTest {
         waitForCommands(2)
         assertEquals(listOf(WatchAction.ABORT, WatchAction.REOPEN), link.commands().map { it.action })
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Rückgängig").fetchSemanticsNodes().isEmpty() }
+    }
+
+    // Anf. 7.31 ZR1: verklickt ist man auf der Uhr auch bei Fertig.
+    @Test
+    fun `nach Fertig laesst sich zuruecknehmen`() {
+        receive(running)
+        show()
+        compose.onNodeWithText("Fertig").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Rückgängig").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("„Training“ erledigt").assertIsDisplayed()
+        compose.onNodeWithText("Rückgängig").performClick()
+        waitForCommands(2)
+        assertEquals(listOf(WatchAction.DONE, WatchAction.REOPEN), link.commands().map { it.action })
+    }
+
+    @Test
+    fun `Noch dran bietet kein Rueckgaengig an`() {
+        receive(running)
+        show()
+        compose.onNodeWithText("Noch dran").performClick()
+        waitForCommands(1)
+        compose.waitUntil(5_000) { compose.onNodeWithText("Noch dran").fetchSemanticsNode().config.none { it.key.name == "Disabled" } }
+        compose.onAllNodesWithText("Rückgängig").assertCountEquals(0)
     }
 
     @Test
