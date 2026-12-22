@@ -1193,8 +1193,8 @@ sie.
 `SharedTest`, `SharedEngineTest` (zwei Engines), `CloudSharesTest` (zwei Handys mit eigener
 Datenbank und echter Verschlüsselung gegen `FakeShareServer`), `ShareCodecTest`,
 `ShareUiTest`, `CloudWorkerTest`, `SharingStoresTest`, `SharingUiTest`, `QrCodesTest`,
-`MigrationTest`; Mutanten M34–M63. Offen **[P]**: QR mit dem Zweitkonto, Alarm
-verstummt nach dem Erledigen auf der anderen Seite, Cloud-Test S24 ↔ Test-Client.
+`MigrationTest`; Mutanten M34–M63. Offen **[P]**: geraetetest.md K50–K55 (QR mit dem Zweitkonto, Alarm
+verstummt nach dem Erledigen auf der anderen Seite, S24 ↔ Test-Client).
 
 ## Entwurf V1.4a3 – Checkliste als Vorrat für Sitzungen
 
