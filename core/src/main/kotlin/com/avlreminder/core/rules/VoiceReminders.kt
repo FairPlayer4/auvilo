@@ -47,11 +47,13 @@ object VoiceReminders {
     private val NUMBER = "(\\d+(?:[.,]\\d+)?|eineinhalb|anderthalb|${NUMBERS.keys.sortedByDescending { it.length }.joinToString("|")})"
     private val UNIT = "(minuten|minute|min\\.?|stunden|stunde|std\\.?|tagen|tage|tag)"
 
-    /** Fixed phrases first, so "in einer halben Stunde" is not read as "in einer Stunde". */
+    /** The time said first counts; of two at the same place the one that comes first here. */
     private val PHRASES: List<Pair<Regex, (MatchResult) -> Double?>> = listOf(
         Regex("\\bin\\s+(?:einer\\s+)?viertel\\s?stunde\\b") to { _ -> 15.0 },
         Regex("\\bin\\s+(?:einer\\s+)?dreiviertel\\s?stunde\\b") to { _ -> 45.0 },
         Regex("\\bin\\s+(?:einer\\s+)?halben\\s+stunde\\b") to { _ -> 30.0 },
+        Regex("\\bin\\s+$NUMBER\\s*(?:stunden|stunde|std\\.?)\\s*(?:und\\s+)?$NUMBER\\s*(?:minuten|minute|min\\.?)(?=\\W|$)") to
+            { m -> amount(m.groupValues[1])?.let { h -> amount(m.groupValues[2])?.let { h * 60 + it } } },
         Regex("\\bin\\s+$NUMBER\\s*$UNIT(?=\\W|$)") to { m -> amount(m.groupValues[1])?.let { it * factor(m.groupValues[2]) } },
     )
     private val NAME = Regex("\\bnamen?\\b\\W*", RegexOption.IGNORE_CASE)
@@ -65,12 +67,10 @@ object VoiceReminders {
         // KRITISCH: The time decides when the alarm rings; out of range is "not understood".
         var minutes: Long? = null
         var timeRange: IntRange? = null
-        for ((regex, value) in PHRASES) {
-            val match = regex.find(lower) ?: continue
+        PHRASES.mapNotNull { (regex, value) -> regex.find(lower)?.let { it to value } }.minByOrNull { (match, _) -> match.range.first }?.let { (match, value) ->
             val m = value(match)?.let { Math.round(it) }
             if (m != null && m in 1..MAX_MINUTES) minutes = m
             timeRange = match.range
-            break
         }
 
         val nameMatch = NAME.findAll(clean).lastOrNull()

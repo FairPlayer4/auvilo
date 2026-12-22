@@ -75,6 +75,9 @@ object Shared {
     /** Occurrences older than this are not compared any more. */
     const val KEEP_DAYS = 60L
 
+    /** So far the other phone's clock may be ahead for its completion to be waited for. */
+    private val CLOCK_AHEAD = Duration.ofDays(1)
+
     /** At most so many resolved occurrences are compared: [KEEP_DAYS] with the most times a day. */
     const val KEEP_COUNT = KEEP_DAYS.toInt() * Validation.MAX_TIMES
 
@@ -176,17 +179,22 @@ object Shared {
      * Which completion of the other person closes the open [occurrence] here: the one of the same
      * termin. "Nach Erledigung" counts from the completion, so the termins can drift apart (one
      * missed a day): there also one after which it would only be due later. [lastDoneAt]: what is
-     * known already does not count again.
+     * known already does not count again. KRITISCH: neither does a time that is still to come (the
+     * other clock is ahead, or it is made up): it would close one termin after the other.
      */
-    fun closing(schedule: Schedule, occurrence: Occurrence, done: Map<LocalDateTime, SharedDone>, lastDoneAt: Instant?, zone: ZoneId): Pair<LocalDateTime, SharedDone>? {
+    fun closing(schedule: Schedule, occurrence: Occurrence, done: Map<LocalDateTime, SharedDone>, lastDoneAt: Instant?, now: Instant, zone: ZoneId): Pair<LocalDateTime, SharedDone>? {
         val termin = termin(schedule, occurrence, zone)
         done[termin]?.let { return termin to it }
         if (schedule !is Schedule.AfterDone) return null
         return done.entries.filter { (_, d) ->
             val next = d.at.atZone(zone).toLocalDate().plusDays(schedule.intervalDays.toLong()).atTime(schedule.time).atZone(zone).toInstant()
-            (lastDoneAt == null || d.at > lastDoneAt) && next > occurrence.dueAt
+            d.at <= now && (lastDoneAt == null || d.at > lastDoneAt) && next > occurrence.dueAt
         }.maxByOrNull { it.value.at }?.toPair()
     }
+
+    /** A completion that counts later, once its time has come: the other clock is a little ahead. */
+    fun laterDone(schedule: Schedule, done: Map<LocalDateTime, SharedDone>, now: Instant): Boolean =
+        schedule is Schedule.AfterDone && done.values.any { it.at > now && it.at <= now.plus(CLOCK_AHEAD) }
 
     /**
      * The form shows the reminder as it was when it was opened ([shown]); the other person may have

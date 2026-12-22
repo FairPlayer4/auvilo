@@ -127,10 +127,11 @@ internal class SharedChanges(private val c: EngineContext, private val scheduler
                 ?: return true
             val items = remote.itemsDone[Shared.termin(reminder.schedule, open, zone)].orEmpty()
             val lastDoneAt = repo.lastDone(reminderId)?.let { it.firstProgressAt ?: it.resolvedAt }
-            val closing = Shared.closing(reminder.schedule, open, remote.done, lastDoneAt, zone)
+            val closing = Shared.closing(reminder.schedule, open, remote.done, lastDoneAt, now(), zone)
             if (Shared.busy(open, now())) return closing == null && itemsMatch(reminder, open, items)
             val last = mergeItems(reminder, open, items)
-            val (termin, done) = closing ?: last?.let { Shared.termin(reminder.schedule, open, zone) to SharedDone(it) } ?: return true
+            val (termin, done) = closing ?: last?.let { Shared.termin(reminder.schedule, open, zone) to SharedDone(it) }
+                ?: return !Shared.laterDone(reminder.schedule, remote.done, now())
             close(reminder, open.id, termin, done)
         }
         return false

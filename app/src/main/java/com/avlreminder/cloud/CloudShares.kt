@@ -214,18 +214,26 @@ class CloudShares(
      */
     private suspend fun compare(row: ShareEntity, stand: FreigabeStand, sharing: Sharing) {
         val reminderId = row.reminderId!!
+        // The other person deleted their account: the server keeps the share for the one who is left.
+        if (stand.mitglieder.none { it != sharing.account }) throw FreigabeNichtGefunden(row.share)
         // KRITISCH: The server had more operations before: it hides some (backend B3-5).
         if (stand.letzteNummer < row.number) return problem(row, ShareProblem.LOG, null)
+        var base = row.base
         repeat(TRIES) {
             val here = engine.withEngine { it.shared(reminderId) } ?: return ended(row)
-            if (row.problem == null && row.number == stand.letzteNummer && !waiting(row, here)) return
+            if (row.problem == null && row.number == stand.letzteNummer && !waiting(row.copy(base = base), here)) return
             val shares = sharing.get() ?: return
             val local = engine.withEngine { it.prepareShared(reminderId, newId = newId) } ?: return ended(row)
-            val changes = Shared.changes(row.base?.let(ShareCodec::read), local)
+            val changes = Shared.changes(base?.let(ShareCodec::read), local)
             // Only taking something back needs the state before.
             val before = if (changes.any(::takesBack)) shares.oeffnen(row.share).checked() else null
             val operations = ShareCodec.operations(changes, before?.inhalt, sharing.account) { list, id -> shares.entfernen(before!!, list, id) }
             for (o in operations) shares.aendern(row.share, o)
+            // KRITISCH: remembered right away, not only when all is taken over: what is taken back
+            // before that would otherwise never be sent, and a break here would send it all again.
+            val sent = ShareCodec.write(local.state)
+            if (operations.isNotEmpty()) dao.sent(row.id, sent)
+            base = sent
 
             val now = shares.oeffnen(row.share).checked()
             val last = (now.operationen.map { it.nummer } + now.nichtLesbar.map { it.nummer }).max()
@@ -259,7 +267,8 @@ class CloudShares(
 
     private suspend fun problem(row: ShareEntity, problem: ShareProblem, e: Exception?) {
         if (row.problem == problem) return
-        dao.update(row.copy(problem = problem))
+        // Read again: what was sent meanwhile stays remembered.
+        dao.update((dao.byId(row.id) ?: return).copy(problem = problem))
         events.record(if (problem == ShareProblem.LOG) CloudEvent.SHARE_DISTURBED else CloudEvent.SHARE_GONE, error = e)
         log("cloud: share $problem")
     }

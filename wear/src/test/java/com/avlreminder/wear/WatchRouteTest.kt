@@ -110,6 +110,18 @@ class WatchRouteTest {
     }
 
     @Test
+    fun `ohne Antwort bleibt Rueckgaengig stehen`() {
+        receive(running)
+        show(timeoutMs = 200)
+        compose.onNodeWithText("Abbruch").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Rückgängig").fetchSemanticsNodes().isNotEmpty() }
+        link.answer = null
+        compose.onNodeWithText("Rückgängig").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(WatchScreen.NO_ANSWER).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Rückgängig").assertIsEnabled()
+    }
+
+    @Test
     fun `mit Foto-Nachweis Fertig am Handy`() {
         receive(running.copy(sessions = listOf(training.copy(answers = listOf(com.avlreminder.core.rules.SessionAnswer.STILL_ON), proofOnPhone = true))))
         show()

@@ -91,7 +91,8 @@ fun WatchRoute(
             }
             undo = when {
                 action == WatchAction.ABORT && outcome is Outcome.Done -> Undo(occurrenceId, title, WatchScreen.undoUntil(graph.clock.instant()))
-                action == WatchAction.REOPEN -> null
+                // Not reached: it is offered on, until its time is over.
+                action == WatchAction.REOPEN && (outcome is Outcome.Done || outcome is Outcome.Rejected) -> null
                 else -> undo
             }
             done()

@@ -164,7 +164,8 @@ class ReceiverGlueTest {
         val until = repo.occurrence(o)!!.currentAt
         val expected = TestClock.now().plus(Duration.ofMinutes(30))
         assertTrue("paused until $until", Duration.between(until, expected).abs() < Duration.ofMinutes(1))
-        assertEquals(until.toEpochMilli(), alarmManager.nextAlarmClock?.triggerTime)
+        // Planned only after the occurrence is stored.
+        waitFor("alarm planned") { alarmManager.nextAlarmClock?.triggerTime == until.toEpochMilli() }
         waitFor("notification removed") { shadowOf(notifications).getNotification(Notifications.id(o)) == null }
     }
 

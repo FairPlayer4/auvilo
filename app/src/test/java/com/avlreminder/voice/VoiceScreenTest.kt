@@ -19,13 +19,13 @@ class VoiceScreenTest {
     val compose = createComposeRule()
 
     private val clicks = mutableListOf<String>()
-    private var saved: SpokenReminder? = null
+    private val saves = mutableListOf<SpokenReminder>()
 
     private fun show(state: VoiceState, needsPermission: Boolean = false) = compose.setContent {
         AvlTheme(dark = false) {
             VoiceScreen(
                 state = state, needsPermission = needsPermission, onDevice = true,
-                onAllow = { clicks += "erlauben" }, onFinish = { clicks += "fertig" }, onSave = { saved = it },
+                onAllow = { clicks += "erlauben" }, onFinish = { clicks += "fertig" }, onSave = { spoken, _ -> saves += spoken },
                 onRetry = { clicks += "nochmal" }, onCancel = { clicks += "abbrechen" },
             )
         }
@@ -46,7 +46,14 @@ class VoiceScreenTest {
         compose.onNodeWithText("Anna zurückrufen").assertExists()
         compose.onNodeWithText("in 20 min").assertExists()
         compose.onNodeWithText("Anlegen").performClick()
-        assertEquals(SpokenReminder("Anna zurückrufen", 20, timeHeard = true, titleHeard = true), saved)
+        assertEquals(listOf(SpokenReminder("Anna zurückrufen", 20, timeHeard = true, titleHeard = true)), saves)
+    }
+
+    @Test
+    fun `ein Doppeltipp auf Anlegen legt einmal an`() {
+        show(VoiceState.Heard("Zeit in 5 Minuten Name Tee"))
+        repeat(2) { compose.onNodeWithText("Anlegen").performClick() }
+        assertEquals(1, saves.size)
     }
 
     @Test
@@ -62,7 +69,7 @@ class VoiceScreenTest {
         compose.onNodeWithText("Nochmal").performClick()
         compose.onNodeWithText("Abbrechen").performClick()
         assertEquals(listOf("nochmal", "abbrechen"), clicks)
-        assertEquals(null, saved)
+        assertEquals(emptyList<SpokenReminder>(), saves)
     }
 
     @Test
