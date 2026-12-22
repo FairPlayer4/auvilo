@@ -47,7 +47,7 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
 - Die CI baut mit `-PbackendStreng=true`: bricht ab, wenn der Backend-Stand nicht zu
   `gradle/backend-commit.txt` passt. Lokal braucht man das nur, um einen roten Lauf
   nachzustellen. Vor einem PR nach `main` die Mutations-Suite
-  `python -I -X utf8 tools/mutate.py` (etwa 20 min, im Hintergrund, Netz wie
+  `python -I -X utf8 tools/mutate.py` (rund 1 Stunde, im Hintergrund, Netz wie
   Gradle): Gegenprobe grün, alle Mutanten entdeckt; das Ergebnis in den PR-Text.
 - `JAVA_HOME` und `ANDROID_HOME` sind auf dem Rechner gesetzt, nichts exportieren
   (Pfade in entwicklungsumgebung.md).

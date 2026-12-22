@@ -1108,7 +1108,7 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
 - Während einer Sitzung oder eines offenen Nachweises schließt nichts von außen
   (`Shared.busy`); der Rest folgt danach.
 - **Bekannte Folgen:** Haken beide zugleich die letzten Punkte ab, schließt die Liste als
-  `BY_OTHER`. Widersprechen sich Texte, gilt die spätere Änderung. Passt das Wochenziel
+  `BY_OTHER`. Widersprechen sich Texte, gilt die später gesendete Änderung. Passt das Wochenziel
   nicht mehr zum neuen Takt, entfällt es hier.
 
 ### 18.3 Abgleich (E-B3d-3)

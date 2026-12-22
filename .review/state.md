@@ -36,13 +36,12 @@ Vom Entwickler bestätigt am 2026-11-03, angepasst am 2026-11-09 (Wahrheit, Zeit
 | Nr. | seit Lauf | Empfehlung | Aufwand | Stand |
 |---|---|---|---|---|
 | E26 | 6 | Folge-Benachrichtigung mit gleicher ID am Gerät prüfen | klein | Gerätetest (geraetetest.md), erst bei Befund eigene IDs |
-| E29 | 7 | Format der Sicherungsdatei mit festem Testvektor festnageln | klein | Frage 7 im Backend |
+| E29 | 7 | Format der Sicherungsdatei mit festem Testvektor festnageln | klein | eingeplant mit Schema 15 (Backend b3e-entwurf.md) |
 | E32 | 7 | Eigener `EventType` statt Textsuffix `COUNTED` | klein | mit der nächsten Schema-Änderung |
 | E33 | 7 | Gerätetest auf Android 14 vor dem Play-Store-Release | mittel | geraetetest.md |
 | E34 | 7 | Standort-Hinweis im Ablauf, mit dem Video P5 | klein | playstore.md |
 
 ## Offene Fragen an den Entwickler
-Die Fragen aus Lauf 8 (Verbund) stehen in `../avlreminder-backend/.review/state.md`. Sonst:
 Keine. Kleine offene Unklarheiten stehen in anforderungen.md Kap. 11.
 
 ## Getroffene Entscheidungen

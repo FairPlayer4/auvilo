@@ -8,10 +8,15 @@
 ## Git
 - Basisbranch: `develop`
 
+## Nachbar-Repos
+- `../avlreminder-backend`: das Backend. Die App bindet dessen `client/` als Composite Build ein. Das Backend wird zuerst gemergt; den Stand hält `gradle/backend-commit.txt` fest.
+
+Umfang: nur dieses Repo mit Schnittstelle
+
 ## Checks
 - Alles in einem Befehl (Git Bash, mit Netz):
   `./gradlew -q :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`
-- Mutations-Suite: `python -I -X utf8 tools/mutate.py`; die Zahl „entdeckt/gesamt“ geht in die
+- Mutations-Suite: `python -I -X utf8 tools/mutate.py` (rund 1 Stunde; `--check` prüft nur, ob alle Mutanten passen); die Zahl „entdeckt/gesamt“ geht in die
   Kennzahlen von `state.md`.
 
 ## Anforderungsquellen

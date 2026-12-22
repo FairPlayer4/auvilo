@@ -9,7 +9,7 @@ Zuletzt: 2026-12-22 @ 75c0294 (Lauf 8)
 ## Offen
 - [major] Haben beide erledigt und eine Person nimmt zurück, verschwindet auch das Erledigt der anderen: ein Feld je Termin, `ShareCodec.kt` › `operations` (seit Lauf 8, B-E5)
 - [major] Uhrzeit kurz vor dem Termin geändert: Der Termin heißt auf beiden Handys verschieden, Erledigen wirkt nicht mehr für beide, vorab gesetzte Haken gehen verloren, `Shared.kt` › `closing` (seit Lauf 8, B-E5)
-- [minor] Ein auf morgen verschobener Termin klingelt, obwohl die andere Person an dem Tag erledigt hat (seit Lauf 8, Frage 3)
+- [minor] Ein auf morgen verschobener Termin klingelt, obwohl die andere Person an dem Tag erledigt hat (seit Lauf 8, beschlossen: b3e-entwurf.md E-B3e-3)
 - [minor] Frist verschoben und zurückverschoben gilt drüben sofort als erledigt (seit Lauf 8, B-E5)
 - [minor] Mitgliederliste wird nur bei der Einladung geprüft; `number = 0` nach `PARTLY` schaltet den Rückschritt-Schutz ab (seit Lauf 8, B-E4)
 - [minor] Offline-Änderung von Montag überschreibt eine von Dienstag, wenn sie später gesendet wird; design.md 18.2 verspricht anderes (seit Lauf 8)
