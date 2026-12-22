@@ -55,6 +55,8 @@ import kotlinx.coroutines.launch
 class VoiceActivity : ComponentActivity() {
     companion object {
         private const val HEARD = "heard"
+        private const val FAILED = "failed"
+        private const val ON_DEVICE = "onDevice"
 
         fun intent(context: Context): Intent =
             Intent(context, VoiceActivity::class.java)
@@ -73,7 +75,7 @@ class VoiceActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        recognizer = AndroidRecognizer(this)
+        recognizer = AndroidRecognizer(this, wasOnDevice = savedInstanceState?.getBoolean(ON_DEVICE) == true)
         session = VoiceSession(recognizer) { state = it }
         recognizer.session = session
         setContent {
@@ -94,9 +96,11 @@ class VoiceActivity : ComponentActivity() {
             }
         }
         val heard = savedInstanceState?.getString(HEARD)
+        val failed = savedInstanceState?.getString(FAILED)
         when {
             // KRITISCH: rebuilt (turned, dark mode): what was said stays, and nothing records unasked.
             heard != null -> state = VoiceState.Heard(heard)
+            failed != null -> state = VoiceState.Failed(failed)
             allowed() -> listen()
             // The question for the microphone survives the rebuild; its answer still arrives.
             savedInstanceState != null -> needsPermission = true
@@ -112,12 +116,12 @@ class VoiceActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val heard = when (val s = state) {
-            is VoiceState.Listening -> s.text
-            is VoiceState.Heard -> s.text
-            is VoiceState.Failed -> ""
+        when (val s = state) {
+            is VoiceState.Listening -> if (s.text.isNotBlank()) outState.putString(HEARD, s.text)
+            is VoiceState.Heard -> outState.putString(HEARD, s.text)
+            is VoiceState.Failed -> outState.putString(FAILED, s.message)
         }
-        if (heard.isNotBlank()) outState.putString(HEARD, heard)
+        outState.putBoolean(ON_DEVICE, recognizer.onDevice)
     }
 
     private fun allowed() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

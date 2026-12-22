@@ -11,6 +11,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -60,6 +61,33 @@ class VoiceActivityTest {
             ShadowLooper.idleMainLooper()
             compose.onNodeWithText("Tee").assertExists()
             compose.onNodeWithText("Höre zu …").assertDoesNotExist()
+            compose.onNodeWithText("Erkennung auf dem Gerät").assertExists()
+        }
+    }
+
+    @Test
+    fun `nach dem Neuaufbau steht auch die Fehlermeldung noch da`() {
+        open().use { scenario ->
+            finishListening("")
+            repeat(2) { scenario.recreate() }
+            ShadowLooper.idleMainLooper()
+            compose.onNodeWithText("Nichts verstanden.").assertExists()
+            compose.onNodeWithText("Höre zu …").assertDoesNotExist()
+        }
+    }
+
+    // Robolectric beantwortet die Mikrofon-Frage selbst; dass die Antwort auf eine offene Frage nach dem
+    // Neuaufbau ankommt, leistet androidx und ist hier nicht geprüft.
+    @Test
+    fun `ohne Mikrofon gedreht fragt sie nicht noch einmal und hoert nach dem Erlauben zu`() {
+        shadowOf(context).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        open().use { scenario ->
+            scenario.recreate()
+            scenario.onActivity { assertNull(shadowOf(it).lastRequestedPermission) }
+            shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+            compose.onNodeWithText("Mikrofon erlauben").performClick()
+            ShadowLooper.idleMainLooper()
+            compose.onNodeWithText("Höre zu …").assertExists()
         }
     }
 
