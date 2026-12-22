@@ -335,6 +335,30 @@ class SharedEngineTest {
         }
     }
 
+    // KRITISCH: under the same deadline it stays done, whoever did it; only its windows are new.
+    @Test
+    fun `other windows for a done deadline ring for nobody`() = runTest {
+        val week = java.time.DayOfWeek.entries.toSet()
+        val old = Schedule.Deadline(LocalDateTime.of(2026, 10, 30, 12, 0), week, LocalTime.of(9, 0), LocalTime.of(17, 0), 60)
+        share(reminder(old))
+        anna.done()
+        anna.sync()
+        val new = old.copy(until = LocalTime.of(18, 0))
+        bernd.edit { it.copy(schedule = new) }
+        repeat(2) { listOf(bernd, anna).forEach { it.sync() } }
+        for (p in listOf(anna, bernd)) {
+            assertEquals(new, p.reminder().schedule)
+            assertNull(p.repo.openOccurrence(p.id))
+        }
+        // Not done yet it starts anew in the new windows on both phones.
+        val next = new.copy(due = LocalDateTime.of(2026, 10, 31, 12, 0))
+        anna.edit { it.copy(schedule = next) }
+        listOf(anna, bernd).forEach { it.sync() }
+        bernd.edit { it.copy(schedule = next.copy(until = LocalTime.of(16, 0))) }
+        repeat(2) { listOf(bernd, anna).forEach { it.sync() } }
+        for (p in listOf(anna, bernd)) assertTrue(p.open().isOpen)
+    }
+
     // KRITISCH: only what both have to do is shared; how hard the app pushes stays personal.
     @Test
     fun `title, why, schedule and points follow, personal settings stay`() = runTest {
@@ -518,6 +542,31 @@ class SharedEngineTest {
         assertEquals(at(29, 18), bernd.open().dueAt)
         assertEquals(at(28, 18), bernd.last().dueAt)
         assertTrue(bernd.last().resolvedAt!! < at(26, 18, 6))
+    }
+
+    // KRITISCH: "Nach Erledigung" counts from the completion. One that is still to come must not
+    // close one termin after the other.
+    @Test
+    fun `a completion a little ahead over midnight counts once its time has come`() = runTest {
+        share(reminder(Schedule.AfterDone(3, LocalTime.of(9, 0))))
+        time(at(26, 23, 58))
+        log.done[LocalDateTime.of(2026, 10, 26, 9, 0)] = anna to SharedDone(at(27, 0, 1))
+        val before = bernd.open().id
+        assertEquals(SharedOutcome.PARTLY, bernd.sync())
+        assertEquals(before, bernd.open().id)
+        time(at(27, 0, 5))
+        repeat(2) { assertEquals(SharedOutcome.APPLIED, bernd.sync()) }
+        assertEquals(before, bernd.last().id)
+        assertEquals(at(30, 9), bernd.open().dueAt)
+    }
+
+    @Test
+    fun `a completion in the far future changes nothing`() = runTest {
+        share(reminder(Schedule.AfterDone(3, LocalTime.of(9, 0))))
+        log.done[LocalDateTime.of(2026, 10, 20, 9, 0)] = anna to SharedDone(Instant.parse("2100-01-01T00:00:00Z"))
+        val before = bernd.open()
+        assertEquals(SharedOutcome.APPLIED, bernd.sync())
+        assertEquals(before, bernd.open())
     }
 
     @Test

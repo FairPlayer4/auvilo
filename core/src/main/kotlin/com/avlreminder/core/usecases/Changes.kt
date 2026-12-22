@@ -96,8 +96,12 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         val saved = reminder.copy(id = id)
         changed.forEach { repo.addPrepAnswer(it.copy(id = 0, reminderId = id, text = it.text?.trim(), at = now())) }
         changed.firstOrNull { it.question == Prep.READY }?.let { readyChanged(id, it) }
-        // A moved deadline starts anew in its windows, also when it was overdue or done.
-        if (moved && schedule is Schedule.Deadline) {
+        // A moved deadline starts anew in its windows, also when it was overdue or done. KRITISCH:
+        // not if the other person only changed the windows and it is done here already; both know
+        // it as done under its deadline, only this phone would ring again.
+        val done = shared && schedule is Schedule.Deadline && (stored?.schedule as? Schedule.Deadline)?.due == schedule.due &&
+            repo.openOccurrence(id) == null && repo.lastResolved(id)?.isOwnDone == true
+        if (moved && !done && schedule is Schedule.Deadline) {
             repo.openOccurrence(id)?.let { scheduler.close(saved, it, Action.Skip(SkipReasons.SCHEDULE_CHANGED)) }
             val due = Deadlines.firstDue(schedule, now(), zone)
             val created = repo.saveOccurrence(Occurrence(reminderId = id, dueAt = due))
