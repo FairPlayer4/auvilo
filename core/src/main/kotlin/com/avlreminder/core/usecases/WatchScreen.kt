@@ -1,5 +1,6 @@
 package com.avlreminder.core.usecases
 
+import com.avlreminder.core.rules.AlertSettings
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -82,8 +83,10 @@ object WatchScreen {
     fun next(state: WatchState, zone: ZoneId): String =
         state.next?.let { "Als Nächstes: ${it.title} · ${time(it.at, zone)}" } ?: NOTHING
 
-    /** "Notaus bis 23:00" while all alarms are paused (PS7). */
-    fun paused(state: WatchState, zone: ZoneId): String? = state.pausedUntil?.let { "Notaus bis ${time(it, zone)}" }
+    /** "Notaus bis 23:00" while all alarms are paused (PS7), or that they stay off until switched on. */
+    fun paused(state: WatchState, zone: ZoneId): String? = state.pausedUntil?.let {
+        if (it == AlertSettings.PAUSED_FOR_GOOD) "Notaus, bis du ihn am Handy ausschaltest" else "Notaus bis ${time(it, zone)}"
+    }
 
     /** After "Abbruch" on the watch it offers "Rückgängig" until then. */
     fun undoUntil(abortedAt: Instant): Instant = abortedAt.plusMillis(Watch.UNDO_MS)
