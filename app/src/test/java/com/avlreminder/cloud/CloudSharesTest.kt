@@ -33,6 +33,7 @@ import com.avlreminder.protokoll.LokalerStand
 import com.avlreminder.protokoll.PersonenServer
 import com.avlreminder.protokoll.Schluesselbund
 import com.avlreminder.protokoll.SicherungsAblage
+import com.avlreminder.protokoll.attrappen.FreigabenImSpeicher
 import com.avlreminder.verbindung.AnmeldungAbgelehnt
 import com.avlreminder.verbindung.Sitzung
 import kotlinx.coroutines.async
@@ -69,7 +70,7 @@ class CloudSharesTest {
     /** One store for both phones (the app has one per process); [Phone.use] puts the session of the phone in. */
     private val store = CloudStore(context)
     private val people = FakePeople()
-    private val server = FakeShareServer()
+    private val server = FreigabenImSpeicher()
     private val phones = mutableListOf<Phone>()
 
     private inner class Phone(val name: String, digit: String, private val xwing: FakeXwing? = FakeXwing()) : CloudServer {
@@ -157,6 +158,12 @@ class CloudSharesTest {
             return shares.accept(id)
         }
 
+        /** What the app does not offer (B4): another member in [share]. */
+        suspend fun letIn(other: Phone, share: String) {
+            use()
+            identity.sharing(this, session, own)!!.aufnehmen(share, identity.contactBundle(this, session, other.account)!!)
+        }
+
         suspend fun view() = shares.view.first()
         suspend fun row() = db.shares().of(account).single()
         suspend fun reminder() = repo.reminders().single()
@@ -175,7 +182,7 @@ class CloudSharesTest {
         override fun deviceLog() = log
         override fun people(): PersonenServer = people
         override fun xwingKeys() = xwingKeys
-        override fun shares() = server.of(account).let { s ->
+        override fun shares() = server.fuer(account).let { s ->
             object : FreigabenServer by s {
                 override suspend fun umschlaegeHolen(freigabeId: String) = s.umschlaegeHolen(freigabeId).also { meanwhile?.let { m -> meanwhile = null; m() } }
             }
@@ -277,10 +284,10 @@ class CloudSharesTest {
         stranger.publish()
         stranger.scan(kevin)
         assertNull(stranger.share(stranger.sim.create(bathroom), kevin))
-        server.requests.clear()
+        server.aufrufe.clear()
         kevin.sync()
         assertTrue(kevin.view().invitations.isEmpty() && kevin.shown.isEmpty())
-        assertEquals(listOf("auflisten"), server.requests.map { it.second })
+        assertEquals(listOf("auflisten"), server.aufrufe.map { it.second })
     }
 
     // A one-off that is over: says so, and the invitation stays to be declined.
@@ -401,15 +408,15 @@ class CloudSharesTest {
         val (id, annas) = shared()
         time(at(26, 18, 5))
         kevin.done(id)
-        server.error = IOException("kein Netz")
+        server.fail(IOException("kein Netz"))
         kevin.sync()
         kevin.planned.clear()
         kevin.shares.changed()
         assertTrue("now" in kevin.planned)
-        server.error = null
-        server.requests.clear()
+        server.fail(null)
+        server.aufrufe.clear()
         kevin.sync()
-        assertEquals(1, server.requests.count { it.second == "anhaengen" })
+        assertEquals(1, server.aufrufe.count { it.second == "anhaengen" })
         anna.sync()
         assertEquals(at(27, 18), anna.sim.open(annas).dueAt)
         kevin.planned.clear()
@@ -425,12 +432,11 @@ class CloudSharesTest {
         val (id, annas) = shared(bathroom.copy(checklist = listOf(ChecklistItem(title = "Spiegel"))))
         time(at(26, 18, 5))
         kevin.done(id)
-        server.failing = "anhaengen"
-        server.error = FreigabenGrenze()
+        server.fail(FreigabenGrenze(), "anhaengen")
         val before = kevin.sim.commands
         kevin.sync()
         assertEquals(before, kevin.sim.commands)
-        server.error = null
+        server.fail(null)
         kevin.sync()
         anna.sync()
         assertEquals(at(27, 18), anna.sim.open(annas).dueAt)
@@ -504,19 +510,19 @@ class CloudSharesTest {
         shared()
         kevin.sync()
         anna.sync()
-        server.requests.clear()
+        server.aufrufe.clear()
         kevin.sync()
         anna.sync()
-        assertEquals(listOf("auflisten", "auflisten"), server.requests.map { it.second })
+        assertEquals(listOf("auflisten", "auflisten"), server.aufrufe.map { it.second })
     }
 
     // KRITISCH: whoever shares nothing sends nothing; nor does anyone switched off or signed out.
     @Test
     fun withoutContactsOrSwitchedOffNothingTouchesTheNetwork() = runBlocking {
         kevin.sync()
-        assertTrue(server.requests.isEmpty())
+        assertTrue(server.aufrufe.isEmpty())
         val (id, _) = shared()
-        server.requests.clear()
+        server.aufrufe.clear()
         store.setEnabled(false)
         kevin.shares.sync()
         assertNotNull(kevin.shares.share(id, anna.account))
@@ -525,7 +531,7 @@ class CloudSharesTest {
         kevin.shares.sync()
         store.clear()
         kevin.shares.sync()
-        assertTrue(server.requests.isEmpty())
+        assertTrue(server.aufrufe.isEmpty())
     }
 
     @Test
@@ -545,16 +551,16 @@ class CloudSharesTest {
     fun itWaitsForARunningStep() = runBlocking {
         shared()
         kevin.use()
-        server.requests.clear()
+        server.aufrufe.clear()
         kevin.line.lock()
         val job = async { kevin.shares.sync() }
         delay(300)
-        assertTrue(server.requests.isEmpty())
+        assertTrue(server.aufrufe.isEmpty())
         // Signed out meanwhile: nothing is sent any more.
         store.clear()
         kevin.line.unlock()
         job.await()
-        assertTrue(server.requests.isEmpty())
+        assertTrue(server.aufrufe.isEmpty())
         assertNull(store.lesen())
     }
 
@@ -566,16 +572,16 @@ class CloudSharesTest {
         meet()
         val place = kevin.sim.place(Place(name = "Zuhause", lat = 50.0, lon = 8.0, radiusMeters = 150))
         val id = kevin.sim.create(bathroom.copy(arrival = Arrival(place, WhenAway.DROP)))
-        server.requests.clear()
+        server.aufrufe.clear()
         assertTrue(kevin.share(id, anna)!!.contains("Ort"))
-        assertTrue(server.requests.isEmpty() && server.shares.isEmpty())
+        assertTrue(server.aufrufe.isEmpty() && server.freigaben.isEmpty())
     }
 
     @Test
     fun aSharedReminderIsNotSharedTwice() = runBlocking {
         val (id, _) = shared()
         assertEquals("Dieser Reminder ist schon geteilt.", kevin.share(id, anna))
-        assertEquals(1, server.shares.size)
+        assertEquals(1, server.freigaben.size)
     }
 
     // Deleted here it stays with the other person and does not come back as an invitation.
@@ -599,15 +605,15 @@ class CloudSharesTest {
     @Test
     fun aGapInTheLogStopsTheComparisonAndShowsIt() = runBlocking {
         val (id, annas) = shared()
-        val share = server.shares.values.single()
-        val whole = share.log
+        val share = server.freigaben.values.single()
+        val whole = share.log.toList()
         kevin.sim.engine.save(kevin.reminder().copy(title = "Geheim 1"))
         kevin.sync()
         val left = share.log.last()
         kevin.sim.engine.save(kevin.reminder().copy(title = "Geheim 2"))
         kevin.sync()
-        val complete = share.log
-        share.log = complete - left
+        val complete = share.log.toList()
+        share.show(complete - left)
         anna.sync()
         assertEquals(ShareProblem.LOG, anna.view().byReminder.getValue(annas).problem)
         assertEquals("Bad putzen", anna.reminder().title)
@@ -618,12 +624,12 @@ class CloudSharesTest {
         assertEquals(1, anna.eventIds().count { it == "freigabe_gestoert" })
 
         // Fitting again, it goes on by itself.
-        share.log = complete
+        share.show(complete)
         anna.sync()
         assertNull(anna.view().byReminder.getValue(annas).problem)
         assertEquals("Geheim 2", anna.reminder().title)
         // Everything back to an older state: noticed as well.
-        share.log = whole
+        share.show(whole)
         kevin.sync()
         assertEquals(ShareProblem.LOG, kevin.view().byReminder.getValue(id).problem)
     }
@@ -633,7 +639,7 @@ class CloudSharesTest {
     fun goneOnTheServerItGoesOnHereAndCanBeSharedAgain() = runBlocking {
         val (id, _) = shared()
         // As the server does it: only the person leaves, the share and its log stay.
-        server.shares.replaceAll { _, s -> FakeShareServer.Share(s.members - anna.account, s.envelopes, s.log) }
+        server.kontoLoeschen(anna.account)
         kevin.sync()
         assertEquals(ShareProblem.GONE, kevin.view().byReminder.getValue(id).problem)
         assertNotNull(kevin.sim.open(id))
@@ -649,8 +655,8 @@ class CloudSharesTest {
         shared()
         val second = kevin.sim.create(bathroom.copy(title = "Küche"))
         assertNull(kevin.share(second, anna))
-        val first = server.shares.values.first()
-        first.log = first.log.drop(1)
+        val first = server.freigaben.values.first()
+        first.show(first.log.drop(1))
         anna.sync()
         assertEquals(listOf("Küche"), anna.view().invitations.map { it.title })
     }
@@ -671,16 +677,16 @@ class CloudSharesTest {
         kevin.identity.deleteContact(anna.account)
         assertEquals(SharedWith("der anderen Person", active = false), kevin.view().byReminder[id])
         assertNotNull(kevin.sim.open(id))
-        server.requests.clear()
+        server.aufrufe.clear()
         kevin.sync()
-        assertTrue(server.requests.isEmpty())
+        assertTrue(server.aufrufe.isEmpty())
     }
 
     // KRITISCH: the server ended the sign-in: the app must hear of it (A-13).
     @Test
     fun aRejectedSignInReachesTheApp() = runBlocking {
         shared()
-        server.error = AnmeldungAbgelehnt()
+        server.fail(AnmeldungAbgelehnt())
         kevin.sync()
         assertEquals(listOf(CloudStep.SHARE_SYNC), kevin.rejections)
     }
@@ -689,7 +695,7 @@ class CloudSharesTest {
     @Test
     fun noContentsInTheLogs() = runBlocking {
         val (id, _) = shared(bathroom.copy(checklist = listOf(ChecklistItem(title = "Spiegel"))))
-        server.shares.values.single().let { it.log = it.log.drop(2) }
+        server.freigaben.values.single().let { it.show(it.log.drop(2)) }
         kevin.sync()
         anna.sync()
         kevin.sim.engine.delete(id)
@@ -699,5 +705,55 @@ class CloudSharesTest {
             assertTrue(all.isNotEmpty())
             for (secret in listOf("Bad putzen", "Besuch", "Spiegel", "Anna", "Kevin")) assertFalse("$secret in: $all", secret in all)
         }
+    }
+
+    // KRITISCH (backend E-B3e-6): the phone has read it, a running session kept it from taking all
+    // over, and then the server shows less. That must be noticed also after such a half comparison.
+    @Test
+    fun aShorterLogIsNoticedAfterAComparisonThatDidNotTakeOverEverything() = runBlocking {
+        val (_, annas) = shared()
+        val share = server.freigaben.values.single()
+        val before = share.log.toList()
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Neu"))
+        kevin.sync()
+        anna.sync()
+        // What the comparison with SharedOutcome.PARTLY leaves behind.
+        anna.db.shares().update(anna.row().copy(number = 0))
+        share.show(before)
+        anna.sync()
+        assertEquals(ShareProblem.LOG, anna.view().byReminder.getValue(annas).problem)
+    }
+
+    // KRITISCH (backend E-B3e-6): Kevin's phone (or somebody with it) lets a third person in. Anna
+    // shared with Kevin only: nothing more is taken over or sent, and she sees it.
+    @Test
+    fun aThirdPersonInTheLogStopsTheComparison() = runBlocking {
+        val (_, annas) = shared()
+        val carl = Phone("Carl", "c")
+        carl.publish()
+        kevin.scan(carl)
+        kevin.letIn(carl, server.freigaben.keys.single())
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Zu dritt"))
+        kevin.sync()
+        val sent = server.freigaben.values.single().log.size
+        anna.sim.engine.save(anna.reminder().copy(title = "Nur für Kevin"))
+        anna.sync()
+        assertEquals(ShareProblem.LOG, anna.view().byReminder.getValue(annas).problem)
+        assertEquals("Nur für Kevin", anna.reminder().title)
+        assertEquals(sent, server.freigaben.values.single().log.size)
+    }
+
+    // The person who invited deleted their account: nobody is left to share with.
+    @Test
+    fun anInvitationEndsWithTheAccountOfThePersonWhoInvited() = runBlocking {
+        meet()
+        val id = kevin.sim.create(bathroom)
+        assertNull(kevin.share(id, anna))
+        anna.sync()
+        assertEquals(1, anna.view().invitations.size)
+        server.kontoLoeschen(kevin.account)
+        anna.sync()
+        assertTrue(anna.view().invitations.isEmpty())
+        assertEquals(ShareState.ENDED, anna.row().state)
     }
 }

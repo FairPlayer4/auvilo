@@ -155,6 +155,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
+    // The server of the shares in memory, held to the real one by a contract test (backend E-B3e-9).
+    testImplementation(testFixtures("com.avlreminder.client:protokoll"))
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("androidx.test:core:1.7.0")
     testImplementation("androidx.test.ext:junit:1.3.0")

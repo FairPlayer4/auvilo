@@ -3,27 +3,22 @@ package com.avlreminder.cloud
 import com.avlreminder.protokoll.BuendelVersionVeraltet
 import com.avlreminder.protokoll.EigeneOperation
 import com.avlreminder.protokoll.EigeneOperationenAblage
-import com.avlreminder.protokoll.FreigabeNichtGefunden
-import com.avlreminder.protokoll.FreigabeStand
-import com.avlreminder.protokoll.FreigabenServer
 import com.avlreminder.protokoll.GeraeteLogServer
 import com.avlreminder.protokoll.LogNummerVergeben
 import com.avlreminder.protokoll.Logstand
 import com.avlreminder.protokoll.LogstandAblage
-import com.avlreminder.protokoll.NeueOperation
 import com.avlreminder.protokoll.PersonenServer
 import com.avlreminder.protokoll.ServerOperation
 import com.avlreminder.protokoll.XwingPlattform
 import com.avlreminder.protokoll.XwingSchluesselServer
 import com.avlreminder.protokoll.XwingSchluesselVorhanden
 import com.avlreminder.protokoll.XwingVerfahren
+import com.avlreminder.protokoll.attrappen.FreigabenImSpeicher
 import com.avlreminder.schnittstelle.v1.Buendel
 import com.avlreminder.schnittstelle.v1.BuendelInhalt
 import com.avlreminder.schnittstelle.v1.GeraeteLogArt
 import com.avlreminder.schnittstelle.v1.GeraeteLogEintrag
 import com.avlreminder.schnittstelle.v1.GeraeteLogInhalt
-import com.avlreminder.schnittstelle.v1.Umschlag
-import com.avlreminder.schnittstelle.v1.UmschlagInhalt
 import com.google.crypto.tink.HybridDecrypt
 import com.google.crypto.tink.HybridEncrypt
 import com.google.crypto.tink.InsecureSecretKeyAccess
@@ -144,70 +139,19 @@ class FakeXwing : XwingPlattform {
     }
 }
 
-/**
- * The shares of all accounts, with the rules of the server (backend `dienst/teilen.go`) as far as
- * the phone notices them: only members, an envelope for each, a log with running numbers.
- * [of] is the server as one account sees it.
- */
-class FakeShareServer {
-    class Share(val members: List<String>, val envelopes: List<Umschlag>, var log: List<ServerOperation> = emptyList())
-
-    val shares = linkedMapOf<String, Share>()
-
-    /** Every request, in order: account and method. */
-    val requests = mutableListOf<Pair<String, String>>()
-
-    /** Thrown by every call while set (no network), or only by [failing]. */
-    var error: Throwable? = null
-    var failing: String? = null
-
-    fun of(account: String): FreigabenServer = object : FreigabenServer {
-        private fun called(method: String) {
-            requests += account to method
-            if (failing == null || failing == method) error?.let { throw it }
-        }
-
-        private fun share(id: String) = shares[id]?.takeIf { account in it.members } ?: throw FreigabeNichtGefunden(id)
-
-        private fun append(share: Share, op: NeueOperation): Long {
-            check(op.chiffrat.size <= 16 shl 10) { "operation too large: ${op.chiffrat.size}" }
-            val number = (share.log.maxOfOrNull { it.nummer } ?: 0) + 1
-            share.log += ServerOperation(number, op.operationId, account, op.chiffrat)
-            return number
-        }
-
-        override suspend fun anlegen(freigabeId: String, mitglieder: List<String>, umschlaege: List<Umschlag>, erste: NeueOperation) {
-            called("anlegen")
-            check(freigabeId !in shares && mitglieder.first() == account)
-            shares[freigabeId] = Share(mitglieder, umschlaege).also { append(it, erste) }
-        }
-
-        override suspend fun auflisten(): List<FreigabeStand> {
-            called("auflisten")
-            return shares.filter { account in it.value.members }.map { (id, s) -> FreigabeStand(id, s.members, s.log.maxOf { it.nummer }) }
-        }
-
-        override suspend fun mitgliedHinzufuegen(freigabeId: String, kontoId: String, umschlag: Umschlag, operation: NeueOperation) = error("B4")
-        override suspend fun umschlagAblegen(freigabeId: String, umschlag: Umschlag) = error("B4")
-
-        override suspend fun umschlaegeHolen(freigabeId: String): List<Umschlag> {
-            called("umschlaegeHolen")
-            return share(freigabeId).envelopes.filter { UmschlagInhalt.parseFrom(it.inhalt).empfaenger == account }
-        }
-
-        override suspend fun anhaengen(freigabeId: String, operation: NeueOperation): Long {
-            called("anhaengen")
-            return append(share(freigabeId), operation)
-        }
-
-        override suspend fun operationenHolen(freigabeId: String, ab: Long): List<ServerOperation> {
-            called("operationenHolen")
-            return share(freigabeId).log.filter { it.nummer >= ab }.take(100)
-        }
-    }
+/** A server that shows another log than it keeps. */
+fun FreigabenImSpeicher.Freigabe.show(ops: List<ServerOperation>) {
+    val all = ops.toList()
+    log.clear()
+    log += all
 }
 
-/** The last own operations in memory, like `OwnOperationsFile`. */
+/** Every call fails, or only [method], before anything happens; null: the server is well again. */
+fun FreigabenImSpeicher.fail(error: Throwable?, method: String? = null) {
+    vorher = { _, called -> error.takeIf { method == null || method == called } }
+}
+
+/** The last own operations in memory, with the numbers seen, like `OwnOperationsFile`. */
 class MemoryOwnOperations : EigeneOperationenAblage {
     val last = mutableMapOf<String, EigeneOperation>()
 
@@ -215,5 +159,13 @@ class MemoryOwnOperations : EigeneOperationenAblage {
 
     override fun speichern(freigabeId: String, letzte: EigeneOperation) {
         last[freigabeId] = letzte
+    }
+
+    val seen = mutableMapOf<String, Long>()
+
+    override fun gesehen(freigabeId: String) = seen[freigabeId] ?: 0
+
+    override fun gesehenSpeichern(freigabeId: String, nummer: Long) {
+        seen[freigabeId] = nummer
     }
 }

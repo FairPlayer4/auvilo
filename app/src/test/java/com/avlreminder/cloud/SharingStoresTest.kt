@@ -83,6 +83,17 @@ class SharingStoresTest {
         assertNull("another account", OwnOperationsFile(tmp.root, "konto-2").laden("s1"))
     }
 
+    // KRITISCH (backend E-B3e-6): both live in one file; remembering one must not forget the other.
+    @Test
+    fun theHighestNumberSeenComesBackNextToTheOwnOperation() {
+        val own = EigeneOperation(4, "op-4")
+        OwnOperationsFile(tmp.root, "konto-1").run { gesehenSpeichern("s1", 7); speichern("s1", own); gesehenSpeichern("s2", 2) }
+        val file = OwnOperationsFile(tmp.root, "konto-1")
+        assertEquals(listOf(7L, 2L, 0L), listOf(file.gesehen("s1"), file.gesehen("s2"), file.gesehen("s3")))
+        assertEquals(own, file.laden("s1"))
+        assertEquals("another account", 0L, OwnOperationsFile(tmp.root, "konto-2").gesehen("s1"))
+    }
+
     // ---- ContactStore ----
 
     /** A person's bundle as the server holds it, checked later against [person]'s fingerprint. */

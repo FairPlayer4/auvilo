@@ -44,6 +44,7 @@ import com.avlreminder.protokoll.SicherungsStand
 import com.avlreminder.protokoll.Sicherungskopf
 import com.avlreminder.protokoll.VersionVeraltet
 import com.avlreminder.protokoll.Wiederherstellungsschluessel
+import com.avlreminder.protokoll.attrappen.FreigabenImSpeicher
 import com.avlreminder.verbindung.Angemeldet
 import com.avlreminder.verbindung.AnmeldungAbgelehnt
 import com.avlreminder.verbindung.KontoNichtFreigegeben
@@ -241,7 +242,7 @@ class CloudBackupTest {
         override fun deviceLog() = deviceLog
         override fun people() = people
         override fun xwingKeys() = xwingKeys
-        override fun shares() = FakeShareServer().of(account)
+        override fun shares() = FreigabenImSpeicher().fuer(account)
         override suspend fun unlockedDevices(token: String) = serverUnlocked
     }
 

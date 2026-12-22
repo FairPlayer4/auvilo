@@ -177,7 +177,8 @@ class CloudShares(
         for (row in rows) {
             when (row.state) {
                 ShareState.ACTIVE -> each(row) { compare(row, there[row.share] ?: throw FreigabeNichtGefunden(row.share), sharing) }
-                ShareState.INVITED -> if (row.share !in there) ended(row)
+                // Gone, or the person who invited deleted their account: nobody is left to share with.
+                ShareState.INVITED -> if (row.partner !in there[row.share]?.mitglieder.orEmpty()) ended(row)
                 ShareState.DECLINED, ShareState.ENDED -> Unit
             }
         }
@@ -216,8 +217,8 @@ class CloudShares(
         val reminderId = row.reminderId!!
         // The other person deleted their account: the server keeps the share for the one who is left.
         if (stand.mitglieder.none { it != sharing.account }) throw FreigabeNichtGefunden(row.share)
-        // KRITISCH: The server had more operations before: it hides some (backend B3-5).
-        if (stand.letzteNummer < row.number) return problem(row, ShareProblem.LOG, null)
+        // KRITISCH: whom the person shared with; anybody else in the signed log disturbs it (E-B3e-6).
+        val partner = setOf(row.partner)
         var base = row.base
         repeat(TRIES) {
             val here = engine.withEngine { it.shared(reminderId) } ?: return ended(row)
@@ -226,18 +227,17 @@ class CloudShares(
             val local = engine.withEngine { it.prepareShared(reminderId, newId = newId) } ?: return ended(row)
             val changes = Shared.changes(base?.let(ShareCodec::read), local)
             // Only taking something back needs the state before.
-            val before = if (changes.any(::takesBack)) shares.oeffnen(row.share).checked() else null
+            val before = if (changes.any(::takesBack)) shares.oeffnen(row.share, partner).checked() else null
             val operations = ShareCodec.operations(changes, before?.inhalt, sharing.account) { list, id -> shares.entfernen(before!!, list, id) }
-            for (o in operations) shares.aendern(row.share, o)
+            for (o in operations) shares.aendern(row.share, o, partner)
             // KRITISCH: remembered right away, not only when all is taken over: what is taken back
             // before that would otherwise never be sent, and a break here would send it all again.
             val sent = ShareCodec.write(local.state)
             if (operations.isNotEmpty()) dao.sent(row.id, sent)
             base = sent
 
-            val now = shares.oeffnen(row.share).checked()
+            val now = shares.oeffnen(row.share, partner).checked()
             val last = (now.operationen.map { it.nummer } + now.nichtLesbar.map { it.nummer }).max()
-            if (last < row.number) return problem(row, ShareProblem.LOG, null)
             val remote = ShareCodec.remote(now.inhalt, sharing.account, local.state)
             val outcome = engine.withEngine {
                 it.applyShared(reminderId, local.state, remote) { after, outcome ->
@@ -295,8 +295,9 @@ class CloudShares(
             val shares = identity.sharing(server, session, own(session.kontoId)) ?: return@online NOT_READY
             engine.withEngine { it.prepareShared(reminderId, first = true, newId = newId) } ?: return@online "Reminder nicht gefunden"
             // E-B3d-5: the best both can do; classic shows a hint at the reminder.
-            val classic = !(shares.kannXwing && bundle.kannXwing)
-            val id = shares.anlegen(listOf(bundle), if (classic) Stufe.STUFE_KLASSISCH else Stufe.STUFE_XWING)
+            val level = shares.besteStufe(listOf(bundle))
+            val classic = level == Stufe.STUFE_KLASSISCH
+            val id = shares.anlegen(listOf(bundle), level)
             before?.let { ended(it) }
             dao.insert(
                 ShareEntity(
@@ -319,19 +320,20 @@ class CloudShares(
     /**
      * A share this phone does not know: an invitation, if a contact made it for the two of us.
      *
-     * KRITISCH: Members and creator count as the signed log names them, not as the server lists
-     * them; nobody else than a scanned contact can put something on this phone's screen.
+     * KRITISCH: `Freigaben.einladung` decides (backend E-B3e-6): by the signed log, not by the
+     * server's list; nobody else than a scanned contact can put something on this phone's screen.
      */
     private suspend fun invited(stand: FreigabeStand, sharing: Sharing) {
-        val partner = stand.mitglieder.singleOrNull { it != sharing.account } ?: return
-        if (partner !in identity.contactAccounts()) return
-        val open = (sharing.get() ?: return).oeffnen(stand.freigabeId).checked()
-        if (open.verwaltung.mitglieder.toSet() != setOf(sharing.account, partner)) return
+        // Saves preparing the keys for what cannot be one.
+        if (stand.mitglieder.none { it in identity.contactAccounts() }) return
+        val invitation = (sharing.get() ?: return).einladung(stand) ?: return
+        val partner = invitation.partner
+        val open = invitation.freigabe
         val row = ShareEntity(
             share = stand.freigabeId, account = sharing.account, partner = partner, state = ShareState.INVITED,
             classic = open.verwaltung.stufe == Stufe.STUFE_KLASSISCH, createdAt = clock(),
         )
-        if (open.operationen.first().absender != partner) {
+        if (invitation.selbstAngelegt) {
             // Shared from here, but the reminder is not on this phone (an older backup was restored).
             dao.insert(row.copy(state = ShareState.ENDED))
             return
@@ -356,7 +358,7 @@ class CloudShares(
             val row = dao.byId(id)?.takeIf { it.state == ShareState.INVITED } ?: return@online "Diese Einladung gibt es nicht mehr."
             if (row.account != session.kontoId) return@online "Diese Einladung gehört zu einem anderen Konto."
             val shares = identity.sharing(server, session, own(session.kontoId)) ?: return@online NOT_READY
-            val remote = ShareCodec.remote(shares.oeffnen(row.share).checked().inhalt, session.kontoId, null)
+            val remote = ShareCodec.remote(shares.oeffnen(row.share, setOf(row.partner)).checked().inhalt, session.kontoId, null)
             val title = remote.title
             val takt = remote.schedule
             if (title == null || takt == null) return@online "Die Einladung lässt sich nicht lesen. Vielleicht hilft eine neuere App-Version."

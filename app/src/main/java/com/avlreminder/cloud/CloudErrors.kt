@@ -8,6 +8,7 @@ import com.avlreminder.protokoll.FreigabeNichtGefunden
 import com.avlreminder.protokoll.FreigabeUngueltig
 import com.avlreminder.protokoll.FreigabenGrenze
 import com.avlreminder.protokoll.HerabstufungNoetig
+import com.avlreminder.protokoll.KontaktOhneXwing
 import com.avlreminder.protokoll.LogGestoert
 import com.avlreminder.protokoll.UmschlagNichtErlaubt
 import com.avlreminder.protokoll.UmschlagUngueltig
@@ -104,6 +105,8 @@ object CloudErrors {
         // as the person. Nothing is stored.
         is BuendelUngueltig -> "Der Schlüssel auf dem Server passt nicht zum gescannten Code. Nichts gespeichert; bitte erneut scannen."
         is BuendelRueckschritt -> "Der Server liefert einen älteren Schlüssel dieser Person, als dieses Gerät kennt. Nichts geändert."
+        // E-B3e-7: nobody's fault; until the app asks for consent, nothing is shared.
+        is KontaktOhneXwing -> "Das Handy dieser Person kann den Post-Quanten-Schutz nicht mehr. Teilen geht mit ihr gerade nicht."
         is LogUngueltig, is LogRueckschritt -> "Die Geräteliste vom Server passt nicht zu dem, was dieses Gerät kennt. Bitte eine Diagnose senden."
         is LogNummerVergeben, is BuendelVersionVeraltet -> "Ein anderes Gerät hat gerade dasselbe geändert. Später erneut versuchen."
         is FreigabenGrenze -> "Das Limit für geteilte Reminder ist erreicht. Morgen erneut versuchen."
@@ -134,7 +137,7 @@ object CloudErrors {
 enum class FailureKind {
     GOOGLE, REJECTED, NOT_ALLOWED, LOCKED, SIGNED_OUT, NOT_UNLOCKED, SETUP_CANCELLED, OTHER_ACCOUNT, TOO_LARGE, DAILY_LIMIT,
     OLDER_BACKUP, CHANGED_MEANWHILE, NEWER_SCHEMA, DIAGNOSIS_NOT_ALLOWED, DELETION_DUE, SERVER, NETWORK, DAMAGED, BUSY,
-    CONTACT_CODE, NO_BUNDLE, BUNDLE_INVALID, DEVICE_LOG, SHARE_LIMIT, SHARE_GONE, SHARE_LOG, SHARE_XWING, OTHER;
+    CONTACT_CODE, NO_BUNDLE, BUNDLE_INVALID, DEVICE_LOG, SHARE_LIMIT, SHARE_GONE, SHARE_LOG, SHARE_XWING, CONTACT_CLASSIC, OTHER;
 
     companion object {
         fun of(e: Throwable) = when (e) {
@@ -158,6 +161,7 @@ enum class FailureKind {
             is FreigabeNichtGefunden -> SHARE_GONE
             is LogGestoert, is UmschlagUngueltig, is UmschlagNichtErlaubt, is FreigabeUngueltig -> SHARE_LOG
             is HerabstufungNoetig -> SHARE_XWING
+            is KontaktOhneXwing -> CONTACT_CLASSIC
             is NeueresSchema, is NewerDatabase -> NEWER_SCHEMA
             is DamagedBackup, is DamagedDatabase, is EntschluesselnFehlgeschlagen -> DAMAGED
             is RestoreBusy -> BUSY

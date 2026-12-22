@@ -1144,8 +1144,8 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
   Öffnen von *Teilen*. Nur ein freigeschaltetes Gerät mit hochgeladenem Schlüssel-Backup
   schreibt. Beim Abmelden kommt zuerst „gesperrt“ ins Geräte-Log; ohne Log sperrt der
   Server trotzdem.
-- Geprüfter Stand des Geräte-Logs: `backend/geraetelog.json`; letzte eigene Operationen:
-  `backend/freigaben.json`. Beide liegen neben den Schlüsseln, nie in der Sicherung, und
+- Geprüfter Stand des Geräte-Logs: `backend/geraetelog.json`; letzte eigene
+  Operationen und höchste gesehene Nummer je Freigabe: `backend/freigaben.json`. Beide liegen neben den Schlüsseln, nie in der Sicherung, und
   gehen mit dem Zurücksetzen. Eine Abweichung ergibt `log_abweichung` und einen Hinweis
   unter *Cloud*; ein eben erst freigeschaltetes Gerät kann kurz so erscheinen.
 - *Einstellungen → Cloud → Teilen*: **Mein Code** (QR und Fingerabdruck) und **Kontakt
@@ -1159,7 +1159,8 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
   was geteilt wird. Vorher muss gespeichert sein.
 - **Einladung:** Benachrichtigung (Kanal *Geteilte Reminder*) und Karte oben in *Heute* und
   *Reminder* mit *Annehmen* und *Ablehnen*. Nur ein gescannter Kontakt kann einladen; Ersteller
-  und Mitglieder zählen, wie das signierte Log sie nennt. Erst *Annehmen* legt den Reminder
+  und Mitglieder zählen, wie das signierte Log sie nennt (`Freigaben.einladung` im Backend,
+  E-B3e-6; `TrustRuleTest` hält solche Prüfungen aus der App heraus). Erst *Annehmen* legt den Reminder
   an, mit eigenen Standardwerten. *Ablehnen* gilt nur hier, die andere Person erfährt es
   nicht.
 - **Hinweise** am Reminder (`ShareTexts`): mit wem geteilt, klassische Stufe ohne
@@ -1191,9 +1192,10 @@ sie.
 
 ### 18.8 Tests
 `SharedTest`, `SharedEngineTest` (zwei Engines), `CloudSharesTest` (zwei Handys mit eigener
-Datenbank und echter Verschlüsselung gegen `FakeShareServer`), `ShareCodecTest`,
+Datenbank und echter Verschlüsselung gegen `FreigabenImSpeicher` aus dem Backend, das
+derselbe Vertragstest prüft wie den Server), `TrustRuleTest`, `ShareCodecTest`,
 `ShareUiTest`, `CloudWorkerTest`, `SharingStoresTest`, `SharingUiTest`, `QrCodesTest`,
-`MigrationTest`; Mutanten M34–M67. Offen **[P]**: geraetetest.md K50–K55 (QR mit dem Zweitkonto, Alarm
+`MigrationTest`; Mutanten M34–M67, M73, M74. Offen **[P]**: geraetetest.md K50–K55 (QR mit dem Zweitkonto, Alarm
 verstummt nach dem Erledigen auf der anderen Seite, S24 ↔ Test-Client).
 
 ## Entwurf V1.4a3 – Checkliste als Vorrat für Sitzungen
