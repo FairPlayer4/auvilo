@@ -45,24 +45,28 @@ class ContactStore(private val db: AvlDatabase, private val now: () -> Instant =
 
     fun observe(): Flow<List<Contact>> = dao.observe().map { list -> list.map(::contact) }
 
+    /** The contacts whose stored bundle still checks out, by account; a damaged one is left out. */
+    fun bundles(): Map<String, Personenbuendel> = dao.all().mapNotNull { e -> bundle(e)?.let { e.account to it } }.toMap()
+
     fun rename(account: String, name: String) {
         dao.rename(account, name)
     }
 
-    fun delete(account: String) {
+    /** Reminders shared with the person stay here, but are no longer compared. */
+    fun delete(account: String) = db.runInTransaction {
         dao.delete(account)
+        db.shares().endWith(account)
     }
 
-    private fun contact(e: ContactEntity): Contact {
-        val bundle = try {
-            Personenbuendel.pruefen(Buendel.parseFrom(e.bundle), e.account, Fingerabdruck.ausText(e.fingerprint))
-        } catch (_: BuendelUngueltig) {
-            null
-        } catch (_: InvalidProtocolBufferException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-        return Contact(e.account, e.name, e.fingerprint, bundle?.kannXwing)
+    private fun contact(e: ContactEntity) = Contact(e.account, e.name, e.fingerprint, bundle(e)?.kannXwing)
+
+    private fun bundle(e: ContactEntity): Personenbuendel? = try {
+        Personenbuendel.pruefen(Buendel.parseFrom(e.bundle), e.account, Fingerabdruck.ausText(e.fingerprint))
+    } catch (_: BuendelUngueltig) {
+        null
+    } catch (_: InvalidProtocolBufferException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
     }
 }

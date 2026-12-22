@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avlreminder.data.AvlDatabase
+import com.avlreminder.protokoll.EigeneOperation
 import com.avlreminder.protokoll.GespeicherterKontakt
 import com.avlreminder.protokoll.Kontakte
 import com.avlreminder.protokoll.Logstand
@@ -66,6 +67,20 @@ class SharingStoresTest {
         file.speichern(null)
         assertFalse(File(tmp.root, LogstandFile.NAME).exists())
         assertNull(file.laden())
+    }
+
+    // ---- OwnOperationsFile ----
+
+    // KRITISCH (backend B3-5): the last own operation is what a server that drops one is measured by.
+    @Test
+    fun theLastOwnOperationOfEveryShareComesBack() {
+        val first = EigeneOperation(4, "op-4")
+        val second = EigeneOperation(9, "op-9")
+        OwnOperationsFile(tmp.root, "konto-1").run { speichern("s1", first); speichern("s2", first); speichern("s1", second) }
+        val file = OwnOperationsFile(tmp.root, "konto-1")
+        assertEquals(listOf(second, first), listOf(file.laden("s1"), file.laden("s2")))
+        assertNull(file.laden("s3"))
+        assertNull("another account", OwnOperationsFile(tmp.root, "konto-2").laden("s1"))
     }
 
     // ---- ContactStore ----

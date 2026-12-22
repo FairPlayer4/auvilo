@@ -4,6 +4,13 @@ import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import com.avlreminder.protokoll.FreigabeNichtGefunden
+import com.avlreminder.protokoll.FreigabeUngueltig
+import com.avlreminder.protokoll.FreigabenGrenze
+import com.avlreminder.protokoll.HerabstufungNoetig
+import com.avlreminder.protokoll.LogGestoert
+import com.avlreminder.protokoll.UmschlagNichtErlaubt
+import com.avlreminder.protokoll.UmschlagUngueltig
 import com.avlreminder.protokoll.AeltereSicherung
 import com.avlreminder.protokoll.BuendelFehlt
 import com.avlreminder.protokoll.BuendelRueckschritt
@@ -99,6 +106,12 @@ object CloudErrors {
         is BuendelRueckschritt -> "Der Server liefert einen älteren Schlüssel dieser Person, als dieses Gerät kennt. Nichts geändert."
         is LogUngueltig, is LogRueckschritt -> "Die Geräteliste vom Server passt nicht zu dem, was dieses Gerät kennt. Bitte eine Diagnose senden."
         is LogNummerVergeben, is BuendelVersionVeraltet -> "Ein anderes Gerät hat gerade dasselbe geändert. Später erneut versuchen."
+        is FreigabenGrenze -> "Das Limit für geteilte Reminder ist erreicht. Morgen erneut versuchen."
+        is FreigabeNichtGefunden -> "Diesen geteilten Reminder gibt es auf dem Server nicht mehr."
+        // KRITISCH (backend B3-5): the operations do not fit together; nothing of them counts.
+        is LogGestoert, is UmschlagUngueltig, is UmschlagNichtErlaubt, is FreigabeUngueltig ->
+            "Die Daten vom Server passen nicht zusammen. Nichts geändert; bitte eine Diagnose senden."
+        is HerabstufungNoetig -> "Dieses Handy oder das der anderen Person kann den Post-Quanten-Schutz gerade nicht nutzen. Später erneut versuchen."
         // KRITISCH: An answer not from the service (kill switch, proxy) is an outage, not a verdict.
         is Serverfehler ->
             if (e.vomDienst) "Der Server meldet einen Fehler (${e.code.codeName})." else "Server gerade nicht erreichbar (gesperrt oder gestört). Später erneut versuchen."
@@ -121,7 +134,7 @@ object CloudErrors {
 enum class FailureKind {
     GOOGLE, REJECTED, NOT_ALLOWED, LOCKED, SIGNED_OUT, NOT_UNLOCKED, SETUP_CANCELLED, OTHER_ACCOUNT, TOO_LARGE, DAILY_LIMIT,
     OLDER_BACKUP, CHANGED_MEANWHILE, NEWER_SCHEMA, DIAGNOSIS_NOT_ALLOWED, DELETION_DUE, SERVER, NETWORK, DAMAGED, BUSY,
-    CONTACT_CODE, NO_BUNDLE, BUNDLE_INVALID, DEVICE_LOG, OTHER;
+    CONTACT_CODE, NO_BUNDLE, BUNDLE_INVALID, DEVICE_LOG, SHARE_LIMIT, SHARE_GONE, SHARE_LOG, SHARE_XWING, OTHER;
 
     companion object {
         fun of(e: Throwable) = when (e) {
@@ -141,6 +154,10 @@ enum class FailureKind {
             is BuendelFehlt -> NO_BUNDLE
             is BuendelUngueltig, is BuendelRueckschritt -> BUNDLE_INVALID
             is LogUngueltig, is LogRueckschritt -> DEVICE_LOG
+            is FreigabenGrenze -> SHARE_LIMIT
+            is FreigabeNichtGefunden -> SHARE_GONE
+            is LogGestoert, is UmschlagUngueltig, is UmschlagNichtErlaubt, is FreigabeUngueltig -> SHARE_LOG
+            is HerabstufungNoetig -> SHARE_XWING
             is NeueresSchema, is NewerDatabase -> NEWER_SCHEMA
             is DamagedBackup, is DamagedDatabase, is EntschluesselnFehlgeschlagen -> DAMAGED
             is RestoreBusy -> BUSY

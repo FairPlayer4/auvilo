@@ -1,0 +1,230 @@
+package com.avlreminder.cloud
+
+import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.rules.SharedChange
+import com.avlreminder.core.rules.SharedDone
+import com.avlreminder.core.rules.SharedItem
+import com.avlreminder.core.rules.SharedReminder
+import com.avlreminder.core.rules.SharedRemote
+import com.avlreminder.core.rules.Validation
+import com.avlreminder.protokoll.Freigabeinhalt
+import com.avlreminder.protokoll.inhalt.v1.Aenderung
+import com.avlreminder.protokoll.inhalt.v1.ElementHinzugefuegt
+import com.avlreminder.protokoll.inhalt.v1.FeldGesetzt
+import com.google.protobuf.ByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneOffset
+
+/**
+ * The shared part of a reminder as the values of a share (design.md 18; backend E-B3-7, whose
+ * values are bytes only the app reads): small JSON with a version, so that later fields need no
+ * new format. Fields `titel`, `warum`, `takt`, `erledigt/<termin>`; lists `punkte` and
+ * `punkte/<termin>`.
+ *
+ * KRITISCH: What comes in was written by another person's phone. Every value is read on its own,
+ * cut to its longest length, and what does not fit is passed over: nobody can stop the comparison
+ * or the app with a strange value.
+ */
+object ShareCodec {
+    const val MAX_TITLE = 200
+    const val MAX_WHY = 2000
+
+    /** At most so many bytes of changes in one operation; the server takes 16 KiB encrypted. */
+    const val MAX_OPERATION = 8 shl 10
+
+    /** The own ids are 32 digits. */
+    private const val MAX_ID = 64
+    private const val VERSION = 1
+    private const val TITLE = "titel"
+    private const val WHY = "warum"
+    private const val TAKT = "takt"
+    private const val ITEMS = "punkte"
+    private const val DONE = "erledigt/"
+    private const val ITEMS_DONE = "punkte/"
+
+    // --- Sending ------------------------------------------------------------------------------
+
+    /**
+     * [changes] as operations' contents, each small enough. [content]: the share as it is now,
+     * only needed to take something back; [remove] names what it removes (`Freigaben.entfernen`).
+     *
+     * KRITISCH: "Erledigt" is only taken back while it is the own one ([account]): if the other
+     * person did the same termin meanwhile, theirs stays.
+     */
+    fun operations(changes: List<SharedChange>, content: Freigabeinhalt?, account: String, remove: (list: String, id: String) -> Aenderung): List<List<Aenderung>> {
+        fun gone(list: String, id: String) = if (content?.listen?.get(list)?.containsKey(id) == true) remove(list, id) else null
+        val all = changes.mapNotNull { c ->
+            when (c) {
+                is SharedChange.Title -> field(TITLE, text(c.text, MAX_TITLE))
+                is SharedChange.Why -> field(WHY, c.text?.takeIf { it.isNotBlank() }?.let { text(it, MAX_WHY) })
+                is SharedChange.Takt -> field(TAKT, schedule(c.schedule))
+                is SharedChange.Item -> element(ITEMS, c.item.id, text(c.item.title, MAX_TITLE).put("pos", c.position))
+                is SharedChange.ItemGone -> gone(ITEMS, c.id)
+                is SharedChange.Done -> field(DONE + c.termin, done(c.done))
+                is SharedChange.NotDone -> {
+                    val now = content?.felder?.get(DONE + c.termin)
+                    if (now != null && now.gesetzt.absender == account && now.wert.isNotEmpty()) field(DONE + c.termin, null) else null
+                }
+                is SharedChange.ItemDone -> element(ITEMS_DONE + c.termin, c.id, json().put("am", c.at.toString()))
+                is SharedChange.ItemNotDone -> gone(ITEMS_DONE + c.termin, c.id)
+            }
+        }
+        val chunks = mutableListOf<MutableList<Aenderung>>()
+        var size = 0
+        for (a in all) {
+            if (chunks.isEmpty() || size + a.serializedSize > MAX_OPERATION) {
+                chunks += mutableListOf<Aenderung>()
+                size = 0
+            }
+            chunks.last() += a
+            size += a.serializedSize
+        }
+        return chunks
+    }
+
+    private fun json() = JSONObject().put("v", VERSION)
+    private fun text(text: String, max: Int) = json().put("text", text.cut(max))
+    private fun bytes(o: JSONObject?) = o?.let { ByteString.copyFromUtf8(it.toString()) } ?: ByteString.EMPTY
+
+    /** Null empties the field. */
+    private fun field(path: String, value: JSONObject?): Aenderung =
+        Aenderung.newBuilder().setFeldGesetzt(FeldGesetzt.newBuilder().setPfad(path).setWert(bytes(value))).build()
+
+    private fun element(list: String, id: String, value: JSONObject): Aenderung =
+        Aenderung.newBuilder().setElementHinzugefuegt(ElementHinzugefuegt.newBuilder().setListe(list).setElementId(id).setWert(bytes(value))).build()
+
+    // --- Reading ------------------------------------------------------------------------------
+
+    /**
+     * The merged content of the share as the engine takes it over. [local] is what is here: a text
+     * that is only the cut version of the own one, and a point that cannot be read, stay as they are.
+     */
+    fun remote(content: Freigabeinhalt, account: String, local: SharedReminder?): SharedRemote {
+        val done = mutableMapOf<LocalDateTime, SharedDone>()
+        val cleared = mutableSetOf<LocalDateTime>()
+        for ((path, value) in content.felder) {
+            val termin = path.takeIf { it.startsWith(DONE) }?.let { termin(it.removePrefix(DONE)) } ?: continue
+            when {
+                value.wert.isEmpty() -> cleared += termin
+                // KRITISCH: who did it is the signed sender, never something in the value.
+                value.gesetzt.absender != account -> parse(value.wert, ::readDone)?.let { done[termin] = it }
+            }
+        }
+        val own = local?.items.orEmpty().associateBy { it.id }
+        val items = content.listen[ITEMS].orEmpty().filterKeys { it.length <= MAX_ID }.mapNotNull { (id, e) ->
+            val read = parse(e.wert) { o -> readText(o, MAX_TITLE)?.let { it to o.getInt("pos") } }
+            val here = own[id]
+            when {
+                read != null -> Triple(read.second, id, if (here != null && here.title.cut(MAX_TITLE) == read.first) here.title else read.first)
+                here != null -> Triple(local!!.items.indexOf(here), id, here.title)
+                else -> null
+            }
+        }
+        return SharedRemote(
+            title = content.felder[TITLE]?.let { f -> parse(f.wert) { readText(it, MAX_TITLE) } }?.takeIf { it != local?.title?.cut(MAX_TITLE) },
+            why = content.felder[WHY]?.let { f -> if (f.wert.isEmpty()) "" else parse(f.wert) { readText(it, MAX_WHY) } }
+                ?.takeIf { it != local?.why?.cut(MAX_WHY) },
+            schedule = content.felder[TAKT]?.let { parse(it.wert, ::readSchedule) },
+            items = items.sortedWith(compareBy({ it.first }, { it.second })).take(Validation.MAX_ITEMS).map { SharedItem(it.second, it.third) },
+            done = done, cleared = cleared,
+            itemsDone = content.listen.filterKeys { it.startsWith(ITEMS_DONE) }.mapNotNull { (list, elements) ->
+                val termin = termin(list.removePrefix(ITEMS_DONE)) ?: return@mapNotNull null
+                termin to elements.mapNotNull { (id, e) -> parse(e.wert) { instant(it.getString("am")) }?.let { id to it } }.toMap()
+            }.toMap(),
+        )
+    }
+
+    /** Null for what cannot be read, also of a later version. */
+    private fun <T> parse(value: ByteArray, read: (JSONObject) -> T?): T? = runCatching {
+        JSONObject(value.decodeToString()).takeIf { it.getInt("v") == VERSION }?.let(read)
+    }.getOrNull()
+
+    private fun readText(o: JSONObject, max: Int): String? = o.getString("text").cut(max).takeIf { it.isNotBlank() }
+
+    /** Only in the exact form this app writes, so that one termin never has two names. */
+    private fun termin(text: String): LocalDateTime? = runCatching { dateTime(text) }.getOrNull()?.takeIf { it.toString() == text }
+
+    // KRITISCH: a date far outside any calendar would pass the reading and then crash the planning of
+    // the alarms, at every start again.
+    private val YEARS = 2000..2200
+    private fun dateTime(text: String): LocalDateTime = LocalDateTime.parse(text).also { require(it.year in YEARS) }
+    private fun date(text: String): LocalDate = LocalDate.parse(text).also { require(it.year in YEARS) }
+    private fun instant(text: String): Instant = Instant.parse(text).also { require(it.atOffset(ZoneOffset.UTC).year in YEARS) }
+
+    /** Not in the middle of an emoji. */
+    private fun String.cut(max: Int): String =
+        if (length <= max) this else take(if (this[max - 1].isHighSurrogate()) max - 1 else max)
+
+    // --- Values -------------------------------------------------------------------------------
+
+    private fun done(d: SharedDone) = json().put("am", d.at.toString()).put("wie", if (d.minimum) "minimum" else "fertig")
+    private fun readDone(o: JSONObject) = SharedDone(instant(o.getString("am")), minimum = o.getString("wie") == "minimum")
+
+    private fun times(times: List<LocalTime>) = JSONArray(times.map { it.toString() })
+    private fun days(days: Set<DayOfWeek>) = JSONArray(days.map { it.value }.sorted())
+
+    private fun schedule(s: Schedule): JSONObject = when (s) {
+        is Schedule.Daily -> json().put("art", "taeglich").put("zeiten", times(s.times))
+        is Schedule.Weekdays -> json().put("art", "wochentage").put("zeiten", times(s.times)).put("tage", days(s.days))
+        is Schedule.Once -> json().put("art", "einmal").put("am", s.at.toString())
+        is Schedule.AfterDone -> json().put("art", "nach_erledigung").put("tage", s.intervalDays).put("zeit", s.time.toString()).put("ab", s.firstOn?.toString())
+        is Schedule.Deadline -> json().put("art", "frist").put("bis", s.due.toString()).put("tage", days(s.days))
+            .put("von", s.from.toString()).put("ende", s.until.toString()).put("alle", s.intervalMinutes)
+        // KRITISCH: a place never leaves the phone (E-B3d-1); Shared.problem keeps it from getting here.
+        Schedule.OnArrival -> error("Takt mit Ort lässt sich nicht teilen")
+    }
+
+    private fun readSchedule(o: JSONObject): Schedule? {
+        fun times() = o.getJSONArray("zeiten").let { a -> List(a.length()) { LocalTime.parse(a.getString(it)) } }.also { require(it.size <= Validation.MAX_TIMES) }
+        fun days() = o.getJSONArray("tage").let { a -> List(a.length()) { DayOfWeek.of(a.getInt(it)) } }.toSet()
+        return when (o.getString("art")) {
+            "taeglich" -> Schedule.Daily(times())
+            "wochentage" -> Schedule.Weekdays(times(), days())
+            "einmal" -> Schedule.Once(dateTime(o.getString("am")))
+            "nach_erledigung" -> Schedule.AfterDone(
+                o.getInt("tage").also { require(it <= MAX_INTERVAL_DAYS) }, LocalTime.parse(o.getString("zeit")),
+                o.optString("ab").takeIf { it.isNotEmpty() }?.let(::date),
+            )
+            "frist" -> Schedule.Deadline(
+                dateTime(o.getString("bis")), days(), LocalTime.parse(o.getString("von")), LocalTime.parse(o.getString("ende")), o.getInt("alle"),
+            )
+            else -> null
+        }
+    }
+
+    /** Ten years; more is no reminder but a broken value (dates would leave their range). */
+    private const val MAX_INTERVAL_DAYS = 3660
+
+    // --- What both phones agree on (share.base) -------------------------------------------------
+
+    fun write(s: SharedReminder): String = json()
+        .put(TITLE, s.title).put(WHY, s.why)
+        .put(TAKT, if (s.schedule == Schedule.OnArrival) null else schedule(s.schedule))
+        .put(ITEMS, JSONArray(s.items.map { JSONObject().put("id", it.id).put("text", it.title) }))
+        .put("erledigt", JSONObject().apply { s.done.forEach { (t, d) -> put(t.toString(), done(d)) } })
+        .put("abgehakt", JSONObject().apply {
+            s.itemsDone.forEach { (t, items) -> put(t.toString(), JSONObject().apply { items.forEach { (id, at) -> put(id, at.toString()) } }) }
+        })
+        .toString()
+
+    /** Null if it cannot be read: then everything here is sent again, which changes nothing twice. */
+    fun read(base: String): SharedReminder? = runCatching {
+        val o = JSONObject(base).also { require(it.getInt("v") == VERSION) }
+        val items = o.getJSONArray(ITEMS)
+        SharedReminder(
+            title = o.getString(TITLE), why = if (o.has(WHY)) o.getString(WHY) else null,
+            schedule = if (o.has(TAKT)) readSchedule(o.getJSONObject(TAKT))!! else Schedule.OnArrival,
+            items = List(items.length()) { i -> items.getJSONObject(i).let { SharedItem(it.getString("id"), it.getString("text")) } },
+            done = o.getJSONObject("erledigt").entries { d -> readDone(d as JSONObject) }.mapKeys { LocalDateTime.parse(it.key) },
+            itemsDone = o.getJSONObject("abgehakt").entries { e -> (e as JSONObject).entries { Instant.parse(it as String) } }.mapKeys { LocalDateTime.parse(it.key) },
+        )
+    }.getOrNull()
+
+    private fun <T> JSONObject.entries(value: (Any) -> T): Map<String, T> = keys().asSequence().associateWith { value(get(it)) }
+}

@@ -55,7 +55,8 @@ object Blockers {
     private enum class Mark { STUCK, NEUTRAL, DONE }
 
     private fun mark(o: Occurrence, snoozes: Int): Mark = when {
-        o.state == OccurrenceState.DONE -> Mark.DONE
+        o.isOwnDone -> Mark.DONE
+        o.resolution == Resolution.BY_OTHER -> Mark.NEUTRAL
         o.resolution == Resolution.MISSED -> Mark.STUCK
         o.resolution == Resolution.SKIPPED && o.note !in SkipReasons.SYSTEM -> Mark.STUCK
         o.postponeCount > 0 || snoozes >= SNOOZES_AS_POSTPONE -> Mark.STUCK

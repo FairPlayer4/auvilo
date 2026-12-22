@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
@@ -78,6 +79,10 @@ class CloudBackup(
     private val clock: () -> Instant = Instant::now,
     /** Built with a server ([CloudConfig.configured]); without one nothing runs in the cloud. */
     private val configured: Boolean = true,
+    /** One conversation with the server at a time, shared with [CloudShares]. */
+    private val line: Mutex = Mutex(),
+    /** The account is deleted on the server, and with it everything shared through it. */
+    private val accountGone: suspend (account: String) -> Unit = {},
 ) {
     private val state = MutableStateFlow(CloudStatus(CloudPhase.Off))
     val status: StateFlow<CloudStatus> = state.asStateFlow()
@@ -89,6 +94,26 @@ class CloudBackup(
     private val connect: () -> CloudServer = { server().also { stepServer = it } }
 
     private val running = Mutex()
+
+    /** What the app does when the server ends the sign-in, also outside the steps ([CloudShares]). */
+    suspend fun rejected(step: CloudStep, e: Throwable) {
+        if (!endSession(step, e)) return
+        // Shows it in the settings.
+        load()
+    }
+
+    /** True if [e] ended the sign-in: the session is forgotten. */
+    private suspend fun endSession(step: CloudStep, e: Throwable): Boolean {
+        // A withdrawn approval (backend ID7) ends the session like a rejection: renewing
+        // fails until the operator lets the account in again and the person signs in.
+        if (e !is AnmeldungAbgelehnt && e !is KontoNichtFreigegeben) return false
+        store.forgetSession()
+        // KRITISCH: without a session the hourly backup stops for good; the person
+        // must learn it at once, not only from the notice after 3 days (A-13).
+        if (step != CloudStep.SIGN_IN) notices.signInAgain()
+        return true
+    }
+
     private val confirm = Question<Boolean>()
     private val typed = Question<String?>()
     private val overwrite = Question<Boolean>()
@@ -519,6 +544,7 @@ class CloudBackup(
                 notices.deletionGone()
                 wipe()
                 store.clear()
+                accountGone(known.kontoId)
             }
         }
         // What the server said at the renewal before is outdated now.
@@ -772,45 +798,45 @@ class CloudBackup(
             // this one would then overwrite it with its own final phase: the question would be
             // gone, and the next step would wait for an answer for ever.
             try {
-                var error: String? = null
-                var invitation: Invitation? = null
-                try {
-                    block()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    // A withdrawn approval (backend ID7) ends the session like a rejection: renewing
-                    // fails until the operator lets the account in again and the person signs in.
-                    if (e is AnmeldungAbgelehnt || e is KontoNichtFreigegeben) {
-                        store.forgetSession()
-                        // KRITISCH: without a session the hourly backup stops for good; the person
-                        // must learn it at once, not only from the notice after 3 days (A-13).
-                        if (step != CloudStep.SIGN_IN) notices.signInAgain()
-                    }
-                    // Only on the server's list can the account use the backup (Anf. 7.28 PS16).
-                    if (e is KontoNichtFreigegeben) invitation = Invitation(e.kennung)
-                    error = CloudErrors.describe(e)
-                    events.record(CloudEvent.FAILED, CloudErrors.failure(step, e), e)
-                    log("cloud: failed (${CloudErrors.logDetail(e)})")
-                } finally {
-                    questions.forEach { it.close() }
-                    shown = null
-                }
-                heardFromServer()
-                val phase = runCatching { current() }.getOrElse { e ->
-                    if (error == null) error = CloudErrors.describe(e)
-                    // Even the switch may be unreadable here; the app must not crash over the backup.
-                    if (runCatching { store.enabled() }.getOrDefault(false)) CloudPhase.NotSetUp else CloudPhase.Off
-                }
-                val deletion = runCatching { store.deletion() }.getOrNull()
-                state.update { it.copy(phase = phase, error = error, deletion = deletion, invitation = invitation) }
-                // KRITISCH: The hourly backup runs only while it may (switched on, set up, unlocked,
-                // backed up by hand once); switching off and resetting stop it.
-                if (phase is CloudPhase.Ready && phase.automatic) schedule.start()
+                // KRITISCH: A comparison of the shared reminders ends first (it takes seconds): a
+                // sign-out must not meet one that renews and stores the session it deletes.
+                line.withLock { run(step, block) }
             } finally {
                 running.unlock()
             }
         }
+    }
+
+    /** One step with its end: error, phase, hourly backup. */
+    private suspend fun run(step: CloudStep, block: suspend () -> Unit) {
+        var error: String? = null
+        var invitation: Invitation? = null
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            endSession(step, e)
+            // Only on the server's list can the account use the backup (Anf. 7.28 PS16).
+            if (e is KontoNichtFreigegeben) invitation = Invitation(e.kennung)
+            error = CloudErrors.describe(e)
+            events.record(CloudEvent.FAILED, CloudErrors.failure(step, e), e)
+            log("cloud: failed (${CloudErrors.logDetail(e)})")
+        } finally {
+            questions.forEach { it.close() }
+            shown = null
+        }
+        heardFromServer()
+        val phase = runCatching { current() }.getOrElse { e ->
+            if (error == null) error = CloudErrors.describe(e)
+            // Even the switch may be unreadable here; the app must not crash over the backup.
+            if (runCatching { store.enabled() }.getOrDefault(false)) CloudPhase.NotSetUp else CloudPhase.Off
+        }
+        val deletion = runCatching { store.deletion() }.getOrNull()
+        state.update { it.copy(phase = phase, error = error, deletion = deletion, invitation = invitation) }
+        // KRITISCH: The hourly backup runs only while it may (switched on, set up, unlocked,
+        // backed up by hand once); switching off and resetting stop it.
+        if (phase is CloudPhase.Ready && phase.automatic) schedule.start()
     }
 
     /** Where things stand on this device, without network. */

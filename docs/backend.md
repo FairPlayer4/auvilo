@@ -36,7 +36,7 @@
 | B1 | Go-Server auf Cloud Run, Google-Anmeldung, Geräte sperren | fertig, in der Cloud getestet |
 | B2 | Schlüsselmodell, Schlüssel-Backup, Kotlin-Client `client/` | fertig, in der Cloud getestet (2026-11-02) |
 | **B2b** | **Daten-Backup für eine Person**, Diagnose-Log, Vorbereitung der App | Backend fertig und in der Cloud getestet (2026-11-07); in der App eingebunden ([cloud-entscheidungen.md](cloud-entscheidungen.md)) |
-| B3 | Teilen zwischen Personen (Backend: b3-entwurf.md) | B3a und B3b-1 im Backend deployt; B3b-2: X-Wing in der App (`TinkXwing`, 2026-12-19), Oberfläche mit B3d |
+| B3 | Teilen zwischen Personen (Backend: b3-entwurf.md) | Backend B3a bis B3c fertig und in der Cloud getestet; in der App X-Wing (`TinkXwing`, B3b-2) und Teilen (B3d, design.md 18) auf `develop`, Geräte- und Cloud-Test offen |
 | B6 | Play Integrity, Datenschutzerklärung | später |
 
 ## Was B2b für die App bedeutet
@@ -75,8 +75,8 @@
   JVM und unter Android 17 gibt es kein X-Wing; dort teilt die App klassisch mit Hinweis
   (Backend B3-9).
 - **Ob ein Gerät X-Wing kann:** API 37 oder neuer *und* ein Probelauf mit frischem
-  Schlüssel gelingt (`TinkXwing.available()`). Das Ergebnis gehört später als
-  `kann_xwing` ins Geräte-Log (B3d).
+  Schlüssel gelingt (`TinkXwing.available()`). Das Ergebnis steht als
+  `kann_xwing` im Geräte-Log (design.md 18.4).
 - **Tests:** `TinkXwingTest` (Robolectric) prüft, was ohne Plattform geht: Entscheidung
   aus Version und Probelauf, welche Keysets abgelehnt werden. `TinkXwingGeraetTest`
   (instrumentiert, `app/src/androidTest`) läuft auf dem Emulator: auf API 37 Rundlauf,

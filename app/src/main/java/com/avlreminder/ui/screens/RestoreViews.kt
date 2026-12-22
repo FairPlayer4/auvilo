@@ -46,6 +46,7 @@ fun BackupTable.label(): String = when (this) {
     BackupTable.TEMPLATE -> "Vorlagen"
     BackupTable.SHOPPING_ITEM -> "Einkaufsliste"
     BackupTable.CONTACT -> "Kontakte"
+    BackupTable.SHARE -> "Geteilte Reminder"
 }
 
 /** One line per differing table, without contents (W-2). */

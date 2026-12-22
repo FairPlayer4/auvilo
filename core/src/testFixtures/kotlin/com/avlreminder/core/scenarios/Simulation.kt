@@ -56,8 +56,11 @@ class Simulation<R : ReminderRepository>(start: Instant, val repo: R, var settin
     /** What the engine wrote to the diagnostic log. */
     val diag = mutableListOf<String>()
     val preNotices = FakePreNotices()
+    /** Commands of the engine; after each one the app refreshes what it derives from the data. */
+    var commands = 0
+
     val engine = ReminderEngine(
-        repo, alarms, clock, settings = { settings }, geofences = geofences,
+        repo, alarms, clock, changed = { commands++ }, settings = { settings }, geofences = geofences,
         location = WifiLocation(wifi, clock) { location.checks++; location.here },
         preNotices = preNotices, ringer = object : RingPort {
             override fun ring(ring: Ring) {

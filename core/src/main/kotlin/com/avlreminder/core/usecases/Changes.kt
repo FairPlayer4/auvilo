@@ -47,7 +47,12 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
 
     // --- Reminders -------------------------------------------------------------------------
 
-    suspend fun save(edited: Reminder, prep: List<PrepAnswer>): SaveResult {
+    /**
+     * [shared]: the change comes from the other person (design.md 18). A paused reminder then stays
+     * paused, what only the form demands is not checked, and the caller plans the alarm: first the
+     * completions count.
+     */
+    suspend fun save(edited: Reminder, prep: List<PrepAnswer>, shared: Boolean = false): SaveResult {
         val problems = Validation.problems(edited).toMutableList()
         val schedule = edited.schedule
         // A one-off moved to another time is meant to happen again, also when it was paused.
@@ -58,7 +63,7 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         // The form does not know the archive; moving a one-off brings it back. Nor the quiet time of
         // the card (NT2): it stays unless the answer to the card sets it (Review-Lauf 5).
         val quiet = edited.hintQuietUntil ?: stored?.hintQuietUntil
-        val reminder = if (moved) {
+        val reminder = if (moved && !shared) {
             edited.copy(active = true, archivedAt = null, hintQuietUntil = quiet)
         } else {
             edited.copy(archivedAt = stored?.archivedAt, hintQuietUntil = quiet)
@@ -70,9 +75,9 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
                 moved -> schedule.at.toLocalDate() < now().atZone(zone).toLocalDate()
                 else -> false
             }
-            if (past) problems += "Zeitpunkt liegt in der Vergangenheit"
+            if (past && !shared) problems += "Zeitpunkt liegt in der Vergangenheit"
         }
-        if (schedule is Schedule.Deadline && (stored == null || moved) && !Deadlines.hasWindowBefore(schedule, now(), zone)) {
+        if (!shared && schedule is Schedule.Deadline && (stored == null || moved) && !Deadlines.hasWindowBefore(schedule, now(), zone)) {
             problems += "Kein Ausführungsfenster vor der Frist"
         }
         val current = if (reminder.id == 0L) emptyMap() else views.prep(reminder.id)
@@ -80,7 +85,7 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
             val old = current[new.question]
             old == null || old.unknown != new.unknown || old.text?.trim() != new.text?.trim()
         }
-        if (Prep.missing(reminder, current + changed.associateBy { it.question }).isNotEmpty()) {
+        if (!shared && Prep.missing(reminder, current + changed.associateBy { it.question }).isNotEmpty()) {
             problems += "Startklar-Fragen beantworten"
         }
         reminder.arrival?.let { a ->
@@ -125,6 +130,7 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
                 )
             }
         }
+        if (shared) return SaveResult.Saved(id)
         val ring = scheduler.syncReminder(saved) ?: scheduler.arriveIfThere(saved)
         scheduler.watchPlaces()
         return SaveResult.Saved(id, ring)
@@ -268,14 +274,17 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
             else -> {}
         }
         // Doing a preparation task solves its blocker (S5).
-        if (result.occurrence.state == OccurrenceState.DONE && reminder.prepFor != null) {
-            repo.blockers(reminder.prepFor).filter { it.isOpen && it.taskReminderId == reminder.id }
-                .forEach { repo.saveBlocker(it.copy(solvedAt = now())) }
-        }
+        if (result.occurrence.state == OccurrenceState.DONE) taskDone(reminder)
         scheduler.cancel(occurrence)
         if (action !is Action.AbortProof) c.end(occurrence.id)
         scheduler.syncReminder(reminder)
         return result
+    }
+
+    /** Doing the preparation task [reminder] solves its blocker (S5). */
+    suspend fun taskDone(reminder: Reminder, at: Instant = now()) {
+        val main = reminder.prepFor ?: return
+        repo.blockers(main).filter { it.isOpen && it.taskReminderId == reminder.id }.forEach { repo.saveBlocker(it.copy(solvedAt = at)) }
     }
 
     private fun gone(occurrenceId: Long, reason: String): TransitionResult {
@@ -289,9 +298,10 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
      * The next occurrence, planned but not yet rung, goes; it comes again once this one is
      * resolved. What the completion itself did goes back: the checklist items it ticked and a
      * blocker its preparation task solved. Proofs stay (see [Limits.proofCarried]). An aborted
-     * session runs again with its old start instead.
+     * session runs again with its old start instead. [byOther]: the other person of a shared reminder
+     * takes back what they did.
      */
-    suspend fun reopen(occurrenceId: Long): TransitionResult {
+    suspend fun reopen(occurrenceId: Long, byOther: Boolean = false): TransitionResult {
         val occurrence = repo.occurrence(occurrenceId) ?: return TransitionResult.Rejected("unknown occurrence")
         val reminder = repo.reminder(occurrence.reminderId) ?: return TransitionResult.Rejected("unknown reminder")
         val resolvedAt = occurrence.resolvedAt ?: return TransitionResult.Rejected("occurrence is open")
@@ -303,7 +313,7 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         }
         // Done or skipped in advance: back to its planned time, not sooner (Anf. 7.32 VB7).
         val at = maxOf(now().plus(REOPEN_DELAY), if (occurrence.hasFired) Instant.MIN else occurrence.currentAt)
-        val result = Lifecycle.transition(reminder, occurrence, Action.Reopen(at), now())
+        val result = Lifecycle.transition(reminder, occurrence, Action.Reopen(at, byOther), now())
         if (result !is TransitionResult.Ok) return result
         // Past the end of its day (several a day: the next time) it would only be missed (VS1).
         // Measured on the occurrence as it was: its day, not the day the new time falls on.

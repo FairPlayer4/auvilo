@@ -2,7 +2,6 @@ package com.avlreminder.core.rules
 
 import com.avlreminder.core.model.AtTimes
 import com.avlreminder.core.model.Occurrence
-import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Strictness
@@ -58,7 +57,7 @@ object Snoozing {
 
     /** The median time of day the occurrences were done, rounded to a quarter hour; null if none was done. */
     fun doneAt(occurrences: List<Occurrence>, zone: ZoneId): LocalTime? {
-        val minutes = occurrences.filter { it.state == OccurrenceState.DONE && it.resolvedAt != null }
+        val minutes = occurrences.filter { it.isOwnDone && it.resolvedAt != null }
             .map { it.resolvedAt!!.atZone(zone).toLocalTime().let { t -> t.hour * 60 + t.minute } }
             .sorted()
         if (minutes.isEmpty()) return null

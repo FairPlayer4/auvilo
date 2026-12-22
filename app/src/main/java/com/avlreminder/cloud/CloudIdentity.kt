@@ -1,5 +1,8 @@
 package com.avlreminder.cloud
 
+import com.avlreminder.protokoll.EigeneOperationenAblage
+import com.avlreminder.protokoll.Freigaben
+import com.avlreminder.protokoll.Personenbuendel
 import com.avlreminder.protokoll.Identitaet
 import com.avlreminder.protokoll.Kontakte
 import com.avlreminder.protokoll.Kontaktcode
@@ -11,7 +14,9 @@ import com.avlreminder.verbindung.AnmeldungAbgelehnt
 import com.avlreminder.verbindung.KontoNichtFreigegeben
 import com.avlreminder.verbindung.Sitzung
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 
@@ -144,6 +149,29 @@ class CloudIdentity(
             }
         }
     }
+
+    /**
+     * What sharing works with (design.md 18): the own keys, brought up to date like in [refresh], and
+     * the bundles of the contacts. Null when this device may not (not unlocked, keys incomplete).
+     */
+    suspend fun sharing(server: CloudServer, session: Sitzung, own: EigeneOperationenAblage): Freigaben? {
+        val bund = bund(session.kontoId) ?: return null
+        val ready = identity(server, session, bund, xwing()).einrichten()
+        val bundles = contacts.bundles()
+        return Freigaben(
+            session.kontoId, session.geraetId, bund.person, ready.buendel, server.shares(), own, bundles::get, ready.xwing?.verfahren,
+            jetzt = { clock().toEpochMilli() },
+        )
+    }
+
+    /** The own bundle of the contact [account], fetched anew: the person may have got X-Wing meanwhile. */
+    suspend fun contactBundle(server: CloudServer, session: Sitzung, account: String): Personenbuendel? {
+        if (account !in contacts.bundles()) return null
+        return Kontakte(session.kontoId, contacts, server.people()).aktualisieren(account)
+    }
+
+    /** The accounts of the contacts with a valid bundle; only they can invite. */
+    suspend fun contactAccounts(): Set<String> = withContext(Dispatchers.IO) { contacts.bundles().keys }
 
     fun deleteContact(account: String) {
         contacts.delete(account)

@@ -155,8 +155,9 @@ class FakeRepository : ReminderRepository {
     override suspend fun saveReminder(reminder: Reminder): Long {
         if (reminder.id != 0L && reminder.id !in reminders) return reminder.id
         val id = if (reminder.id == 0L) nextId++ else reminder.id
-        val own = reminders[id]?.checklist.orEmpty().map { it.id }.toSet()
-        val items = reminder.checklist.map { if (it.id in own) it else it.copy(id = nextId++) }
+        val known = reminders[id]?.checklist.orEmpty().associateBy { it.id }
+        val own = known.keys
+        val items = reminder.checklist.map { if (it.id in own) it.copy(sharedId = it.sharedId ?: known.getValue(it.id).sharedId) else it.copy(id = nextId++) }
         val removed = own - items.map { it.id }.toSet()
         done.removeAll { it.itemId in removed }
         reminders[id] = reminder.copy(id = id, checklist = items)
@@ -235,6 +236,9 @@ class FakeRepository : ReminderRepository {
     }
     override suspend fun deleteItemsDone(occurrenceId: Long, from: Instant) {
         done.removeAll { it.occurrenceId == occurrenceId && it.doneAt >= from }
+    }
+    override suspend fun deleteItemDone(occurrenceId: Long, itemId: Long) {
+        done.removeAll { it.occurrenceId == occurrenceId && it.itemId == itemId }
     }
 
     override suspend fun blockers(reminderId: Long) = blockers.values.filter { it.reminderId == reminderId }

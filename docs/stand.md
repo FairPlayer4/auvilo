@@ -83,10 +83,12 @@ Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (B
 (`fassungEinspielen`), in der App fehlen die Auswahl einer Fassung und der Aufruf.
 
 **Teilen (Backend B3):** B3a bis B3c im Backend fertig und in der Cloud getestet; X-Wing
-in der App (B3b-2). **B3d** (Teilen in der App) ist als Entwurf am Ende von design.md
-(2026-12-20), F1–F5 bestätigt. B3d-1 (Identität, Kontakte per QR unter
-*Einstellungen → Cloud → Teilen*) ist seit 2026-12-20 auf `develop`; Gerätetest auf dem S24
-und Cloud-Test mit dem Zweitkonto stehen aus, danach B3d-2.
+in der App (B3b-2). **B3d** (Teilen in der App, design.md 18) ist auf `develop` fertig
+gebaut: B3d-1 Identität und Kontakte per QR (2026-12-20), B3d-2 geteilter Reminder
+(2026-12-22), Migrationen auf Schema 13 und 14. **Noch nicht installiert.** Als Nächstes:
+Kevins größeres Review, dann Gerätetest auf dem S24 (nach Go) und Cloud-Test S24 ↔
+Test-Client mit dem Zweitkonto, vor einem PR nach `main` die ganze Mutations-Suite. Offen
+für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapshots.
 
 ## Offen
 0. **Gerätetests zu V1.3c0–V1.3c11** (alle installiert, siehe oben): ein verpasster Termin

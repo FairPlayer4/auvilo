@@ -2,7 +2,9 @@ package com.avlreminder.ui
 
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.PlaceSetResult
+import com.avlreminder.cloud.CloudPhase
 import com.avlreminder.cloud.CloudStatus
+import com.avlreminder.cloud.SharesView
 import com.avlreminder.ui.screens.CloudActions
 
 import androidx.activity.compose.BackHandler
@@ -25,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +52,7 @@ import com.avlreminder.core.rules.ShoppingView
 import com.avlreminder.core.rules.Blockers
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
+import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.Stats
 import com.avlreminder.core.rules.WeeklyGoals
 import com.avlreminder.core.usecases.HistoryDay
@@ -69,6 +73,7 @@ import com.avlreminder.ui.screens.PermissionItem
 import com.avlreminder.ui.screens.ReminderForm
 import com.avlreminder.ui.screens.RemindersScreen
 import com.avlreminder.ui.screens.SettingsScreen
+import com.avlreminder.ui.screens.ShareForm
 import com.avlreminder.ui.screens.SharingScreen
 import com.avlreminder.ui.screens.ShoppingScreen
 import com.avlreminder.ui.screens.StatsScreen
@@ -126,6 +131,8 @@ data class AppState(
     val contacts: List<com.avlreminder.cloud.Contact> = emptyList(),
     /** Debug build: a contact code can be pasted as text (E-B3d-4). */
     val pasteCode: Boolean = false,
+    /** Shared reminders and invitations (design.md 18). */
+    val shares: SharesView = SharesView(),
     val local: com.avlreminder.restore.LocalStatus? = null,
     /** Reminders, "Startklar" answers and places are loaded; the form is built only then (Review-Lauf 5). */
     val formReady: Boolean = true,
@@ -187,6 +194,12 @@ interface AppActions {
     fun probeAlarm(onResult: (LocalDateTime?) -> Unit) {}
     /** "Rückmeldung per E-Mail": a mail app with address and subject (Anf. 7.28 PS15). */
     fun mailFeedback() {}
+    /** Shares a reminder with a contact; [onResult] gets null or why it did not work (design.md 18). */
+    fun shareReminder(reminderId: Long, account: String, onResult: (String?) -> Unit) {}
+    fun acceptShare(invitationId: Long, onResult: (String?) -> Unit) {}
+    fun declineShare(invitationId: Long, onResult: () -> Unit) {}
+    /** Asks whether the other person changed something. */
+    fun syncShares() {}
     val cloud: CloudActions get() = object : CloudActions {}
     val local: com.avlreminder.ui.screens.LocalActions get() = object : com.avlreminder.ui.screens.LocalActions {}
 }
@@ -250,6 +263,7 @@ fun AvlAppUi(
             },
         )
     }
+    val sharesPaused = state.cloud?.phase.let { it == null || it == CloudPhase.Off || it == CloudPhase.SignedOut }
     val suggestHere: (String) -> Unit = { screen -> suggestFrom = screen to null }
     val resolved = remember(state.history) { state.history.flatMap { d -> d.entries.map { it.occurrence } } }
 
@@ -309,13 +323,14 @@ fun AvlAppUi(
                             hints = state.snoozeHints,
                             onHint = { h, choice -> actions.answerSnoozeHint(h.reminder.id, choice) },
                             onReopen = { actions.reopen(it.occurrence.id) },
+                            shares = state.shares, onAccept = actions::acceptShare, onDecline = actions::declineShare,
                         )
                     }
                 }
                 TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Heute") }) { go(Routes.SETTINGS) }
             }
             route == Routes.HISTORY -> Box(m) {
-                HistoryScreen(state.history, state.proofs, date, zone, onPlay = actions::play, itemsDone = state.itemsDone)
+                HistoryScreen(state.history, state.proofs, date, zone, onPlay = actions::play, itemsDone = state.itemsDone, shares = state.shares)
                 TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Verlauf") }) { go(Routes.SETTINGS) }
             }
             route == Routes.REMINDERS -> Box(m) {
@@ -326,6 +341,7 @@ fun AvlAppUi(
                     sort = state.reminderSort, onSort = actions::setReminderSort,
                     onRestore = { actions.setArchived(it.id, false) },
                     places = state.places,
+                    shares = state.shares, sharesPaused = sharesPaused, onAccept = actions::acceptShare, onDecline = actions::declineShare,
                 )
                 TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Reminder") }) { go(Routes.SETTINGS) }
             }
@@ -418,52 +434,69 @@ fun AvlAppUi(
                     val fromTemplate = route.startsWith("template:")
                     val id = if (fromTemplate) 0L else route.removePrefix("edit:").toLong()
                     val existing = state.reminders.firstOrNull { it.id == id }
-                    val initial = remember(route, existing != null) {
+                    val shared = existing?.let { state.shares.byReminder[it.id] }?.takeIf { it.active }
+                    // What the other person changes; the form takes it over unless it is being edited.
+                    val current = existing?.takeIf { shared != null }?.let { listOf(it.title, it.why, it.schedule, it.checklist) }
+                    LaunchedEffect(route, shared != null) { if (shared != null) actions.syncShares() }
+                    val initial = remember(route, existing != null, current) {
                         val template = if (fromTemplate) state.templates?.firstOrNull { it.id == route.removePrefix("template:").toLong() } else null
                         existing?.let { ReminderForm.of(it, date, state.prep[it.id].orEmpty(), state.places.firstOrNull()?.id) }
                             ?: ReminderForm.new(now, zone, state.places.firstOrNull()?.id).let { f -> template?.let { f.withTemplate(it) } ?: f }
                     }
                     val blockers = existing?.let { state.blockers[it.id] }.orEmpty()
-                    EditScreen(
-                        initial = initial,
-                        problems = problems,
-                        places = state.places,
-                        onSave = { form ->
-                            val reminder = form.toReminder(now)
-                            if (reminder == null) {
-                                problems = listOf("Mindestens einen Wochentag wählen")
-                            } else {
-                                actions.save(reminder, form.prepAnswers(now)) { result ->
-                                    when (result) {
-                                        is SaveResult.Saved -> go(Routes.TODAY)
-                                        is SaveResult.Invalid -> problems = result.problems
+                    key(route, existing != null) {
+                        EditScreen(
+                            initial = initial,
+                            problems = problems,
+                            places = state.places,
+                            onSave = { form, before ->
+                                val reminder = form.toReminder(now)?.let { edited ->
+                                    val shown = before.toReminder(now)
+                                    if (existing != null && shown != null && shared != null) Shared.saved(shown, edited, existing) else edited
+                                }
+                                if (reminder == null) {
+                                    problems = listOf("Mindestens einen Wochentag wählen")
+                                } else {
+                                    actions.save(reminder, form.prepAnswers(now)) { result ->
+                                        when (result) {
+                                            is SaveResult.Saved -> go(Routes.TODAY)
+                                            is SaveResult.Invalid -> problems = result.problems
+                                        }
                                     }
                                 }
-                            }
-                        },
-                        onCancel = { go(Routes.TODAY) },
-                        onDelete = existing?.let { r -> { actions.delete(r.id); go(Routes.TODAY) } },
-                        modifier = m,
-                        recorder = recorder,
-                        play = actions::play,
-                        onSuggest = { suggestFrom = (if (id == 0L) "Neuer Reminder" else "Bearbeiten") to existing?.id },
-                        onArchive = existing?.let { r -> { archived -> actions.setArchived(r.id, archived); go(Routes.REMINDERS) } },
-                        archived = existing?.archivedAt != null,
-                        onStats = existing?.let { r -> { go(Routes.stats(r.id)) } },
-                        onCheckItems = existing?.takeIf { it.checklist.isNotEmpty() && it.active }
-                            ?.let { state.openByReminder[it.id] }?.let { o -> { actions.completeEarly(o.id) } },
-                        onSaveTemplate = { name, form -> actions.saveTemplate(form.toTemplate(name, now)) },
-                        blockers = blockers,
-                        blockerActions = existing?.let { r ->
-                            BlockerActions(
-                                add = { actions.addBlocker(r.id, it) },
-                                solve = actions::solveBlocker,
-                                plan = actions::planTask,
-                                suggestedTime = Blockers.suggestTaskTime(state.openByReminder[r.id]?.currentAt, now, zone),
-                                taskAt = { taskId -> state.openByReminder[taskId]?.currentAt },
-                            )
-                        },
-                    )
+                            },
+                            onCancel = { go(Routes.TODAY) },
+                            onDelete = existing?.let { r -> { actions.delete(r.id); go(Routes.TODAY) } },
+                            modifier = m,
+                            recorder = recorder,
+                            play = actions::play,
+                            onSuggest = { suggestFrom = (if (id == 0L) "Neuer Reminder" else "Bearbeiten") to existing?.id },
+                            onArchive = existing?.let { r -> { archived -> actions.setArchived(r.id, archived); go(Routes.REMINDERS) } },
+                            archived = existing?.archivedAt != null,
+                            onStats = existing?.let { r -> { go(Routes.stats(r.id)) } },
+                            onCheckItems = existing?.takeIf { it.checklist.isNotEmpty() && it.active }
+                                ?.let { state.openByReminder[it.id] }?.let { o -> { actions.completeEarly(o.id) } },
+                            onSaveTemplate = { name, form -> actions.saveTemplate(form.toTemplate(name, now)) },
+                            blockers = blockers,
+                            share = existing?.takeIf { state.cloud != null }?.let { r ->
+                                ShareForm(
+                                    contacts = state.contacts, shared = state.shares.byReminder[r.id],
+                                    problem = Shared.problem(r, hasOpen = r.id in state.openByReminder), paused = sharesPaused,
+                                    onShare = { account, onResult -> actions.shareReminder(r.id, account, onResult) },
+                                    onContacts = { go(Routes.SHARING) },
+                                )
+                            },
+                            blockerActions = existing?.let { r ->
+                                BlockerActions(
+                                    add = { actions.addBlocker(r.id, it) },
+                                    solve = actions::solveBlocker,
+                                    plan = actions::planTask,
+                                    suggestedTime = Blockers.suggestTaskTime(state.openByReminder[r.id]?.currentAt, now, zone),
+                                    taskAt = { taskId -> state.openByReminder[taskId]?.currentAt },
+                                )
+                            },
+                        )
+                    }
             }
         }
     }

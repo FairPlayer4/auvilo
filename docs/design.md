@@ -154,7 +154,7 @@ blendet beides aus). Vorab erledigen betrifft nur den nächsten Termin.
 | Bereich | Felder |
 |---|---|
 | Zeit | `dueAt` (geplant), `currentAt` (aktuell, nach Später/Verschieben), `postponeCount` |
-| Zustand | `state` (`PLANNED`, `DUE`, `ESCALATING`, `RUNNING`, `DONE`, `CLOSED`), `resolvedAt`, `resolution` (`GOAL`, `MINIMUM`, `NO_PROOF`, `SKIPPED`, `MISSED`, `DROPPED`, `ABORTED`), `note` |
+| Zustand | `state` (`PLANNED`, `DUE`, `ESCALATING`, `RUNNING`, `DONE`, `CLOSED`), `resolvedAt`, `resolution` (`GOAL`, `MINIMUM`, `NO_PROOF`, `SKIPPED`, `MISSED`, `DROPPED`, `ABORTED`, `BY_OTHER` von der anderen Person, 18.2), `note` |
 | Verlauf | `firedAt` (erstes Klingeln, `hasFired`; `PLANNED` allein sagt nicht, ob ein Termin schon geklungen hat), `pausedUntil` (Nachweis läuft), `firstProgressAt` (erster Checklistenpunkt) |
 | Ort | `awaitsArrival` (wartet nach Später/Verschieben auf die Ankunft), `arrivedAt` (erkannte Ankunft im Zeitraum, 6.) |
 | Sitzung | `startedAt` (bleibt nach dem Ende, für die Dauer), `nextCheckAt`, `finalCallAt` (wann der letzte Reminder hörbar kam; 3.1) |
@@ -176,6 +176,7 @@ eine Fälligkeit an `countedAt`: eine Sitzung an ihrem Start, sonst an `resolved
 | `template` | Vorlagen (11.3) |
 | `suggestion` | Verbesserungsvorschläge (11.6), ohne Fremdschlüssel |
 | `shopping_item` | Einkaufsliste (11.7): Text, `addedAt`, `doneAt` (gesetzt = erledigt), ohne Fremdschlüssel |
+| `contact`, `share` | Kontakte und geteilte Reminder (18.) |
 
 Globale Einstellungen liegen im DataStore: Darstellung, Alarmzeiten (`loudFrom` 18:00,
 `dayEnd` 23:00), Nachfrage-Schwelle, Verweildauer, Übersicht, Sortierung der Liste.
@@ -722,7 +723,7 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
 
 ## 13. Daten, Migration, Diagnose
 
-- **Room** mit exportierten Schemas (`app/schemas/`), aktuell Version 12. Jede Version hat
+- **Room** mit exportierten Schemas (`app/schemas/`), aktuell Version 14. Jede Version hat
   eine explizite Migration (`AvlDatabase.MIGRATIONS`), kein destruktiver Fallback;
   Migrationen möglichst nur mit `ADD COLUMN` und neuen Tabellen.
 - **Fremdschlüssel mit `ON DELETE CASCADE`:** `occurrence`, `blocker`, `checklist_item`,
@@ -740,7 +741,8 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
   `place_wifi`. Migration 9→10: `reminder.session…` (leer = keine Sitzung),
   `occurrence.startedAt`/`nextCheckAt`/`finalCallAt`. Migration 10→11:
   `reminder.postponePeriod` und `template.postponePeriod` (Standard `OCCURRENCE`, Z2b).
-  Migration 11→12: neue Tabelle `shopping_item` (11.7).
+  Migration 11→12: neue Tabelle `shopping_item` (11.7). Migration 12→13: `contact`,
+  13→14: `share` und `checklist_item.sharedId` (18.).
   Ereignistypen und Auflösungen stehen
   als Name in der Datenbank; neue brauchen keine Migration.
 - **Einstellungen** (DataStore): Wochenend-Zeiten als eigene Schlüssel (fehlen = wie
@@ -756,8 +758,8 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
   512 KB). Zeiten, IDs, Titel, Zustände, Berechtigungen; keine Nachweis-Inhalte, keine
   Positionen. Titel nur in der Entwicklungsphase; vor einem offiziellen Release
   werden sie entfernt (Entscheidung 2026-11-03).
-- Alle Daten bleiben auf dem Gerät; nur das Cloud-Backup bringt sie, wenn es
-  eingeschaltet ist, Ende-zu-Ende verschlüsselt zum Backend (Anf. 8.4, 16.).
+- Alle Daten bleiben auf dem Gerät; nur das Cloud-Backup (16.) und geteilte Reminder (18.)
+  bringen sie, wenn man es einschaltet, Ende-zu-Ende verschlüsselt zum Backend (Anf. 8.4).
 
 ## 14. Tests und Qualität
 
@@ -1054,6 +1056,146 @@ ADB-Debugging* und *Debugging über WLAN*, *Neues Gerät koppeln*; am Rechner `a
 `adb install -r`, erst die Handy-App, dann die Uhr, beide aus demselben Stand; danach
 Debugging auf der Uhr wieder ausschalten.
 
+## 18. Teilen (Backend B3)
+
+> Grundlage: Backend `docs/b3-entwurf.md` (E-B3-1 bis E-B3-9), Entscheidungen E-B3d-1 bis
+> E-B3d-5 (bestätigt 2026-12-20, anforderungen.md Kap. 9). Umgesetzt auf `develop`:
+> B3d-1 Identität (2026-12-20), B3d-2 geteilter Reminder (2026-12-22). **[P]** = auf dem
+> Gerät prüfen; Gerätetest und Cloud-Test stehen für beides noch aus.
+
+**Ziel.** Zwei Personen haben denselben Reminder; wer einen Termin erledigt, erledigt ihn
+für beide. Inhalte sind Ende-zu-Ende-verschlüsselt; der Server sieht nur, wer mit wem
+teilt, wie oft und wie viel. Gebaut und getestet im **Eigenbetrieb** mit Kevins Zweitkonto.
+Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheitsphase
+(Backend-CLAUDE.md).
+
+### 18.1 Was geteilt wird (E-B3d-1)
+| Geteilt (im Log der Freigabe) | Persönlich (nur lokal, je Person) |
+|---|---|
+| Titel, *Warum* | Charakter, Strenge, Alarm, Verschieben-Limits, *Später* |
+| Takt (2.2) ohne Ankunft | Ziel, Minimum, Wochenziel, Sitzung |
+| Checklistenpunkte (Text, Reihenfolge) | Nachweis (Foto, Text, Audio), Motivation |
+| Erledigt je Termin (wer, wann, ob Minimum) | Vorab, Startklar, Blocker, Vorbereitung |
+| Checklistenpunkt erledigt je Termin | Pausieren, Archivieren |
+
+- Geteilt ist, *was* wann zu tun ist und ob es getan ist; *wie stark* die App drängt,
+  entscheidet jede Person selbst.
+- **Nicht teilbar** (`Shared.problem`, das Formular nennt den Grund): Reminder mit Ort, weil
+  Orte privat sind (6.), Vorbereitungsaufgaben, pausierte und Reminder ohne offenen Termin.
+  Solange geteilt ist, bietet das Formular keinen Ort an.
+- **Name eines Termins** auf beiden Handys (`Shared.termin`): seine geplante Ortszeit, bei
+  einer Frist die Frist. Teilen über Zeitzonen hinweg ist kein Ziel.
+- **Werte** (`ShareCodec`): kleines JSON mit Version in den Feldern `titel`, `warum`,
+  `takt`, `erledigt/<termin>` und den Listen `punkte`, `punkte/<termin>`. Was von der
+  anderen Seite kommt, gilt als fremde Eingabe: Unlesbares, leere Titel, Jahre außerhalb
+  2000–2200 und Abstände über 3660 Tage werden einzeln übergangen. Gesendet werden höchstens
+  200 Zeichen je Titel und Punkt und 2000 beim *Warum*; der eigene längere Text bleibt hier.
+- Wer erledigt hat, sagt der signierte Absender der Operation, nicht ihr Inhalt.
+
+### 18.2 Erledigen für beide (E-B3d-2)
+- *Fertig* und *Minimum* (auch per Sitzung) schließen beim nächsten Abgleich denselben
+  Termin der anderen Person mit `BY_OTHER` („erledigt von Anna“, `Action.DoneByOther`):
+  Alarm und Benachrichtigung gehen weg, der nächste Termin wird geplant.
+- `BY_OTHER` zählt nicht für Wochenziel, Minimum-Limit, Serie und Statistik
+  (`Occurrence.isOwnDone`); Verlauf und *Heute* zeigen es. Erledigen beide gleichzeitig,
+  zählt es für beide.
+- *Auslassen*, *Verpasst* und *Abbruch* bleiben persönlich. Ein schon verpasster Termin
+  bleibt verpasst, auch wenn die andere Person ihn erledigt hatte; bei *Nach Erledigung*
+  und *Frist* schließt das den nun offenen (`Shared.closing`).
+- *Nach Erledigung* rechnet vom geteilten Zeitpunkt. *Zurücknehmen* (3.) nimmt auch das
+  geteilte Erledigt zurück; `BY_OTHER` kann nur zurücknehmen, wer erledigt hat.
+- *Ohne Nachweis* erledigt erscheint drüben als „erledigt“; der Nachweis bleibt privat.
+- Während einer Sitzung oder eines offenen Nachweises schließt nichts von außen
+  (`Shared.busy`); der Rest folgt danach.
+- **Bekannte Folgen:** Haken beide zugleich die letzten Punkte ab, schließt die Liste als
+  `BY_OTHER`. Widersprechen sich Texte, gilt die spätere Änderung. Passt das Wochenziel
+  nicht mehr zum neuen Takt, entfällt es hier.
+
+### 18.3 Abgleich (E-B3d-3)
+- **Wann:** App im Vordergrund, geteilter Reminder geöffnet, nach eigenen Änderungen, alle
+  15 min (WorkManager, nur mit Netz, nur solange etwas geteilt ist) und 10 min vor dem
+  nächsten geteilten Termin (`Shared.FETCH_BEFORE`; wie pünktlich im Doze **[P]**). Wer noch
+  nichts teilt, sucht Einladungen beim Öffnen der App und mit dem stündlichen Backup-Lauf.
+  Ohne Kontakte und Freigaben geht nichts ans Netz. Ein Alarm wartet nie auf das Netz.
+- **Zustand statt Warteschlange** (Abweichung vom Entwurf): `share.base` hält den Teil,
+  auf den sich beide Handys zuletzt geeinigt haben. Was hier davon abweicht, ist zu senden
+  (`Shared.changes`). Das übersteht alles, was die Datenbank übersteht, und kann dem
+  Reminder nie widersprechen.
+- **Reihenfolge** (`CloudShares.compare`): erst senden, dann übernehmen. Übernehmen und
+  Merken laufen in einer Transaktion der Engine (`applyShared`); hat sich hier inzwischen
+  etwas geändert, beginnt der Vergleich neu.
+- **Formular offen:** Ändert die andere Person etwas, zeigt es das Formular sofort. Ist es
+  schon bearbeitet, bleibt es stehen, und beim Speichern zählt nur, was hier geändert wurde
+  (`Shared.saved`).
+- **Kein Dauerlauf:** Nach jedem Kommando der Engine schaut die App, ob etwas zu senden ist.
+  Ein gescheiterter Abgleich ist deshalb selbst kein Kommando (`prepareShared`), und auf eine
+  Sitzung wartet der nächste reguläre Abgleich (`appliedTo`).
+- **Ein Gespräch zur Zeit:** Der Abgleich teilt sich einen Mutex (`line`) mit den Schritten
+  von `CloudBackup`, damit ein Abmelden keiner erneuerten Sitzung begegnet. Nach 30 s
+  Warten gibt er auf.
+- **Störung:** Lässt der Server etwas weg oder passt das Log nicht zusammen, übernimmt die
+  App nichts mehr und zeigt es am Reminder; Ereignis `freigabe_gestoert` ohne Inhalte. Der
+  Reminder läuft weiter, die App fragt weiter nach. Gibt es die Freigabe auf dem Server nicht
+  mehr (`freigabe_fehlt`), läuft er allein weiter und lässt sich neu teilen.
+
+### 18.4 Identität und Kontakte (B3d-1, E-B3d-4)
+- `CloudIdentity` hält Geräte-Log und Bündel aktuell: nach dem Einrichten, etwa täglich im
+  stündlichen Lauf (unter denselben Bedingungen wie das automatische Backup, A-9) und beim
+  Öffnen von *Teilen*. Nur ein freigeschaltetes Gerät mit hochgeladenem Schlüssel-Backup
+  schreibt. Beim Abmelden kommt zuerst „gesperrt“ ins Geräte-Log; ohne Log sperrt der
+  Server trotzdem.
+- Geprüfter Stand des Geräte-Logs: `backend/geraetelog.json`; letzte eigene Operationen:
+  `backend/freigaben.json`. Beide liegen neben den Schlüsseln, nie in der Sicherung, und
+  gehen mit dem Zurücksetzen. Eine Abweichung ergibt `log_abweichung` und einen Hinweis
+  unter *Cloud*; ein eben erst freigeschaltetes Gerät kann kurz so erscheinen.
+- *Einstellungen → Cloud → Teilen*: **Mein Code** (QR und Fingerabdruck) und **Kontakt
+  scannen**, gegenseitig, am besten nebeneinander. CameraX und ZXing core, ohne Netz und
+  ohne Google-Dienste. Im Debug-Build zusätzlich *Code einfügen* für den Test-Client.
+- Der Name eines Kontakts bleibt auf dem Handy und in der Sicherung, nie im Log. Kontakte
+  bleiben beim Abmelden und Zurücksetzen.
+
+### 18.5 Einladung und Oberfläche (E-B3d-5)
+- **Teilen** im Formular eines gespeicherten Reminders: Kontakt wählen, Rückfrage mit dem,
+  was geteilt wird. Vorher muss gespeichert sein.
+- **Einladung:** Benachrichtigung (Kanal *Geteilte Reminder*) und Karte oben in *Heute* und
+  *Reminder* mit *Annehmen* und *Ablehnen*. Nur ein gescannter Kontakt kann einladen; Ersteller
+  und Mitglieder zählen, wie das signierte Log sie nennt. Erst *Annehmen* legt den Reminder
+  an, mit eigenen Standardwerten. *Ablehnen* gilt nur hier, die andere Person erfährt es
+  nicht.
+- **Hinweise** am Reminder (`ShareTexts`): mit wem geteilt, klassische Stufe ohne
+  Post-Quanten-Schutz (nur im Formular), Abgleich angehalten, nicht mehr geteilt, Abgleich
+  ruht (Cloud aus oder abgemeldet).
+- **Beenden:** Reminder löschen (bleibt bei der anderen Person) oder Kontakt entfernen (beide
+  behalten ihn). Beides endet nur hier; die Freigabe auf dem Server bleibt bis B4.
+
+### 18.6 Daten
+Tabelle `share`: Freigabe-ID, eigenes Konto, Gegenüber, `reminderId`, Zustand (`INVITED`,
+`ACTIVE`, `DECLINED`, `ENDED`), Stufe, Störung (`LOG`, `GONE`), letzte Nummer, `base`,
+Titel einer Einladung. Eindeutig je Konto und Freigabe. Kein Fremdschlüssel: Ein gelöschter
+Reminder darf nicht als neue Einladung zurückkommen. `checklist_item.sharedId` ist die ID
+des Punkts auf beiden Handys. Mit in der Sicherung; die Freigabe-Schlüssel nicht, die holt
+jedes Gerät über seinen Umschlag. Beim Abmelden bleiben die Zeilen, *Konto löschen* löscht
+sie.
+
+### 18.7 Grenzen bis B4
+- Nur zu zweit; keine dritte Person, kein Herabstufen in der Oberfläche, kein Verlassen, kein
+  Push, keine Snapshots. Kommt bei der anderen Person ein älteres Gerät dazu, kann es eine
+  Freigabe mit X-Wing nicht öffnen.
+- **Zwei eigene Geräte mit demselben Konto** werden beim Teilen nicht unterstützt: Was das
+  andere erledigt, gilt als eigenes und wird nicht übernommen. Aus demselben Grund fehlen
+  nach dem Einspielen einer älteren Sicherung die eigenen späteren Erledigungen.
+- Fehlt nach einer älteren Sicherung der Reminder zu einer eigenen Freigabe, wird sie nicht
+  wieder aufgenommen.
+- Nach *Nach Erledigung* mit geändertem Abstand können die Termine bis zur nächsten
+  Erledigung auseinanderlaufen.
+
+### 18.8 Tests
+`SharedTest`, `SharedEngineTest` (zwei Engines), `CloudSharesTest` (zwei Handys mit eigener
+Datenbank und echter Verschlüsselung gegen `FakeShareServer`), `ShareCodecTest`,
+`ShareUiTest`, `CloudWorkerTest`, `SharingStoresTest`, `SharingUiTest`, `QrCodesTest`,
+`MigrationTest`; Mutanten M34–M63. Offen **[P]**: QR mit dem Zweitkonto, Alarm
+verstummt nach dem Erledigen auf der anderen Seite, Cloud-Test S24 ↔ Test-Client.
+
 ## Entwurf V1.4a3 – Checkliste als Vorrat für Sitzungen
 
 > Grundlage: anforderungen.md 7.13 C10a–C10i, Sitzung 7.11 (3.1), Checklisten (8.); vorgezogen
@@ -1153,131 +1295,3 @@ Benachrichtigungs-Knöpfe durch den echten Receiver. Neue Mutanten in `tools/mut
   Schritte wie erledigte Checklistenpunkte (3.1).
 - Vor dem Start anpassbar (A7): Schritt überspringen, Pause verlängern – nur für diese
   Sitzung.
-
-## Entwurf B3d – Teilen in der App (Backend B3)
-
-> Stand 2026-12-20. Grundlage: Backend `docs/b3-entwurf.md` (E-B3-1 bis E-B3-9, B3a bis
-> B3c umgesetzt und in der Cloud getestet), E-B3-8 (zuerst ein einzelner Reminder),
-> [backend.md](backend.md) (X-Wing in der App), 16. Cloud-Backup. **[F]** = Frage an Kevin
-> mit Empfehlung, **[P]** = auf dem Gerät prüfen. **F1–F5 bestätigt am 2026-12-20**
-> (Kevin: „Ja Empfehlungen übernehmen und mit B3d-1 anfangen“).
-
-**Ziel.** Kevin teilt einen Reminder mit einer zweiten Person. Beide Handys haben
-dieselben Termine. Wer einen Termin erledigt, erledigt ihn für beide. Inhalte sind
-Ende-zu-Ende-verschlüsselt; der Server sieht nur, wer mit wem teilt, wie oft und wie viel.
-Gebaut und getestet wird im **Eigenbetrieb** mit Kevins Zweitkonto (Backend-CLAUDE.md,
-2026-12-18). Das erste Teilen mit einer anderen Person (auch Familie) beginnt die
-Sicherheitsphase.
-
-**Aufteilung (bestätigt).** Zwei Schritte, jeder mit grüner CI, Gerätetest und Cloud-Test:
-- **B3d-1 Identität:** Bündel veröffentlichen, Geräte-Log mit `kann_xwing`, Kontakte per
-  QR. Backend-Teil: Die Abläufe, die heute nur der Test-Client hat (Geräte-Log beim
-  Einrichten, Freischalten und Sperren; Bündel mit X-Wing-Schlüssel, solange alle Geräte
-  X-Wing können), wandern nach `protokoll`. Bestehende Geräte tragen sich beim ersten
-  Start nach (E-B3-2).
-- **B3d-2 Geteilter Reminder:** Teilen, Einladung, Abgleich, Erledigen für beide, Hinweise.
-- **Später (B4):** dritte Person aufnehmen (mit Fingerabdruck in `MitgliedHinzugefuegt`,
-  Fund aus B3c), Herabstufen und Zustimmen in der Oberfläche, Verlassen und Entfernen,
-  Push, Snapshots. Bis dahin teilt man zu zweit. Kommt bei der anderen Person später ein
-  älteres Gerät dazu, zeigt es den geteilten Reminder nicht („auf diesem Gerät nicht
-  verfügbar“); ihre anderen Geräte gehen weiter.
-
-**Stand B3d-1 (2026-12-20, `develop`, Gerätetest **[P]** und Cloud-Test offen):**
-- Backend `protokoll`: `Identitaet` (einrichten, anderes Gerät freischalten, dieses Gerät
-  sperren, Abweichung Server-Liste/Log), Commit 35cd6fa.
-- App `CloudIdentity`: nach dem Einrichten, etwa täglich im stündlichen Lauf (nur unter
-  denselben Bedingungen wie das automatische Backup, A-9) und beim Öffnen von *Teilen*.
-  Nur ein freigeschaltetes Gerät mit hochgeladenem Schlüssel-Backup schreibt. Fehler
-  werden protokolliert, das Einrichten bleibt gültig. Beim Abmelden kommt zuerst „gesperrt“
-  ins Geräte-Log; ohne Log sperrt der Server trotzdem.
-- Geprüfter Stand des Geräte-Logs: Datei `backend/geraetelog.json` neben den Schlüsseln
-  (Zurücksetzen löscht sie). Eine Abweichung ergibt das Ereignis `log_abweichung` und einen
-  Hinweis unter *Cloud*. Ein Gerät, das der Server schon freigeschaltet hat und das sich
-  noch nicht eingetragen hat, kann kurz als Abweichung erscheinen. Das ist bewusst so.
-- Kontakte: Tabelle `contact` (Version 13, in der Sicherung), `ContactStore`. Sie bleiben
-  beim Abmelden und Zurücksetzen, weil sie Nutzerdaten sind. Der Name geht nie ins Log.
-- Oberfläche *Einstellungen → Cloud → Teilen*: QR mit ZXing core, Scannen mit CameraX,
-  im Debug-Build *Code einfügen*. Tests: `CloudBackupTest` (Teilen), `SharingStoresTest`,
-  `QrCodesTest`, `SharingUiTest`, `MigrationTest`; Mutanten M34–M49. Die Test-Doppel der
-  Server liegen in der App (`SharingFakes.kt`), weil die aus `protokoll` dort nicht
-  ankommen.
-
-### E-B3d-1: Was geteilt wird und was persönlich bleibt (bestätigt)
-| Geteilt (im Log der Freigabe) | Persönlich (nur lokal, je Person) |
-|---|---|
-| Titel, *Warum* | Charakter, Strenge, Alarm, Verschieben-Limits, *Später* |
-| Takt (2.2) ohne Ankunft | Ziel, Minimum, Wochenziel, Sitzung |
-| Checklistenpunkte (Text, Reihenfolge) | Nachweis (Foto, Text, Audio), Motivation |
-| Erledigt je Termin (wer, wann, wie) | Vorab, Startklar, Blocker, Vorbereitung |
-| Checklistenpunkt erledigt je Termin | Pausieren, Archivieren |
-
-- Begründung: Geteilt ist, *was* wann zu tun ist und ob es getan ist; *wie stark* die App
-  jemanden drängt, entscheidet jede Person selbst. So bleibt Kevins strenger Alarm
-  streng, ohne dass die andere Person ihn erbt.
-- **Nicht teilbar:** Reminder mit Ort (Takt *Ankunft* oder `arrival`), weil Orte privat
-  sind (6.); Fotos und Audio nie (Anf. 8.4). Das Formular blendet *Teilen* dann aus und
-  sagt, warum.
-- **Abbildung auf `protokoll`** (E-B3-7): Felder `titel`, `warum`, `takt`; Liste `punkte`
-  (Element-ID = zufällige Punkt-ID, Wert = Text und Sortierschlüssel); Feld
-  `erledigt/<termin>` (Konto, Zeitpunkt, Auflösung) und Liste `punkte/<termin>`. Der
-  Termin ist der geplante Zeitpunkt aus dem geteilten Takt, auf beiden Geräten gleich.
-  Werte als kleines JSON mit Version, damit spätere Felder kein neues Format brauchen.
-- Zeitzone: Takte gelten in Ortszeit wie bisher. Teilen über Zeitzonen hinweg ist kein
-  Ziel (gedacht ist der eigene Haushalt).
-
-### E-B3d-2: Erledigen für beide (bestätigt)
-- *Fertig* und *Minimum* (auch per Sitzung) gelten für beide: Beim nächsten Abgleich
-  schließt die andere Person denselben Termin mit der neuen Auflösung `BY_OTHER`
-  („erledigt von Anna“), der Alarm verstummt, die Benachrichtigung geht weg.
-- `BY_OTHER` zählt nicht für Wochenziel, Minimum-Limit und Statistik der anderen Person;
-  der Verlauf zeigt es. Erledigen beide gleichzeitig, zählt es für beide.
-- *Überspringen*, *Verpasst* und *Abbruch* bleiben persönlich: Wer nicht kann, nimmt der
-  anderen Person die Aufgabe nicht ab.
-- Takt *Nach Erledigung* rechnet vom geteilten Erledigt-Zeitpunkt.
-- *Zurücknehmen* (7.31) nimmt auch das geteilte Erledigt zurück (Feld wieder leer).
-
-### E-B3d-3: Abgleich (bestätigt)
-- **Holen:** beim App-Start, beim Öffnen eines geteilten Reminders, nach eigenem
-  Erledigen, sonst alle 15 Minuten im Hintergrund (WorkManager-Minimum, nur mit Netz, nur
-  solange es eine Freigabe gibt) und einmal etwa 10 Minuten vor jedem geteilten Termin. Ein
-  Alarm wartet nie auf das Netz: Klingelt er, obwohl die andere Person schon erledigt hat,
-  verstummt er beim nächsten Abgleich.
-- **Senden:** sofort; ohne Netz landet die Änderung in einer Warteschlange (neue Tabelle)
-  und geht beim nächsten Abgleich raus. Die Operation entsteht erst beim Senden, damit
-  `vorgaenger` und Nummer stimmen (B3c).
-- **Kosten:** zwei Geräte × etwa 100 Abrufe am Tag, weit unter den freien Kontingenten.
-  Push kommt mit B4.
-
-### E-B3d-4: Kontakte per QR (bestätigt)
-- *Einstellungen → Cloud → Teilen*: **Mein Code** (QR und Fingerabdruck als Text) und
-  **Kontakt scannen**. Beide scannen einander (E-B3-3), am besten nebeneinander.
-- Scannen mit CameraX (schon in der App) und **ZXing core** (Open Source, Apache-2.0, läuft
-  ohne Netz und ohne Google-Dienste). ML Kit wäre bequemer, ist aber proprietär und hängt
-  an den Play-Diensten.
-- **Name des Kontakts** gibt man beim Scannen ein; er bleibt auf den eigenen Geräten
-  (und in der Sicherung), der Server kennt nur die Konto-ID.
-- Nur im Debug-Build zusätzlich *Code einfügen*, damit der Test-Client (Zweitkonto) als
-  Gegenüber dienen kann.
-
-### E-B3d-5: Einladung und Hinweise
-- **Einladung:** Benachrichtigung und Karte oben in der Liste: „Kevin möchte ‚…' mit dir
-  teilen“ mit *Annehmen* und *Ablehnen* (E-B3-4). Erst *Annehmen* legt den lokalen Reminder
-  an, mit den persönlichen Standardwerten (Strenge *Normal* usw.), die man danach ändert.
-- **Klassische Stufe** (B3-9, Fallback): Hinweis am Reminder „ohne Post-Quanten-Schutz,
-  weil ein Gerät älter als Android 17 ist“.
-- **Gestörtes Log** (B3c): Hinweis am Reminder „Abgleich angehalten: Die Daten vom Server
-  passen nicht zusammen“, Diagnose-Ereignis `freigabe_gestoert` (ohne Inhalte). Der Reminder
-  läuft lokal mit dem letzten guten Stand weiter.
-- **Geräte-Log weicht ab** (E-B3-2): Diagnose-Ereignis und Hinweis unter *Cloud*.
-
-**Daten (neues Schema):** Tabellen `contact` (Konto-ID, Fingerabdruck, Bündel, Name),
-`share` (Freigabe-ID, Reminder, Stufe, Stand, Störung), `share_outbox` (Warteschlange),
-`Reminder.shareId`, Auflösung `BY_OTHER`. Kontakte und Freigaben gehen mit in die
-Sicherung; die Freigabe-Schlüssel nicht, die holt jedes Gerät über seinen Umschlag neu.
-
-**Tests:** Robolectric gegen die Test-Doppel aus `protokoll` (zwei Personen, ein Server):
-Abbildung hin und zurück, Erledigen schließt beim anderen, Warteschlange ohne Netz,
-Einladung annehmen und ablehnen, Hinweise, nicht teilbare Reminder; Migration; Mutanten in
-`tools/mutate.py`. Gerätetest auf dem S24 **[P]**: QR mit dem Zweitkonto, Alarm verstummt
-nach Erledigen auf der anderen Seite. Cloud-Test S24 ↔ Test-Client (Zweitkonto); der
-Test-Client zeigt die JSON-Werte als Text.

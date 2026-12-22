@@ -34,6 +34,7 @@ import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -95,7 +96,8 @@ class BlockerActions(
 fun EditScreen(
     initial: ReminderForm,
     problems: List<String>,
-    onSave: (ReminderForm) -> Unit,
+    /** The form, and the state it was filled from (differs from [initial] while it is being edited). */
+    onSave: (form: ReminderForm, shown: ReminderForm) -> Unit,
     onCancel: () -> Unit,
     onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -115,13 +117,26 @@ fun EditScreen(
     blockerActions: BlockerActions? = null,
     /** Checks items of the open occurrence any time ("Vorab erledigen"); null without a checklist. */
     onCheckItems: (() -> Unit)? = null,
+    /** "Teilen" (design.md 18); null for a new reminder or without the cloud. */
+    share: ShareForm? = null,
 ) {
     val c = Avl.colors
     // The draft survives dark mode, font size and process death (Review-Lauf 5, 6a).
-    var form by rememberSaveable(initial) { mutableStateOf(initial) }
+    var form by rememberSaveable { mutableStateOf(initial) }
+    var shown by rememberSaveable { mutableStateOf(initial) }
+    // KRITISCH: The other person changed a shared reminder: shown at once, but never over what is
+    // being typed here; `Shared.saved` puts both together on saving.
+    LaunchedEffect(initial) {
+        if (form == shown) {
+            form = initial
+            shown = initial
+        }
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     var namingTemplate by remember { mutableStateOf(false) }
     var templateSaved by remember { mutableStateOf(false) }
+    // A shared reminder has no place: places stay private (E-B3d-1).
+    val sharedNow = ShareTexts.with(share?.shared) != null
 
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -131,7 +146,7 @@ fun EditScreen(
                 Modifier.weight(1f), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
             )
             onSuggest?.let { SuggestButton(it) }
-            Button(onClick = { onSave(form) }, Modifier.padding(end = 8.dp)) { Text("Speichern") }
+            Button(onClick = { onSave(form, shown) }, Modifier.padding(end = 8.dp)) { Text("Speichern") }
         }
         // Under the fixed header: in sight also when the form is scrolled down (Review-Lauf 5).
         if (problems.isNotEmpty()) {
@@ -161,11 +176,11 @@ fun EditScreen(
                     ScheduleKind.ONCE to "Einmalig", ScheduleKind.DAILY to "Täglich", ScheduleKind.WEEKDAYS to "Wochentage",
                     ScheduleKind.AFTER_DONE to "Nach Erledigung", ScheduleKind.ON_ARRIVAL to "Wenn ich ankomme",
                     ScheduleKind.DEADLINE to "Frist",
-                ),
+                ).filter { !sharedNow || it.first != ScheduleKind.ON_ARRIVAL },
                 form.kind,
             ) { form = form.copy(kind = it) }
             ScheduleDetail(form) { form = it }
-            PlaceSection(form, places) { form = it }
+            if (!sharedNow) PlaceSection(form, places) { form = it }
 
             SectionTitle("Wie streng?")
             Choice(
@@ -234,6 +249,12 @@ fun EditScreen(
                 ArrivalFine(form) { form = it }
             }
 
+            share?.let {
+                Fold("Teilen", ShareTexts.with(it.shared) ?: "nicht geteilt", "foldShare", initiallyOpen = ShareTexts.warning(it.shared, it.paused) != null) {
+                    ShareSection(it, unsaved = form != shown)
+                }
+            }
+
             if (onSaveTemplate != null && form.prepFor == null) {
                 OutlinedButton(onClick = { namingTemplate = true }, Modifier.fillMaxWidth().padding(top = 24.dp).testTag("saveTemplate")) {
                     Text(if (templateSaved) "✓ Als Vorlage gespeichert" else "Als Vorlage speichern", color = c.text)
@@ -264,7 +285,12 @@ fun EditScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Reminder löschen?") },
-            text = { Text("Der Verlauf und die Fotos dieses Reminders werden ebenfalls gelöscht.") },
+            text = {
+                Text(
+                    "Der Verlauf und die Fotos dieses Reminders werden ebenfalls gelöscht." +
+                        if (sharedNow) " Er ist ${ShareTexts.with(share?.shared)}; dort bleibt er und wird nicht mehr abgeglichen." else "",
+                )
+            },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Löschen", color = c.strict) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
         )

@@ -1,6 +1,5 @@
 package com.avlreminder.core.usecases
 
-import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.rules.ScheduleRules
@@ -36,7 +35,7 @@ object Digests {
 
     /** Looking back on today, the weekly goals and what comes tomorrow. */
     fun evening(today: Today, weeks: List<Pair<Reminder, WeekStatus>>, now: Instant, zone: ZoneId): Digest {
-        val done = today.resolved.count { it.occurrence.state == OccurrenceState.DONE }
+        val done = today.resolved.count { it.occurrence.isOwnDone }
         val missed = today.resolved.count { it.occurrence.resolution == Resolution.MISSED }
         val open = today.dueNow.size + today.laterToday.size
         val title = buildList {

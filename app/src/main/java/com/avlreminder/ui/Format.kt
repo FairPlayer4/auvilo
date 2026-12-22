@@ -91,6 +91,8 @@ object Format {
         Resolution.MISSED -> "verpasst"
         Resolution.DROPPED -> "entfallen"
         Resolution.ABORTED -> "abgebrochen"
+        // With the name where it is known ([ResultBadge]).
+        Resolution.BY_OTHER -> "erledigt"
     }
 
     fun schedule(s: Schedule): String = when (s) {

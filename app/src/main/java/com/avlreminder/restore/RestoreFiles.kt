@@ -311,6 +311,7 @@ enum class BackupTable(val sql: String) {
     TEMPLATE("template"),
     SHOPPING_ITEM("shopping_item"),
     CONTACT("contact"),
+    SHARE("share"),
 }
 
 /**

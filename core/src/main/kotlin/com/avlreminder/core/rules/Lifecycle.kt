@@ -15,6 +15,7 @@ import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.severalADay
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDateTime
 
 sealed interface Action {
     /** The planned time was reached. */
@@ -59,8 +60,15 @@ sealed interface Action {
     /**
      * "Zurücknehmen" (Anf. 7.31): a done or skipped occurrence is open again and rings at [at].
      * Not a postponement; whether it may happen at all decides [com.avlreminder.core.usecases.ReminderEngine.reopen].
+     * [byOther]: the other person of a shared reminder takes back what they did.
      */
-    data class Reopen(val at: Instant) : Action
+    data class Reopen(val at: Instant, val byOther: Boolean = false) : Action
+
+    /**
+     * The other person of a shared reminder did it at [doneAt] as their [termin] ([Shared.termin]).
+     * [resolvedAt]: when it counts as resolved here, after everything resolved before.
+     */
+    data class DoneByOther(val termin: LocalDateTime, val doneAt: Instant, val resolvedAt: Instant) : Action
 
     /** "Ich starte jetzt" (Anf. 7.11 D1): the session runs, the alarm ends; also before it is due (7.20 V2). */
     data object Start : Action
@@ -114,9 +122,10 @@ object Lifecycle {
     /**
      * Done in any way, skipped by hand (not by the system: goal reached, pause, …), or a session
      * aborted (2026-11-12; it goes on only before its maximum duration); missed and dropped stay.
+     * What the other person of a shared reminder did, only they take back.
      */
     fun canReopen(occurrence: Occurrence): Boolean =
-        occurrence.state == DONE ||
+        occurrence.isOwnDone ||
             (occurrence.state == CLOSED && occurrence.resolution == Resolution.SKIPPED && occurrence.note !in SkipReasons.SYSTEM) ||
             (occurrence.state == CLOSED && occurrence.resolution == Resolution.ABORTED && occurrence.startedAt != null)
 
@@ -169,7 +178,8 @@ object Lifecycle {
             Event(occurrenceId = occurrence.id, at = now, type = type, detail = detail),
         )
         if (action is Action.Reopen) {
-            if (!canReopen(occurrence)) return TransitionResult.Rejected("only a done occurrence or one skipped by hand can be taken back")
+            val allowed = if (action.byOther) occurrence.resolution == Resolution.BY_OTHER else canReopen(occurrence)
+            if (!allowed) return TransitionResult.Rejected("only a done occurrence or one skipped by hand can be taken back")
             if (action.at <= now) return TransitionResult.Rejected("must ring again in the future")
             if (occurrence.resolution == Resolution.ABORTED) {
                 // Aborted by a misclick: the session goes on with its old start, the next check
@@ -188,7 +198,7 @@ object Lifecycle {
                 )
             }
             // What the completion itself set goes back: its first progress, its note.
-            val progress = occurrence.firstProgressAt?.takeIf { it != occurrence.resolvedAt }
+            val progress = occurrence.firstProgressAt?.takeIf { it != occurrence.resolvedAt && !action.byOther }
             return ok(
                 occurrence.copy(
                     state = PLANNED, currentAt = action.at, resolution = null, resolvedAt = null, note = null,
@@ -298,6 +308,15 @@ object Lifecycle {
                     EventType.COMPLETED, resolution.name,
                 )
             }
+
+            // The next one counts from when it was really done (firstProgressAt, as for a checklist, C5b).
+            is Action.DoneByOther -> ok(
+                occurrence.copy(
+                    state = DONE, resolution = Resolution.BY_OTHER, resolvedAt = action.resolvedAt, firstProgressAt = action.doneAt,
+                    pausedUntil = null, awaitsArrival = false,
+                ),
+                EventType.COMPLETED, Shared.detail(action.termin),
+            )
 
             is Action.CheckItem -> {
                 val item = reminder.checklist.firstOrNull { it.id == action.itemId }
@@ -410,7 +429,7 @@ object Lifecycle {
     /** What a running session does not allow (7.11 D7); completing, checklist items and the proof screen stay. */
     private fun Action.notWhileRunning(): Boolean = when (this) {
         Action.Escalate, is Action.Snooze, is Action.Postpone, is Action.Skip, Action.Miss,
-        is Action.DeferRest, is Action.CloseWindow,
+        is Action.DeferRest, is Action.CloseWindow, is Action.DoneByOther,
         -> true
         else -> false
     }

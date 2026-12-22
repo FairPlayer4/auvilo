@@ -21,6 +21,9 @@ import com.avlreminder.core.ports.ReminderRepository
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.AlertSettings
 import com.avlreminder.core.rules.Limits
+import com.avlreminder.core.rules.SharedLocal
+import com.avlreminder.core.rules.SharedReminder
+import com.avlreminder.core.rules.SharedRemote
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.rules.TransitionResult
@@ -66,6 +69,7 @@ class ReminderEngine(
     private val views = AlarmViews(c)
     private val scheduler = Scheduler(c, views)
     private val changes = Changes(c, views, scheduler)
+    private val sharedChanges = SharedChanges(c, scheduler, changes)
     private var depth = 0
 
     /**
@@ -120,6 +124,34 @@ class ReminderEngine(
 
     /** Archiving pauses the reminder; restoring keeps it paused until it is switched on. False as [setActive]. */
     suspend fun setArchived(reminderId: Long, archived: Boolean): Boolean = command { changes.setArchived(reminderId, archived) }
+
+    // --- Shared reminders (design.md 18) -----------------------------------------------------
+
+    /** The shared part of the reminder as it is here; null if it is gone. */
+    suspend fun shared(reminderId: Long): SharedLocal? = sharedChanges.local(reminderId)
+
+    /**
+     * As [shared], after new checklist points got their id; [first]: it is being shared now.
+     *
+     * KRITISCH: a command only if there is something to prepare. After every command the app looks
+     * for something to send and compares again; with a server that refuses, one comparison would
+     * start the next without end.
+     */
+    suspend fun prepareShared(reminderId: Long, first: Boolean = false, newId: () -> String): SharedLocal? =
+        if (first || sharedChanges.unprepared(reminderId)) command { sharedChanges.prepare(reminderId, first, newId) } else shared(reminderId)
+
+    /**
+     * Takes over the state both phones put together, after [sent] went out. [store] runs in the
+     * same transaction. Closes what the other person did, opens what they took back.
+     */
+    suspend fun applyShared(
+        reminderId: Long, sent: SharedReminder, remote: SharedRemote, store: suspend (SharedLocal, SharedOutcome) -> Unit = { _, _ -> },
+    ): SharedOutcome = command { sharedChanges.apply(reminderId, sent, remote, store) }
+
+    /** An accepted invitation: saves the new reminder and runs [store] with its id in the same transaction. */
+    suspend fun acceptShared(reminder: Reminder, store: suspend (Long) -> Unit): SaveResult = command {
+        changes.save(reminder, emptyList()).also { if (it is SaveResult.Saved) store(it.id) }
+    }
 
     // --- Places ----------------------------------------------------------------------------
 

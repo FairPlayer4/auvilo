@@ -32,6 +32,7 @@ object RepositoryCases {
         "saving an unknown id creates nothing, foreign item ids are new" to ::unknownIdsAreNotTakenOver,
         "a session counts in the week of its start" to ::sessionCountsInItsStartWeek,
         "moves and a counted rest count for the limit per week or month" to ::postponesCountInTheirSpan,
+        "one point taken back leaves the others, and its shared id survives the form" to ::pointsKeepTheirSharedId,
     )
 
     private fun list() = reminder().copy(
@@ -41,6 +42,24 @@ object RepositoryCases {
     )
 
     private fun saved(result: SaveResult) = (result as SaveResult.Saved).id
+
+    /**
+     * A shared reminder (design.md 18): the form knows no shared ids, saving it must not lose them
+     * (the other phone would see new points); one point taken back leaves the progress of the rest.
+     */
+    suspend fun pointsKeepTheirSharedId(sim: Simulation<out ReminderRepository>) {
+        val id = sim.create(list().copy(proof = ProofSpec(), checklist = listOf(ChecklistItem(title = "Wohnzimmer", sharedId = "w"), ChecklistItem(title = "Küche", sharedId = "k"))))
+        val stored = sim.repo.reminder(id)!!
+        saved(sim.engine.save(stored.copy(checklist = stored.checklist.map { it.copy(sharedId = null) } + ChecklistItem(title = "Bad"))))
+        val items = sim.repo.reminder(id)!!.checklist
+        check(items.map { it.sharedId } == listOf("w", "k", null)) { "shared ids ${items.map { it.sharedId }}" }
+
+        sim.act(id, at(26, 18, 1)) { Action.CheckItem(items[0].id) }
+        sim.act(id, at(26, 18, 2)) { Action.CheckItem(items[1].id) }
+        val o = sim.open(id).id
+        sim.repo.deleteItemDone(o, items[0].id)
+        check(sim.repo.itemsDone(o).map { it.itemId } == listOf(items[1].id)) { "left ${sim.repo.itemsDone(o)}" }
+    }
 
     /**
      * The first item checked without the asked proof, then taken off the list: with it goes its

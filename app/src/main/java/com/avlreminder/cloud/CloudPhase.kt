@@ -87,7 +87,7 @@ data class Invitation(val identifier: String?)
 data class BackupReport(val created: Instant, val fromThisDevice: Boolean, val unchanged: Boolean, val comparison: Comparison)
 
 /** The step a [CloudEvent.FAILED] happened in. */
-enum class CloudStep { LOAD, SWITCH, SIGN_IN, SETUP, BACKUP, AUTO_BACKUP, DIAGNOSIS, RESET, CHECK, RESTORE, DELETE_BACKUP, SIGN_OUT, DELETE_ACCOUNT, CANCEL_DELETION, SHARING, ADD_CONTACT, DELETE_CONTACT }
+enum class CloudStep { LOAD, SWITCH, SIGN_IN, SETUP, BACKUP, AUTO_BACKUP, DIAGNOSIS, RESET, CHECK, RESTORE, DELETE_BACKUP, SIGN_OUT, DELETE_ACCOUNT, CANCEL_DELETION, SHARING, ADD_CONTACT, DELETE_CONTACT, SHARE, SHARE_SYNC, SHARE_ANSWER }
 
 /** How the setup ended, for [CloudEvent.SET_UP]. */
 enum class SetupKind {

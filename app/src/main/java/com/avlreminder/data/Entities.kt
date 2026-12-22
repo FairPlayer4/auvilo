@@ -173,6 +173,8 @@ data class ChecklistItemEntity(
     val reminderId: Long,
     val position: Int,
     val title: String,
+    /** The point's id on both phones of a shared reminder (design.md 18). */
+    val sharedId: String? = null,
 )
 
 @Entity(

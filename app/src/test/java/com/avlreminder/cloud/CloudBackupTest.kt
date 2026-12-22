@@ -64,6 +64,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -239,6 +241,7 @@ class CloudBackupTest {
         override fun deviceLog() = deviceLog
         override fun people() = people
         override fun xwingKeys() = xwingKeys
+        override fun shares() = FakeShareServer().of(account)
         override suspend fun unlockedDevices(token: String) = serverUnlocked
     }
 
@@ -358,7 +361,13 @@ class CloudBackupTest {
         log = { logged += it },
         clock = { now },
         configured = configured,
+        line = line,
+        accountGone = { accountsGone += it },
     )
+
+    /** One conversation at a time, shared with the comparison of shared reminders (design.md 18). */
+    private val line = Mutex()
+    private val accountsGone = mutableListOf<String>()
 
     /** The password service; by default the phone has none (as the older tests assume). */
     private class FakeSafe : PasswordSafe {
@@ -912,6 +921,8 @@ class CloudBackupTest {
         assertEquals(CloudPhase.Off, cloud.status.value.phase)
         assertNull(cloud.status.value.error)
         assertTrue(server.accountDeleted)
+        // Its shares are gone on the server, so the phone forgets them, too.
+        assertEquals(listOf(before.account), accountsGone)
         assertEquals(1, wiped)
         assertTrue(local.isEmpty())
         assertNull(blocking { store.lesen() })
@@ -1433,6 +1444,24 @@ class CloudBackupTest {
 
     // KRITISCH: signing out (R-3) deletes nothing on the server, also when the server is not
     // reachable; deleting the account does.
+    @Test
+    fun signingOutWaitsForAComparisonOfSharedReminders() {
+        val cloud = cloud()
+        backedUp(cloud)
+        blocking {
+            // KRITISCH: a comparison that renews and stores the session would undo the sign-out.
+            line.lock()
+            val job = cloud.signOut()
+            delay(200)
+            assertNotNull(store.lesen())
+            line.unlock()
+            job.join()
+            assertNull(store.lesen())
+            assertFalse("free again", line.isLocked)
+            assertTrue("the shares stay for the next sign-in", accountsGone.isEmpty())
+        }
+    }
+
     @Test
     fun signingOutDeletesNothingOnTheServer() {
         for (reachable in listOf(true, false)) {

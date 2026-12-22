@@ -24,7 +24,9 @@ import com.avlreminder.watch.WatchLink
 import com.avlreminder.watch.WatchSync
 import com.avlreminder.claude.ClaudeApi
 import com.avlreminder.cloud.AndroidCloudNotices
+import com.avlreminder.cloud.AndroidShareNotices
 import com.avlreminder.cloud.CloudWiring
+import com.avlreminder.cloud.ShareEngine
 import com.avlreminder.restore.DatabaseSwap
 import com.avlreminder.restore.RestoreFiles
 import com.avlreminder.restore.RestoreFinish
@@ -87,6 +89,7 @@ open class AvlApp : Application() {
         ExactAlarms.createChannel(this)
         SessionService.createChannel(this)
         AndroidCloudNotices.createChannel(this)
+        AndroidShareNotices.createChannel(this)
         // Android reports WLAN connections from now on, also without a running process (7.29 OZ3).
         AndroidWifi.watch(this)
         // Alarms may have been lost (reboot, force-stop, update): rebuild them from the database.
@@ -152,10 +155,19 @@ class AppGraph(private val context: Context, watchLink: WatchLink) : ClaudeApi.A
     val location = AndroidLocation(context)
     val wifi = AndroidWifi(context, clock)
 
-    private val cloudWiring = CloudWiring(context, db, settings, scope, restoreFiles, ::diagnosisHeader)
+    private val cloudWiring = CloudWiring(
+        context, db, settings, scope, restoreFiles, ::diagnosisHeader,
+        engine = object : ShareEngine {
+            override suspend fun <T> withEngine(block: suspend (ReminderEngine) -> T): T = this@AppGraph.withEngine(block)
+        },
+        reminders = repository, clock = ::now,
+    )
 
     /** Cloud backup (design.md 16); nothing touches the network until it is switched on. */
     val cloud get() = cloudWiring.cloud
+
+    /** Shared reminders (design.md 18). */
+    val shares get() = cloudWiring.shares
 
     /** Restoring from a daily copy and undoing a restore (R-1, W-6); no network. */
     val local get() = cloudWiring.local
@@ -244,6 +256,7 @@ class AppGraph(private val context: Context, watchLink: WatchLink) : ClaudeApi.A
         scope.launch { runCatching { AvlWidget().updateAll(context) } }
         scope.launch { runCatching { SessionService.show(context, withEngine { sessions(it) }) } }
         scope.launch { runCatching { watch.push() } }
+        scope.launch { runCatching { shares.changed() }.onFailure { Diag.log("cloud: shares not checked (${it::class.simpleName})") } }
     }
 
     /** What the watch app shows (design.md 17), from *Heute* and the alarm views of the engine. */

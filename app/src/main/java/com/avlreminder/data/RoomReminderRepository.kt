@@ -94,13 +94,20 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
         return id
     }
 
-    /** Kept items keep their id (and their progress); removed ones go with their progress. */
+    /**
+     * Kept items keep their id (and their progress); removed ones go with their progress. The id for
+     * the other phone of a shared reminder also stays when [items] come without it (interface for
+     * Claude): otherwise the point would be a new one there.
+     */
     private suspend fun saveItems(reminderId: Long, items: List<ChecklistItem>) {
-        val own = dao.items(reminderId).map { it.id }.toSet()
+        val own = dao.items(reminderId).associateBy { it.id }
         val kept = items.filter { it.id in own }
         dao.deleteItemsExcept(reminderId, kept.map { it.id })
         items.forEachIndexed { position, item ->
-            val entity = ChecklistItemEntity(id = if (item.id in own) item.id else 0, reminderId = reminderId, position = position, title = item.title)
+            val entity = ChecklistItemEntity(
+                id = if (item.id in own) item.id else 0, reminderId = reminderId, position = position, title = item.title,
+                sharedId = item.sharedId ?: own[item.id]?.sharedId,
+            )
             if (entity.id == 0L) dao.insert(entity) else dao.update(entity)
         }
     }
@@ -179,6 +186,8 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
 
     override suspend fun deleteItemsDone(occurrenceId: Long, from: Instant) = dao.deleteItemsDone(occurrenceId, from)
 
+    override suspend fun deleteItemDone(occurrenceId: Long, itemId: Long) = dao.deleteItemDone(occurrenceId, itemId)
+
     override suspend fun blockers(reminderId: Long) = dao.blockers(reminderId).map { it.toModel() }
     override suspend fun blocker(id: Long) = dao.blocker(id)?.toModel()
 
@@ -228,7 +237,7 @@ fun ReminderEntity.toModel(items: List<ChecklistItemEntity> = emptyList()): Remi
     snoozeMinutes = snoozeMinutes.split(',').mapNotNull { it.trim().toIntOrNull() }.ifEmpty { listOf(10) },
     motivationAudio = motivationAudio,
     arrival = arrivalPlaceId?.let { Arrival(it, arrivalWhenAway ?: WhenAway.DROP, arrivalLead, arrivalBuffer, arrivalCheck) },
-    checklist = items.sortedBy { it.position }.map { ChecklistItem(it.id, it.title) },
+    checklist = items.sortedBy { it.position }.map { ChecklistItem(it.id, it.title, it.sharedId) },
     archivedAt = archivedAt,
     weeklyGoal = weekTarget?.let { WeeklyGoal(it, weekMax ?: it, weekMinimum ?: 1) },
     preNotice = preNoticeEveningMinutes?.let { PreNotice.Evening(it.toTime()) } ?: preNoticeBeforeMinutes?.let { PreNotice.Before(it) },

@@ -181,7 +181,7 @@ fun SharingScreen(
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("Kontakt entfernen?") },
-            text = { Text("„${contact.name.ifBlank { "Ohne Namen" }}“ verschwindet von diesem Handy. Zum Teilen müsst ihr euch dann neu scannen.") },
+            text = { Text("„${contact.name.ifBlank { "Ohne Namen" }}“ verschwindet von diesem Handy. Geteilte Reminder behaltet ihr beide, sie werden aber nicht mehr abgeglichen. Zum Teilen müsst ihr euch dann neu scannen.") },
             confirmButton = {
                 TextButton(onClick = { removing = null; actions.deleteContact(contact.account) }, Modifier.testTag("contactRemoveConfirm")) {
                     Text("Entfernen", color = c.strict)

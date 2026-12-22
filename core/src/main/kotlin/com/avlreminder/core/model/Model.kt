@@ -67,6 +67,8 @@ enum class Resolution {
     DROPPED,
     /** A session ended without the minimum (7.11 D3): no success, breaks the series like a miss. */
     ABORTED,
+    /** The other person of a shared reminder did it (design.md 18): done, but it counts for them, not here. */
+    BY_OTHER,
 }
 
 enum class EventType {
@@ -286,9 +288,12 @@ data class SessionSpec(
     }
 }
 
-/** One point of a checklist; the list order is the order of the points. */
-/** Serializable for the form draft (Review-Lauf 5). */
-data class ChecklistItem(val id: Long = 0, val title: String) : java.io.Serializable
+/**
+ * One point of a checklist; the list order is the order of the points. Serializable for the form
+ * draft (Review-Lauf 5). [sharedId]: the same point on the phone of the other person of a shared
+ * reminder (design.md 18); null = not shared.
+ */
+data class ChecklistItem(val id: Long = 0, val title: String, val sharedId: String? = null) : java.io.Serializable
 
 data class Reminder(
     val id: Long = 0,
@@ -395,6 +400,9 @@ data class Occurrence(
     val plannedAt: Instant get() = if (hasFired) dueAt else currentAt
 
     val isRunning: Boolean get() = state == OccurrenceState.RUNNING
+
+    /** Done here, not by the other person of a shared reminder: only this counts as an achievement. */
+    val isOwnDone: Boolean get() = state == OccurrenceState.DONE && resolution != Resolution.BY_OTHER
 
     /**
      * When a resolved occurrence counts, for its day and week (goal, limits, statistics): a

@@ -3,6 +3,7 @@ package com.avlreminder.cloud
 import com.avlreminder.protokoll.BackupAblage
 import com.avlreminder.protokoll.DiagnoseAblage
 import com.avlreminder.protokoll.GeraeteFreischaltung
+import com.avlreminder.protokoll.FreigabenServer
 import com.avlreminder.protokoll.GeraeteLogServer
 import com.avlreminder.protokoll.KontoLoeschenAmServer
 import com.avlreminder.protokoll.PersonenServer
@@ -13,6 +14,7 @@ import com.avlreminder.verbindung.Anmeldung
 import com.avlreminder.verbindung.Geraeteschluessel
 import com.avlreminder.verbindung.ServerBackupAblage
 import com.avlreminder.verbindung.ServerDiagnoseAblage
+import com.avlreminder.verbindung.ServerFreigaben
 import com.avlreminder.verbindung.ServerGeraete
 import com.avlreminder.verbindung.ServerGeraeteLog
 import com.avlreminder.verbindung.ServerKontoLoeschen
@@ -80,6 +82,7 @@ interface CloudServer {
     fun deviceLog(): GeraeteLogServer
     fun people(): PersonenServer
     fun xwingKeys(): XwingSchluesselServer
+    fun shares(): FreigabenServer
 
     /** The devices the server counts as unlocked (and not locked), to compare with the device log. */
     suspend fun unlockedDevices(token: String): Set<String>
@@ -158,5 +161,6 @@ class ConnectCloudServer(private val verbindung: Verbindung, key: Geraeteschlues
     override fun deviceLog(): GeraeteLogServer = ServerGeraeteLog(verbindung) { anmeldung.sitzung().token }
     override fun people(): PersonenServer = ServerPersonen(verbindung) { anmeldung.sitzung().token }
     override fun xwingKeys(): XwingSchluesselServer = ServerXwingSchluessel(verbindung) { anmeldung.sitzung().token }
+    override fun shares(): FreigabenServer = ServerFreigaben(verbindung) { anmeldung.sitzung().token }
     override suspend fun unlockedDevices(token: String): Set<String> = ServerGeraete(verbindung, token).liste().freigeschaltet
 }

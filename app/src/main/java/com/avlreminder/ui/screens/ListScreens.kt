@@ -33,6 +33,8 @@ import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.usecases.HistoryDay
 import com.avlreminder.core.usecases.ReminderList
 import com.avlreminder.core.usecases.ReminderSort
+import com.avlreminder.cloud.SharedWith
+import com.avlreminder.cloud.SharesView
 import com.avlreminder.ui.AvlSwitch
 import com.avlreminder.ui.EntryCard
 import com.avlreminder.ui.Format
@@ -62,15 +64,21 @@ fun RemindersScreen(
     onSort: (ReminderSort) -> Unit = {},
     onRestore: (Reminder) -> Unit = {},
     places: List<Place> = emptyList(),
+    /** Shared reminders and invitations (design.md 18). */
+    shares: SharesView = SharesView(),
+    sharesPaused: Boolean = false,
+    onAccept: (Long, (String?) -> Unit) -> Unit = { _, _ -> },
+    onDecline: (Long, () -> Unit) -> Unit = { _, _ -> },
 ) {
     val c = Avl.colors
     var showClosed by rememberSaveable { mutableStateOf(false) }
     val groups = ReminderList.group(reminders, openByReminder, sort)
     val card: @Composable (Reminder) -> Unit = { r ->
-        ReminderCard(r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places)
+        ReminderCard(r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places, shares.byReminder[r.id], sharesPaused)
     }
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
         item { ScreenTitle("Reminder") }
+        items(shares.invitations, key = { "invitation${it.id}" }) { InvitationCard(it, onAccept, onDecline) }
         if (reminders.isEmpty()) {
             item { Text("Noch keine Reminder.", Modifier.padding(top = 24.dp), color = c.muted) }
         } else {
@@ -109,6 +117,8 @@ private fun ReminderCard(
     onSetActive: (Reminder, Boolean) -> Unit,
     onRestore: (Reminder) -> Unit,
     places: List<Place>,
+    shared: SharedWith?,
+    sharesPaused: Boolean,
 ) {
     val c = Avl.colors
     val next = open?.currentAt
@@ -125,7 +135,10 @@ private fun ReminderCard(
             next != null -> append(" · nächstes: ${Format.moment(next, zone, today)}")
         }
     }
-    EntryCard(title = r.title, detail = detail, dimmed = !r.active || finished, onClick = { onEdit(r) }) {
+    EntryCard(
+        title = r.title, detail = detail, dimmed = !r.active || finished,
+        note = ShareTexts.with(shared), warning = ShareTexts.warning(shared, sharesPaused), onClick = { onEdit(r) },
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StrictnessTag(r.strictness)
         }
@@ -148,6 +161,8 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
     onPlay: (String) -> Unit = {},
     itemsDone: Map<Long, List<ItemDone>> = emptyMap(),
+    /** For "erledigt von Anna". */
+    shares: SharesView = SharesView(),
 ) {
     val c = Avl.colors
     var filter by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -193,7 +208,7 @@ fun HistoryScreen(
                 }
                 EntryCard(title = e.reminder.title, detail = detail, time = time) {
                     if (audio != null) TextButton(onClick = { onPlay(audio) }) { Text("▶ Audio", color = c.accent) }
-                    o.resolution?.let { ResultBadge(it) }
+                    o.resolution?.let { ResultBadge(it, by = shares.byReminder[e.reminder.id]?.name) }
                 }
             }
         }

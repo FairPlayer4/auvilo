@@ -1,0 +1,652 @@
+package com.avlreminder.cloud
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.avlreminder.core.at
+import com.avlreminder.core.model.Arrival
+import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.Occurrence
+import com.avlreminder.core.model.Place
+import com.avlreminder.core.model.ProofSpec
+import com.avlreminder.core.model.Reminder
+import com.avlreminder.core.model.Resolution
+import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.model.SessionSpec
+import com.avlreminder.core.model.Strictness
+import com.avlreminder.core.model.WhenAway
+import com.avlreminder.core.reminder
+import com.avlreminder.core.rules.Action
+import com.avlreminder.core.rules.TransitionResult
+import com.avlreminder.core.scenarios.Simulation
+import com.avlreminder.core.usecases.ReminderEngine
+import com.avlreminder.data.AvlDatabase
+import com.avlreminder.data.RoomReminderRepository
+import com.avlreminder.data.ShareProblem
+import com.avlreminder.data.ShareState
+import com.avlreminder.protokoll.FreigabenGrenze
+import com.avlreminder.protokoll.FreigabenServer
+import com.avlreminder.protokoll.Kontaktcode
+import com.avlreminder.protokoll.LokaleAblage
+import com.avlreminder.protokoll.LokalerStand
+import com.avlreminder.protokoll.PersonenServer
+import com.avlreminder.protokoll.Schluesselbund
+import com.avlreminder.protokoll.SicherungsAblage
+import com.avlreminder.verbindung.AnmeldungAbgelehnt
+import com.avlreminder.verbindung.Sitzung
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+/**
+ * Two phones share a reminder over one server (design.md 18): each with its own database, engine
+ * and keys. Encryption, signatures and the merging are the real ones from `protokoll`.
+ */
+@RunWith(AndroidJUnit4::class)
+class CloudSharesTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    /** One store for both phones (the app has one per process); [Phone.use] puts the session of the phone in. */
+    private val store = CloudStore(context)
+    private val people = FakePeople()
+    private val server = FakeShareServer()
+    private val phones = mutableListOf<Phone>()
+
+    private inner class Phone(val name: String, digit: String, private val xwing: FakeXwing? = FakeXwing()) : CloudServer {
+        val account = digit.repeat(32)
+        private val session = Sitzung(account, "d$digit".repeat(16), "token-$name", 4_000_000_000)
+        private val bund = Schluesselbund.erzeugen()
+        val db = Room.inMemoryDatabaseBuilder(context, AvlDatabase::class.java).allowMainThreadQueries().build()
+        val repo = RoomReminderRepository(db)
+        val sim = Simulation(at(26, 6), repo)
+        val contacts = ContactStore(db) { sim.clock.now }
+        val own = MemoryOwnOperations()
+        val events = CloudLog(tmp.newFolder("diag-$name"), header = { emptyMap() }, clock = { sim.clock.now })
+        val logged = mutableListOf<String>()
+
+        /** What was planned and shown. */
+        val planned = mutableListOf<String>()
+        val shown = mutableMapOf<Long, String>()
+        val rejections = mutableListOf<CloudStep>()
+        val line = Mutex()
+        private val log = FakeDeviceLog()
+        private val xwingKeys = FakeXwingKeys()
+        private val logstand = MemoryLogstand()
+        private val keys: (String) -> LokaleAblage = {
+            object : LokaleAblage {
+                override fun laden() = LokalerStand(bund, null)
+                override fun speichern(stand: LokalerStand) = Unit
+                override fun loeschen() = Unit
+            }
+        }
+        val identity = CloudIdentity(store, keys, { logstand }, { xwing }, contacts, events, { logged += it }, { sim.clock.now })
+
+        /** What the person does while the phones compare. */
+        var meanwhile: (suspend () -> Unit)? = null
+
+        val shares = CloudShares(
+            store, { this }, identity, { own }, db.shares(),
+            object : ShareEngine {
+                override suspend fun <T> withEngine(block: suspend (ReminderEngine) -> T): T = block(sim.engine)
+            },
+            repo, events,
+            object : ShareSchedule {
+                override fun now() { planned += "now" }
+                override fun periodic(on: Boolean) { planned += "periodic $on" }
+                override fun at(at: Instant) { planned += "at $at" }
+            },
+            object : ShareNotices {
+                override fun invitation(id: Long, name: String, title: String) { shown[id] = "$name: $title" }
+                override fun invitationGone(id: Long) { shown -= id }
+            },
+            line, { step, _ -> rejections += step }, { logged += it }, { sim.clock.now },
+        )
+
+        init {
+            phones += this
+        }
+
+        suspend fun use() {
+            store.setEnabled(true)
+            store.setUnlocked(true)
+            store.speichern(session)
+        }
+
+        suspend fun publish() {
+            use()
+            identity.refresh(this, session)
+        }
+
+        suspend fun scan(other: Phone) {
+            use()
+            identity.addContact(this, session, Kontaktcode(other.account, other.bund.person.oeffentlich.identitaet).text, other.name)
+        }
+
+        suspend fun sync() {
+            use()
+            shares.sync()
+        }
+
+        suspend fun share(id: Long, with: Phone): String? {
+            use()
+            return shares.share(id, with.account)
+        }
+
+        suspend fun accept(id: Long): String? {
+            use()
+            return shares.accept(id)
+        }
+
+        suspend fun view() = shares.view.first()
+        suspend fun row() = db.shares().of(account).single()
+        suspend fun reminder() = repo.reminders().single()
+        suspend fun done(id: Long, minimum: Boolean = false): Occurrence {
+            val o = sim.open(id)
+            val result = sim.engine.act(o.id, Action.Complete(minimum))
+            check(result is TransitionResult.Ok) { "$result" }
+            return o
+        }
+
+        fun eventIds() = events.lines().drop(1).map { JSONObject(it).getString("ereignis") }
+
+        // The server as this phone sees it; the backup is not used here.
+        override suspend fun session() = session
+        override suspend fun <T> withSession(block: suspend (Sitzung) -> T): T = block(session)
+        override fun deviceLog() = log
+        override fun people(): PersonenServer = people
+        override fun xwingKeys() = xwingKeys
+        override fun shares() = server.of(account).let { s ->
+            object : FreigabenServer by s {
+                override suspend fun umschlaegeHolen(freigabeId: String) = s.umschlaegeHolen(freigabeId).also { meanwhile?.let { m -> meanwhile = null; m() } }
+            }
+        }
+        override suspend fun unlockedDevices(token: String) = setOf(session.geraetId)
+        override suspend fun signIn(idToken: suspend (nonce: String) -> String) = error("unused")
+        override suspend fun renew() = session
+        override fun keyBackups() = error("unused")
+        override fun unlocking() = error("unused")
+        override fun dataBackups(token: String): SicherungsAblage = error("unused")
+        override fun diagnosis(token: String) = error("unused")
+        override fun deletion(token: String) = error("unused")
+        override fun deletionNews(): DeletionNews? = null
+        override suspend fun lock(token: String, device: String) = Unit
+    }
+
+    private val kevin by lazy { Phone("Kevin", "a") }
+    private val anna by lazy { Phone("Anna", "b") }
+
+    @After
+    fun close() = phones.forEach { it.db.close() }
+
+    private fun time(at: Instant) = phones.forEach { it.sim.clock.now = at }
+
+    private suspend fun meet(a: Phone = kevin, b: Phone = anna) {
+        a.publish()
+        b.publish()
+        a.scan(b)
+        b.scan(a)
+    }
+
+    private val bathroom = reminder(Schedule.Daily(LocalTime.of(18, 0))).copy(title = "Bad putzen", why = "Besuch kommt")
+
+    /** Kevin shares [r] with Anna and she accepts; the ids of the reminder on both phones. */
+    private suspend fun shared(r: Reminder = bathroom): Pair<Long, Long> {
+        meet()
+        val id = kevin.sim.create(r)
+        assertNull(kevin.share(id, anna))
+        anna.sync()
+        assertNull(anna.accept(anna.view().invitations.single().id))
+        return id to anna.reminder().id
+    }
+
+    // --- Invitation ---------------------------------------------------------------------------
+
+    // KRITISCH: only accepting creates the reminder, with the own defaults: what is private to one
+    // person (strictness, proof, goal …) never reaches the other phone.
+    @Test
+    fun anInvitationBecomesAReminderWithTheOwnDefaultsOnlyWhenAccepted() = runBlocking {
+        meet()
+        val id = kevin.sim.create(
+            bathroom.copy(
+                strictness = Strictness.STRICT, proof = ProofSpec.PHOTO, goal = "ganz", minimum = "nur Waschbecken",
+                checklist = listOf(ChecklistItem(title = "Spiegel"), ChecklistItem(title = "Boden")),
+            ),
+        )
+        assertNull(kevin.share(id, anna))
+        anna.sync()
+        assertTrue(anna.repo.reminders().isEmpty())
+        val invitation = anna.view().invitations.single()
+        assertEquals("Kevin" to "Bad putzen", invitation.name to invitation.title)
+        assertEquals("Kevin: Bad putzen", anna.shown[invitation.id])
+
+        assertNull(anna.accept(invitation.id))
+        val r = anna.reminder()
+        assertEquals(listOf("Bad putzen", "Besuch kommt"), listOf(r.title, r.why))
+        assertEquals(bathroom.schedule, r.schedule)
+        assertEquals(listOf("Spiegel", "Boden"), r.checklist.map { it.title })
+        assertEquals(kevin.reminder().checklist.map { it.sharedId }, r.checklist.map { it.sharedId })
+        assertEquals(Strictness.NORMAL, r.strictness)
+        assertEquals(listOf(null, null), listOf(r.goal, r.minimum))
+        assertFalse(r.proof.needsEvidence)
+        assertTrue(anna.shown.isEmpty())
+        assertTrue(anna.view().invitations.isEmpty())
+        assertEquals(SharedWith("Kevin", active = true), anna.view().byReminder[r.id])
+        assertEquals(SharedWith("Anna", active = true), kevin.view().byReminder[id])
+        // It rings here on its own.
+        assertEquals(at(26, 18), anna.sim.open(r.id).dueAt)
+    }
+
+    @Test
+    fun aDeclinedInvitationDoesNotComeBack() = runBlocking {
+        meet()
+        assertNull(kevin.share(kevin.sim.create(bathroom), anna))
+        anna.sync()
+        anna.shares.decline(anna.view().invitations.single().id)
+        anna.sync()
+        assertTrue(anna.view().invitations.isEmpty() && anna.shown.isEmpty() && anna.repo.reminders().isEmpty())
+        assertEquals(ShareState.DECLINED, anna.row().state)
+        assertNull("the title is forgotten", anna.row().title)
+        assertNotNull(anna.accept(anna.row().id))
+    }
+
+    // KRITISCH: only someone whose code was scanned can put something on this phone's screen.
+    @Test
+    fun aStrangerCannotInvite() = runBlocking {
+        val stranger = Phone("Fremd", "c")
+        meet()
+        stranger.publish()
+        stranger.scan(kevin)
+        assertNull(stranger.share(stranger.sim.create(bathroom), kevin))
+        server.requests.clear()
+        kevin.sync()
+        assertTrue(kevin.view().invitations.isEmpty() && kevin.shown.isEmpty())
+        assertEquals(listOf("auflisten"), server.requests.map { it.second })
+    }
+
+    // A one-off that is over: says so, and the invitation stays to be declined.
+    @Test
+    fun anInvitationToSomethingPastSaysSo() = runBlocking {
+        meet()
+        assertNull(kevin.share(kevin.sim.create(reminder(Schedule.Once(LocalDateTime.of(2026, 10, 26, 18, 0)))), anna))
+        anna.sync()
+        time(at(28, 9))
+        assertTrue(anna.accept(anna.view().invitations.single().id)!!.contains("Vergangenheit"))
+        assertEquals(1, anna.view().invitations.size)
+        assertTrue(anna.repo.reminders().isEmpty())
+    }
+
+    @Test
+    fun withAnOlderPhoneItIsClassicAndBothSeeIt() = runBlocking {
+        val old = Phone("Alt", "c", xwing = null)
+        meet(kevin, old)
+        val id = kevin.sim.create(bathroom)
+        assertNull(kevin.share(id, old))
+        old.sync()
+        assertNull(old.accept(old.view().invitations.single().id))
+        assertTrue(kevin.view().byReminder.getValue(id).classic)
+        assertTrue(old.view().byReminder.values.single().classic)
+        // Both with Android 17: protected.
+        meet()
+        val second = kevin.sim.create(bathroom.copy(title = "Küche"))
+        assertNull(kevin.share(second, anna))
+        assertFalse(kevin.view().byReminder.getValue(second).classic)
+    }
+
+    // --- Doing it for both ----------------------------------------------------------------------
+
+    // KRITISCH: done by one, it no longer rings for the other, and the next one is planned.
+    @Test
+    fun whatOnePersonDoesIsDoneForBoth() = runBlocking {
+        val (id, annas) = shared()
+        time(at(26, 18, 5))
+        val ringing = checkNotNull(anna.sim.engine.onAlarm(anna.sim.open(annas).id)).occurrence
+        kevin.done(id)
+        kevin.sync()
+        anna.sync()
+        val closed = anna.repo.occurrence(ringing.id)!!
+        assertEquals(Resolution.BY_OTHER, closed.resolution)
+        assertFalse("the alarm goes silent", ringing.id in anna.sim.showing)
+        assertEquals(at(27, 18), anna.sim.open(annas).dueAt)
+        // It counts only for who did it, and does not come back to them as done by the other.
+        kevin.sync()
+        assertEquals(Resolution.GOAL, kevin.repo.lastResolved(id)!!.resolution)
+    }
+
+    @Test
+    fun takenBackItIsOpenAgainForBoth() = runBlocking {
+        val (id, annas) = shared()
+        time(at(26, 18, 5))
+        val o = kevin.done(id)
+        kevin.sync()
+        anna.sync()
+        assertTrue(kevin.sim.engine.reopen(o.id) is TransitionResult.Ok)
+        kevin.sync()
+        anna.sync()
+        assertEquals(at(26, 18), anna.sim.open(annas).dueAt)
+        assertEquals(at(26, 18), kevin.sim.open(id).dueAt)
+    }
+
+    @Test
+    fun changesOfTextsPointsAndScheduleArriveInBothDirections() = runBlocking {
+        val (id, annas) = shared(bathroom.copy(checklist = listOf(ChecklistItem(title = "Spiegel"), ChecklistItem(title = "Boden"))))
+        val a = anna.reminder()
+        anna.sim.engine.save(a.copy(title = "Bad", why = null, checklist = a.checklist.drop(1) + ChecklistItem(title = "Müll")))
+        anna.sync()
+        kevin.sync()
+        val k = kevin.reminder()
+        assertEquals(listOf("Bad", null), listOf(k.title, k.why))
+        assertEquals(listOf("Boden", "Müll"), k.checklist.map { it.title })
+
+        kevin.sim.engine.save(k.copy(schedule = Schedule.Daily(LocalTime.of(20, 0))))
+        assertTrue(kevin.sim.engine.act(kevin.sim.open(id).id, Action.CheckItem(k.checklist.first().id)) is TransitionResult.Ok)
+        kevin.sync()
+        anna.sync()
+        assertEquals(at(26, 20), anna.sim.open(annas).dueAt)
+        assertEquals(listOf(anna.reminder().checklist.first().id), anna.repo.itemsDone(anna.sim.open(annas).id).map { it.itemId })
+        assertEquals("nothing goes back and forth", kevin.reminder().checklist.map { it.sharedId }, anna.reminder().checklist.map { it.sharedId })
+    }
+
+    // KRITISCH: what was done without network is not lost: it goes out with the next comparison,
+    // in order and once.
+    @Test
+    fun withoutNetworkTheChangeGoesOutLater() = runBlocking {
+        val (id, annas) = shared()
+        time(at(26, 18, 5))
+        kevin.done(id)
+        server.error = IOException("kein Netz")
+        kevin.sync()
+        kevin.planned.clear()
+        kevin.shares.changed()
+        assertTrue("now" in kevin.planned)
+        server.error = null
+        server.requests.clear()
+        kevin.sync()
+        assertEquals(1, server.requests.count { it.second == "anhaengen" })
+        anna.sync()
+        assertEquals(at(27, 18), anna.sim.open(annas).dueAt)
+        kevin.planned.clear()
+        kevin.shares.changed()
+        assertFalse("everything is sent", "now" in kevin.planned)
+    }
+
+    // KRITISCH: the server refuses to take it (the limit of a day): the app looks for something to
+    // send after every command of the engine, so a failed comparison must not be one itself.
+    // Otherwise one would start the next, without a pause, until the battery is empty.
+    @Test
+    fun aRefusedChangeDoesNotStartOneComparisonAfterTheOther() = runBlocking {
+        val (id, annas) = shared(bathroom.copy(checklist = listOf(ChecklistItem(title = "Spiegel"))))
+        time(at(26, 18, 5))
+        kevin.done(id)
+        server.failing = "anhaengen"
+        server.error = FreigabenGrenze()
+        val before = kevin.sim.commands
+        kevin.sync()
+        assertEquals(before, kevin.sim.commands)
+        server.error = null
+        kevin.sync()
+        anna.sync()
+        assertEquals(at(27, 18), anna.sim.open(annas).dueAt)
+    }
+
+    // KRITISCH: a change made while the phones compare is neither lost nor undone.
+    @Test
+    fun aChangeDuringTheComparisonIsKept() = runBlocking {
+        val (_, annas) = shared()
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Von Kevin"))
+        kevin.sync()
+        anna.meanwhile = { anna.sim.engine.save(anna.reminder().copy(why = "Von Anna")) }
+        anna.sync()
+        kevin.sync()
+        for (p in listOf(kevin, anna)) assertEquals(p.name, listOf("Von Kevin", "Von Anna"), p.reminder().let { listOf(it.title, it.why) })
+        assertNotNull(anna.sim.open(annas))
+    }
+
+    // During a session nothing closes from outside; afterwards the rest follows, although the
+    // server has nothing new.
+    @Test
+    fun duringASessionItWaitsAndFollowsLater() = runBlocking {
+        val (id, annas) = shared()
+        anna.sim.engine.save(anna.reminder().copy(session = SessionSpec()))
+        anna.sync()
+        time(at(26, 18, 5))
+        val o = checkNotNull(anna.sim.engine.onAlarm(anna.sim.open(annas).id)).occurrence
+        assertTrue(anna.sim.engine.start(o.id) is TransitionResult.Ok)
+        // Today, and tomorrow in advance.
+        kevin.done(id)
+        kevin.done(id)
+        kevin.sync()
+        anna.sync()
+        assertTrue(anna.repo.occurrence(o.id)!!.isRunning)
+        // KRITISCH: waiting for the session must not start one comparison after the other.
+        anna.planned.clear()
+        anna.shares.changed()
+        assertFalse("now" in anna.planned)
+
+        assertTrue(anna.sim.engine.act(o.id, Action.Abort) is TransitionResult.Ok)
+        anna.sync()
+        assertEquals(at(28, 18), anna.sim.open(annas).dueAt)
+    }
+
+    // --- When, and what it costs ------------------------------------------------------------------
+
+    @Test
+    fun withNothingNewItIsOneRequest() = runBlocking {
+        shared()
+        kevin.sync()
+        anna.sync()
+        server.requests.clear()
+        kevin.sync()
+        anna.sync()
+        assertEquals(listOf("auflisten", "auflisten"), server.requests.map { it.second })
+    }
+
+    // KRITISCH: whoever shares nothing sends nothing; nor does anyone switched off or signed out.
+    @Test
+    fun withoutContactsOrSwitchedOffNothingTouchesTheNetwork() = runBlocking {
+        kevin.sync()
+        assertTrue(server.requests.isEmpty())
+        val (id, _) = shared()
+        server.requests.clear()
+        store.setEnabled(false)
+        kevin.shares.sync()
+        assertNotNull(kevin.shares.share(id, anna.account))
+        store.setEnabled(true)
+        store.setUnlocked(false)
+        kevin.shares.sync()
+        store.clear()
+        kevin.shares.sync()
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun itIsComparedRegularlyAndShortlyBeforeTheNextTermin() = runBlocking {
+        shared()
+        kevin.planned.clear()
+        kevin.shares.changed()
+        assertEquals(listOf("periodic true", "at ${at(26, 17, 50)}"), kevin.planned)
+        kevin.sim.engine.delete(kevin.reminder().id)
+        kevin.shares.changed()
+        assertEquals("periodic false", kevin.planned.last())
+    }
+
+    // KRITISCH: a comparison never runs beside a step of the cloud backup (a sign-out must not be
+    // undone by a renewed session); it waits for it.
+    @Test
+    fun itWaitsForARunningStep() = runBlocking {
+        shared()
+        kevin.use()
+        server.requests.clear()
+        kevin.line.lock()
+        val job = async { kevin.shares.sync() }
+        delay(300)
+        assertTrue(server.requests.isEmpty())
+        // Signed out meanwhile: nothing is sent any more.
+        store.clear()
+        kevin.line.unlock()
+        job.await()
+        assertTrue(server.requests.isEmpty())
+        assertNull(store.lesen())
+    }
+
+    // --- The end, and what can go wrong -----------------------------------------------------------
+
+    // KRITISCH: a reminder with a place never leaves the phone.
+    @Test
+    fun aReminderWithAPlaceIsNotShared() = runBlocking {
+        meet()
+        val place = kevin.sim.place(Place(name = "Zuhause", lat = 50.0, lon = 8.0, radiusMeters = 150))
+        val id = kevin.sim.create(bathroom.copy(arrival = Arrival(place, WhenAway.DROP)))
+        server.requests.clear()
+        assertTrue(kevin.share(id, anna)!!.contains("Ort"))
+        assertTrue(server.requests.isEmpty() && server.shares.isEmpty())
+    }
+
+    @Test
+    fun aSharedReminderIsNotSharedTwice() = runBlocking {
+        val (id, _) = shared()
+        assertEquals("Dieser Reminder ist schon geteilt.", kevin.share(id, anna))
+        assertEquals(1, server.shares.size)
+    }
+
+    // Deleted here it stays with the other person and does not come back as an invitation.
+    @Test
+    fun deletedHereItStaysWithTheOtherPerson() = runBlocking {
+        val (id, annas) = shared()
+        anna.sim.engine.delete(annas)
+        anna.shares.changed()
+        anna.sync()
+        assertEquals(ShareState.ENDED, anna.row().state)
+        assertTrue(anna.view().invitations.isEmpty() && anna.repo.reminders().isEmpty())
+        time(at(26, 18, 5))
+        kevin.done(id)
+        kevin.sync()
+        assertEquals(at(27, 18), kevin.sim.open(id).dueAt)
+        assertNull(kevin.row().problem)
+    }
+
+    // KRITISCH (backend B3-5): the server leaves out an operation: nothing more is taken over, the
+    // person sees it, the event has no contents, and the reminder goes on ringing.
+    @Test
+    fun aGapInTheLogStopsTheComparisonAndShowsIt() = runBlocking {
+        val (id, annas) = shared()
+        val share = server.shares.values.single()
+        val whole = share.log
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Geheim 1"))
+        kevin.sync()
+        val left = share.log.last()
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Geheim 2"))
+        kevin.sync()
+        val complete = share.log
+        share.log = complete - left
+        anna.sync()
+        assertEquals(ShareProblem.LOG, anna.view().byReminder.getValue(annas).problem)
+        assertEquals("Bad putzen", anna.reminder().title)
+        assertNotNull(anna.sim.open(annas))
+        assertEquals(1, anna.eventIds().count { it == "freigabe_gestoert" })
+        // Asked again, but reported once.
+        anna.sync()
+        assertEquals(1, anna.eventIds().count { it == "freigabe_gestoert" })
+
+        // Fitting again, it goes on by itself.
+        share.log = complete
+        anna.sync()
+        assertNull(anna.view().byReminder.getValue(annas).problem)
+        assertEquals("Geheim 2", anna.reminder().title)
+        // Everything back to an older state: noticed as well.
+        share.log = whole
+        kevin.sync()
+        assertEquals(ShareProblem.LOG, kevin.view().byReminder.getValue(id).problem)
+    }
+
+    // The other person deleted their account: the reminder goes on here and can be shared again.
+    @Test
+    fun goneOnTheServerItGoesOnHereAndCanBeSharedAgain() = runBlocking {
+        val (id, _) = shared()
+        server.shares.clear()
+        kevin.sync()
+        assertEquals(ShareProblem.GONE, kevin.view().byReminder.getValue(id).problem)
+        assertNotNull(kevin.sim.open(id))
+        assertNull(kevin.share(id, anna))
+        assertEquals(SharedWith("Anna", active = true), kevin.view().byReminder[id])
+        anna.sync()
+        assertEquals(1, anna.view().invitations.size)
+    }
+
+    // KRITISCH: one share that cannot be compared must not keep the others from it.
+    @Test
+    fun aDisturbedShareDoesNotStopTheOthers() = runBlocking {
+        shared()
+        val second = kevin.sim.create(bathroom.copy(title = "Küche"))
+        assertNull(kevin.share(second, anna))
+        val first = server.shares.values.first()
+        first.log = first.log.drop(1)
+        anna.sync()
+        assertEquals(listOf("Küche"), anna.view().invitations.map { it.title })
+    }
+
+    // After an older backup the own share is not on the phone: no invitation from oneself.
+    @Test
+    fun anOwnShareWithoutItsReminderIsNoInvitation() = runBlocking {
+        shared()
+        kevin.db.shares().deleteOf(kevin.account)
+        kevin.sync()
+        assertTrue(kevin.view().invitations.isEmpty())
+        assertEquals(ShareState.ENDED, kevin.row().state)
+    }
+
+    @Test
+    fun withoutTheContactTheReminderStaysButIsNoLongerCompared() = runBlocking {
+        val (id, _) = shared()
+        kevin.identity.deleteContact(anna.account)
+        assertEquals(SharedWith("der anderen Person", active = false), kevin.view().byReminder[id])
+        assertNotNull(kevin.sim.open(id))
+        server.requests.clear()
+        kevin.sync()
+        assertTrue(server.requests.isEmpty())
+    }
+
+    // KRITISCH: the server ended the sign-in: the app must hear of it (A-13).
+    @Test
+    fun aRejectedSignInReachesTheApp() = runBlocking {
+        shared()
+        server.error = AnmeldungAbgelehnt()
+        kevin.sync()
+        assertEquals(listOf(CloudStep.SHARE_SYNC), kevin.rejections)
+    }
+
+    // KRITISCH: neither the diagnosis nor the log ever holds a title, a point or a name.
+    @Test
+    fun noContentsInTheLogs() = runBlocking {
+        val (id, _) = shared(bathroom.copy(checklist = listOf(ChecklistItem(title = "Spiegel"))))
+        server.shares.values.single().let { it.log = it.log.drop(2) }
+        kevin.sync()
+        anna.sync()
+        kevin.sim.engine.delete(id)
+        kevin.shares.changed()
+        for (p in listOf(kevin, anna)) {
+            val all = (p.events.lines() + p.logged).joinToString("\n")
+            assertTrue(all.isNotEmpty())
+            for (secret in listOf("Bad putzen", "Besuch", "Spiegel", "Anna", "Kevin")) assertFalse("$secret in: $all", secret in all)
+        }
+    }
+}

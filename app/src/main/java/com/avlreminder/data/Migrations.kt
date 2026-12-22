@@ -169,6 +169,21 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
     }
 }
 
+/** Shared reminders (design.md 18), as Room generates them (see schemas/…/14.json). */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `checklist_item` ADD COLUMN `sharedId` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `share` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `share` TEXT NOT NULL, " +
+                "`account` TEXT NOT NULL, `partner` TEXT NOT NULL, `reminderId` INTEGER, `state` TEXT NOT NULL, " +
+                "`classic` INTEGER NOT NULL, `problem` TEXT, `number` INTEGER NOT NULL, `appliedTo` INTEGER, `base` TEXT, " +
+                "`title` TEXT, `createdAt` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_share_account_share` ON `share` (`account`, `share`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_share_reminderId` ON `share` (`reminderId`)")
+    }
+}
+
 /** The new tables of version 6, as Room generates them (see schemas/…/6.json). */
 private val CREATE_6 = listOf(
     "CREATE TABLE IF NOT EXISTS `blocker` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `reminderId` INTEGER NOT NULL, " +
