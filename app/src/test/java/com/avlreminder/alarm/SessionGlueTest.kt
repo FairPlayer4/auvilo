@@ -55,11 +55,16 @@ class SessionGlueTest {
     @Before
     fun setUp() {
         TestClock.at()
-        ShadowLooper.idleMainLooper()
+        // The app's start updates the session notification in the background; on a slow machine only
+        // during the test, which then lost its notification (CI, 2026-12-24).
+        graph.settle()
     }
 
     @After
-    fun tearDown() = TestClock.reset()
+    fun tearDown() {
+        graph.settle() // SessionService keeps its sessions in the process, beyond this test's app
+        TestClock.reset()
+    }
 
     // --- Knöpfe ---------------------------------------------------------------------------------
 
