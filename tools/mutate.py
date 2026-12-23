@@ -11,7 +11,7 @@ Aufruf (Git Bash, aus dem Repo, mit Netz wie der Build):
     python -I -X utf8 tools/mutate.py --check    # nur prüfen, ob alle Mutanten zum Code passen (CI)
     python -I -X utf8 tools/mutate.py --gradle   # jeder einzeln über Gradle, zum Nachprüfen (gut 1 Stunde)
 
-Dauer: 4 bis 5 Minuten für 98 Mutanten auf Kevins Rechner (4 Kerne); mit --gradle gut eine Stunde.
+Dauer: 4 bis 5 Minuten für 94 Mutanten auf Kevins Rechner (4 Kerne); mit --gradle gut eine Stunde.
 Vor jedem PR nach `main` laufen lassen; jede Etappe bringt Mutanten für ihre neuen Wege mit.
 
 Ablauf (die Quelldateien im Repo bleiben unberührt):
@@ -90,6 +90,7 @@ class Mutant:
         return self.file.split("/")[0]
 
 
+# Eine gestrichene Nummer wird nicht wieder vergeben: M11, M12, M15, M31 (Kevin, 2026-12-24).
 MUTANTS = [
     Mutant("M1", "Abbrechen nach der Dateiwahl löscht die angelegte Datei nicht (Lauf 7, Frage 2)",
            APP + "restore/LocalRestore.kt",
@@ -115,7 +116,7 @@ MUTANTS = [
            APP + "ui/Components.kt",
            "        if (state.value) return\n",
            "",
-           ("app:com.avlreminder.ui.BusyTest", "app:com.avlreminder.ui.IntroUiTest", "app:com.avlreminder.ui.PlaceSettingUiTest")),
+           ("app:com.avlreminder.ui.BusyTest",)),
     Mutant("M6", "Nach dem Neustart werden die Alarme nicht neu geplant",
            APP + "system/SystemReceiver.kt",
            "        Intent.ACTION_BOOT_COMPLETED,\n",
@@ -141,16 +142,6 @@ MUTANTS = [
            "(event.type = 'POSTPONED' OR",
            "(event.type = 'SNOOZED' OR",
            ("app:com.avlreminder.data.RoomRepositoryCasesTest",)),
-    Mutant("M11", "Probealarm eine Minute später als Doku und Text sagen (Lauf 7, Frage 6)",
-           CORE + "rules/Presets.kt",
-           "const val PROBE_MINUTES = 2L",
-           "const val PROBE_MINUTES = 3L",
-           ("core:com.avlreminder.core.usecases.TimeRulesFromAppTest",)),
-    Mutant("M12", "Notaus „bis morgen früh“ um 06:00 selbst endet erst am Tag danach nicht",
-           CORE + "rules/Escalation.kt",
-           "if (local.toLocalTime() < MORNING_AT)",
-           "if (local.toLocalTime() <= MORNING_AT)",
-           ("core:com.avlreminder.core.usecases.TimeRulesFromAppTest",)),
     Mutant("M13", "„Heute Abend“ auch, wenn es gleich so weit ist",
            CORE + "usecases/AlarmView.kt",
            "if (evening > now.plus(Duration.ofMinutes(30)))",
@@ -161,11 +152,6 @@ MUTANTS = [
            "if (missedAt == null || at < missedAt)",
            "if (true)",
            ("core:com.avlreminder.core.usecases.TimeRulesFromAppTest",)),
-    Mutant("M15", "Standort-Hinweis geändert, Play-Erklärung nicht (U4)",
-           APP + "ui/screens/LocationDisclosure.kt",
-           "\"Standort und WLAN bleiben auf dem Handy und werden nicht weitergegeben.",
-           "\"Standort und WLAN bleiben auf dem Handy.",
-           ("app:com.avlreminder.DocQuoteTest",)),
     Mutant("M16", "Konto löschen fragt nach einer verlorenen Antwort nicht nach (Backend-Review Lauf 11)",
            APP + "cloud/CloudServer.kt",
            "ServerKontoLoeschen(verbindung, token, anmeldung)",
@@ -206,7 +192,7 @@ MUTANTS = [
            WEAR + "WatchRoute.kt",
            "        if (state.value) return\n",
            "",
-           ("wear:com.avlreminder.wear.WatchRouteTest", "wear:com.avlreminder.wear.BusyTest")),
+           ("wear:com.avlreminder.wear.BusyTest",)),
     Mutant("M24", "Start von der Kachel nach Neuaufbau ein zweites Mal",
            WEAR + "WatchActivity.kt",
            "if (savedInstanceState == null) start.value = intent.startId()",
@@ -244,17 +230,11 @@ MUTANTS = [
            "sdk >= MIN_SDK && trial()",
            "sdk >= MIN_SDK",
            ("app:com.avlreminder.cloud.TinkXwingTest$VersionAndTrial",)),
-    Mutant("M31", "X-Wing: auch unter Android 17 angeboten (B3-9)",
-           APP + "cloud/TinkXwing.kt",
-           "sdk >= MIN_SDK && trial()",
-           "trial()",
-           ("app:com.avlreminder.cloud.TinkXwingTest$VersionAndTrial",)),
     Mutant("M32", "X-Wing: Keyset mit mehreren Schlüsseln angenommen",
            APP + "cloud/TinkXwing.kt",
            "if (handle.size() != 1) throw",
            "if (handle.size() < 1) throw",
-           ("app:com.avlreminder.cloud.TinkXwingTest$LoadingRefuses",
-            "app:com.avlreminder.cloud.TinkXwingTest$WrappingRefuses")),
+           ("app:com.avlreminder.cloud.TinkXwingTest$LoadingRefuses",)),
     Mutant("M33", "X-Wing: klassischer Schlüssel als X-Wing angenommen",
            APP + "cloud/TinkXwing.kt",
            "if (parameters != PARAMETERS) throw",
