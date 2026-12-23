@@ -10,6 +10,7 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.multi.qrcode.QRCodeMultiReader
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
@@ -29,18 +30,27 @@ object QrCodes {
      * The text of a QR code in a grey image (the Y plane of a camera frame): [width] × [height]
      * pixels, rows [rowStride] bytes apart. Null = none found or unreadable; the next frame tries
      * again.
+     *
+     * About one contact code in a hundred has modules that look like a fourth corner mark. The plain
+     * reader then picks the wrong three and finds nothing, however large the picture is; the second
+     * try goes through the other combinations.
      */
     fun read(luminance: ByteArray, rowStride: Int, width: Int, height: Int): String? {
         val source = PlanarYUVLuminanceSource(luminance, rowStride, height, 0, 0, width, height, false)
-        return try {
-            QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), mapOf(DecodeHintType.TRY_HARDER to true)).text
-        } catch (_: NotFoundException) {
-            null
-        } catch (_: ChecksumException) {
-            null
-        } catch (_: FormatException) {
-            null
-        }
+        val image = BinaryBitmap(HybridBinarizer(source))
+        val hints = mapOf(DecodeHintType.TRY_HARDER to true)
+        return found { QRCodeReader().decode(image, hints).text }
+            ?: found { QRCodeMultiReader().decodeMultiple(image, hints).firstOrNull()?.text }
+    }
+
+    private inline fun found(read: () -> String?): String? = try {
+        read()
+    } catch (_: NotFoundException) {
+        null
+    } catch (_: ChecksumException) {
+        null
+    } catch (_: FormatException) {
+        null
     }
 
     /** Only contact codes count; any other QR code in view is passed over. */

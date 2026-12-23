@@ -1,7 +1,5 @@
 package com.avlreminder.ui
 
-import com.avlreminder.protokoll.Kontaktcode
-import com.avlreminder.protokoll.Schluesselbund
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,7 +9,12 @@ import kotlin.random.Random
 
 /** The contact code as QR code (B3d-1, E-B3d-4): drawn on one phone, read by the other's camera. */
 class QrCodesTest {
-    private val code = Kontaktcode("a1".repeat(16), Schluesselbund.erzeugen().person.oeffentlich.identitaet).text
+    // Fixed, not from a new key each time: with a random one this was red about once in a hundred runs.
+    private val codes = listOf(
+        "7Z3KQ9M2XW4T8RBN5VJH6CDPGE",
+        // The plain reader does not find these two in a straight picture of any size.
+        "ZJCQ1WM7BAXDSKG34B7A27A5JF", "GADH0ZX9T9F5TGDQNC3JXXSDYN",
+    ).map { "avlr-kontakt:1:${"a1".repeat(16)}:$it" }
 
     /**
      * [text] as a camera would see it in grey: [scale] pixels per module, a white quiet zone of
@@ -34,10 +37,12 @@ class QrCodesTest {
     // KRITISCH: what one phone draws, the other reads back to the last character.
     @Test
     fun aDrawnContactCodeIsReadBackExactly() {
-        val (pixels, stride, size) = photo(code)
-        val read = QrCodes.read(pixels, stride, size, size)
-        assertEquals(code, read)
-        assertTrue(QrCodes.isContactCode(requireNotNull(read)))
+        for (code in codes) for (scale in listOf(3, 4, 6)) {
+            val (pixels, stride, size) = photo(code, scale)
+            val read = QrCodes.read(pixels, stride, size, size)
+            assertEquals("$scale pixels per module", code, read)
+            assertTrue(QrCodes.isContactCode(requireNotNull(read)))
+        }
     }
 
     @Test

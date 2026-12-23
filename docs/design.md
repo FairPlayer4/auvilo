@@ -1193,7 +1193,9 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
   unter *Cloud*; ein eben erst freigeschaltetes Gerät kann kurz so erscheinen.
 - *Einstellungen → Cloud → Teilen*: **Mein Code** (QR und Fingerabdruck) und **Kontakt
   scannen**, gegenseitig, am besten nebeneinander. CameraX und ZXing core, ohne Netz und
-  ohne Google-Dienste. Im Debug-Build zusätzlich *Code einfügen* für den Test-Client.
+  ohne Google-Dienste. Etwa jeder hundertste Code enthält zufällig etwas, das wie eine
+  vierte Eckmarke aussieht; findet der erste Versuch nichts, probiert `QrCodes.read` die
+  anderen Kombinationen. Im Debug-Build zusätzlich *Code einfügen* für den Test-Client.
 - Der Name eines Kontakts bleibt auf dem Handy und in der Sicherung, nie im Log. Kontakte
   bleiben beim Abmelden und Zurücksetzen.
 
