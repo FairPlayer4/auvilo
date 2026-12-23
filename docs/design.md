@@ -1062,8 +1062,8 @@ Debugging auf der Uhr wieder ausschalten.
 > E-B3d-5 (bestätigt 2026-12-20, anforderungen.md Kap. 9). Umgesetzt auf `develop`:
 > B3d-1 Identität (2026-12-20), B3d-2 geteilter Reminder (2026-12-22), B3e-2 Namen der
 > Termine und Haken je Person und B3e-3 Abgleich (2026-12-23, Backend `docs/b3e-entwurf.md`).
-> Installiert am 2026-12-23. **[P]** = auf dem Gerät prüfen; Gerätetest und Cloud-Test stehen
-> für alles noch aus.
+> Installiert und auf dem Gerät gegen den Test-Client geprüft am 2026-12-23 (K50–K55, stand.md).
+> **[P]** = noch auf dem Gerät zu prüfen.
 
 **Ziel.** Zwei Personen haben denselben Reminder; wer einen Termin erledigt, erledigt ihn
 für beide. Inhalte sind Ende-zu-Ende-verschlüsselt; der Server sieht nur, wer mit wem
@@ -1140,7 +1140,7 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
 ### 18.3 Abgleich (E-B3d-3)
 - **Wann:** App im Vordergrund, geteilter Reminder geöffnet, nach eigenen Änderungen, alle
   15 min (WorkManager, nur mit Netz, nur solange etwas geteilt ist) und 10 min vor dem
-  nächsten geteilten Termin (`Shared.FETCH_BEFORE`; wie pünktlich im Doze **[P]**). Wer noch
+  nächsten geteilten Termin (`Shared.FETCH_BEFORE`; bei gesperrtem Handy pünktlich, im Tiefschlaf **[P]**). Wer noch
   nichts teilt, sucht Einladungen beim Öffnen der App und mit dem stündlichen Backup-Lauf.
   Ohne Kontakte und Freigaben geht nichts ans Netz. Ein Alarm wartet nie auf das Netz.
 - **Zustand statt Warteschlange** (Abweichung vom Entwurf): `share.base` hält den Teil,
@@ -1255,8 +1255,8 @@ festen Startwerten, der am Ende denselben Stand auf beiden Handys verlangt), `Cl
 Datenbank und echter Verschlüsselung gegen `FreigabenImSpeicher` aus dem Backend, das
 derselbe Vertragstest prüft wie den Server), `TrustRuleTest`, `ShareCodecTest`, `ShareVectorsTest`,
 `ShareUiTest`, `CloudWorkerTest`, `SharingStoresTest`, `SharingUiTest`, `QrCodesTest`,
-`MigrationTest`; Mutanten M34–M67, M73–M98. Offen **[P]**: geraetetest.md K50–K55 (QR mit dem Zweitkonto, Alarm
-verstummt nach dem Erledigen auf der anderen Seite, S24 ↔ Test-Client).
+`MigrationTest`; Mutanten M34–M67, M73–M98. Gerätetests: geraetetest.md K50–K55. Offen **[P]**: Abgleich im
+Tiefschlaf, Teilen mit X-Wing zwischen zwei Handys.
 
 ## Entwurf V1.4a3 – Checkliste als Vorrat für Sitzungen
 
