@@ -1062,7 +1062,8 @@ Debugging auf der Uhr wieder ausschalten.
 > E-B3d-5 (bestätigt 2026-12-20, anforderungen.md Kap. 9). Umgesetzt auf `develop`:
 > B3d-1 Identität (2026-12-20), B3d-2 geteilter Reminder (2026-12-22), B3e-2 Namen der
 > Termine und Haken je Person und B3e-3 Abgleich (2026-12-23, Backend `docs/b3e-entwurf.md`).
-> **[P]** = auf dem Gerät prüfen; Gerätetest und Cloud-Test stehen für alles noch aus.
+> Installiert am 2026-12-23. **[P]** = auf dem Gerät prüfen; Gerätetest und Cloud-Test stehen
+> für alles noch aus.
 
 **Ziel.** Zwei Personen haben denselben Reminder; wer einen Termin erledigt, erledigt ihn
 für beide. Inhalte sind Ende-zu-Ende-verschlüsselt; der Server sieht nur, wer mit wem

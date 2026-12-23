@@ -1711,8 +1711,8 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.3c14 | – | Umbau-Etappe gegen die Trends aus Review-Lauf 7, ohne neues Verhalten (Kap. 9, 2026-11-19): Zeitregeln im Core (Probealarm, Verschiebe-Ziele, Notaus-Dauer; E30), Stolperdrähte `TimeRuleTest` und `DocQuoteTest`, Knöpfe gegen Doppeltipp (E31), Vertrag `countPostponed` (E32), Schutzfilter gestrichen (E24), Mutations-Suite `tools/mutate.py`, Abnahmeliste in CLAUDE.md (design.md 1, 11.1, 14) |
 | V1.4a | 2026-11-21 | Watch-App für die Sitzung (7.14 G5–G10 ohne Schritte): Ansicht mit Timer und Antworten, Nachfragen auf der Uhr, *Ich starte jetzt*, Kachel, laufende Aktivität, nur mit dem Handy in der Nähe (G9b); Modul `:wear` (design.md 17) |
 | V1.4a1 | – | Logo ohne „AVL“: Glocke mit Haken, auf Handy und Uhr (7.28 PS11) |
-| V1.4a2 | – | Einfache Einkaufsliste: Tab *Einkauf*, abhaken statt löschen, kein Artikel doppelt (7.23 E0, design.md 11.7); Schema 12. Dazu: Der Vergleich vor dem Wiederherstellen zählt auch die WLANs der Orte (`place_wifi`, fehlte seit Schema 9) |
-| B3d (Version beim Installieren) | – | Teilen mit einer zweiten Person: Kontakte per QR, Einladung, geteilter Reminder mit Erledigen für beide (Backend B3, design.md 18); Schema 13 und 14 |
+| V1.4a2 | 2026-11-28 | Einfache Einkaufsliste: Tab *Einkauf*, abhaken statt löschen, kein Artikel doppelt (7.23 E0, design.md 11.7); Schema 12. Dazu: Der Vergleich vor dem Wiederherstellen zählt auch die WLANs der Orte (`place_wifi`, fehlte seit Schema 9) |
+| V1.4a2-teilen1 | 2026-12-23 | Teilen mit einer zweiten Person: Kontakte per QR, Einladung, geteilter Reminder mit Erledigen für beide (Backend B3d und B3e, design.md 18); Schema 13 bis 15 |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
