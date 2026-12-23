@@ -11,7 +11,7 @@ Aufruf (Git Bash, aus dem Repo, mit Netz wie der Build):
     python -I -X utf8 tools/mutate.py --check    # nur prüfen, ob alle Mutanten zum Code passen (CI)
     python -I -X utf8 tools/mutate.py --gradle   # jeder einzeln über Gradle, zum Nachprüfen (gut 1 Stunde)
 
-Dauer: rund 4 Minuten für 98 Mutanten auf Kevins Rechner (4 Kerne); mit --gradle gut eine Stunde.
+Dauer: 4 bis 5 Minuten für 98 Mutanten auf Kevins Rechner (4 Kerne); mit --gradle gut eine Stunde.
 Vor jedem PR nach `main` laufen lassen; jede Etappe bringt Mutanten für ihre neuen Wege mit.
 
 Ablauf (die Quelldateien im Repo bleiben unberührt):
@@ -27,6 +27,7 @@ Ablauf (die Quelldateien im Repo bleiben unberührt):
  4. Was sich nicht tauschen lässt, grün bleibt oder unklar ist, läuft noch einmal in einer eigenen
     JVM. Erst die sagt UNENTDECKT, UNGÜLTIG (Klassen passen nicht zusammen, ändert nichts,
     kompiliert nicht) oder ZEITÜBERSCHREITUNG; nur ein roter Test zählt als entdeckt.
+    Bricht eine Test-JVM ab, werden ihre restlichen Klassen und Mutanten ebenso nachgeholt.
 
 Neuer Mutant: unten eintragen, laufen lassen, mitsamt tools/mutate/entdeckt.json committen. Die
 Datei merkt sich je Mutant den Test, der ihn entdeckt hat; er läuft beim nächsten Mal zuerst. Das
@@ -71,8 +72,8 @@ KEEP_FREE_MB = 1000
 MAX_WORKERS = 6
 COMPILERS = 4
 COMPILER_ARGS = ["-Xmx2g", "-Xss4m", "-XX:+UseParallelGC", "-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=256m", "-XX:+DisplayVMOutputToStderr"]
-# Quick JIT, small collector. The third lets a swapped class have other private functions: lambdas are such.
-JVM_ARGS = ["-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=128m", "-XX:+UseSerialGC", "-XX:+AllowRedefinitionToAddDeleteMethods"]
+# Quick JIT, small collector. Not -XX:+AllowRedefinitionToAddDeleteMethods: with it the JVM crashed (2026-12-23).
+JVM_ARGS = ["-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=128m", "-XX:+UseSerialGC"]
 
 
 @dataclass(frozen=True)
@@ -1005,7 +1006,8 @@ def run_jvm(name: str, module: Module, plan: list[tuple[str, ...]], folders: lis
     framework = "Jupiter" if module.name == "core" else "JUnit4"
     agent = WORK / f"{framework}.jar"
     args = arg_file(folder / "java.args", JVM_ARGS + module["jvmArg"] + [
-        f"-javaagent:{agent}", f"-Djava.io.tmpdir={folder / 'tmp'}", "-cp", os.pathsep.join([str(f) for f in folders] + module["runtime"]),
+        f"-javaagent:{agent}", f"-XX:ErrorFile={LOGS / f'{name}-absturz.log'}", f"-Djava.io.tmpdir={folder / 'tmp'}",
+        "-cp", os.pathsep.join([str(f) for f in folders] + module["runtime"]),
         "Run", framework, str(results), str(folder / "plan.txt")])
     with open(LOGS / f"{name}.log", "w", encoding="utf-8", newline="\n") as log:
         process = subprocess.Popen([java("java"), args], cwd=ROOT / module.name, stdout=log, stderr=subprocess.STDOUT)
@@ -1096,6 +1098,10 @@ class Tests:
 
     def warm(self, module: str, number: int, plan: list[tuple[str, ...]]) -> None:
         steps = run_jvm(f"warm-{module}{number}", self.modules[module], plan)
+        # The JVM crashed or hung: the unchanged classes it did not finish once more, without any swapping.
+        if left := [step for step in plan if step[0] == "gegenprobe" and not steps[step[1]].end]:
+            print(f"Test-JVM warm-{module}{number} endet vorzeitig, {len(left)} Klassen der Gegenprobe noch einmal.", flush=True)
+            steps |= run_jvm(f"warm-{module}{number}b", self.modules[module], left)
         for step in plan:
             done = steps[step[1]]
             if step[0] == "gegenprobe":

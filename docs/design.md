@@ -809,7 +809,7 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
   `BackupTable` steht (V1.4a2; fand gleich `place_wifi`, das seit Schema 9 im Vergleich fehlte).
 - **Mutations-Suite** `tools/mutate.py`: feste Mutanten (`--list`) an Stellen, die schon einmal
   kaputt waren oder nur über Android erreichbar sind, je mit den Tests, die rot werden
-  müssen. Läuft vor jedem PR nach `main` (rund 4 min); jede Etappe bringt Mutanten für ihre
+  müssen. Läuft vor jedem PR nach `main` (4 bis 5 min); jede Etappe bringt Mutanten für ihre
   neuen Wege mit. Abnahmeliste in CLAUDE.md. Seit 2026-12-23 ohne einen Gradle-Lauf je Mutant
   (vorher gut eine Stunde): Gradle baut einmal, der Kotlin-Compiler kompiliert je Mutant nur
   die geänderte Datei, und wenige Test-JVMs tauschen deren Klassen im laufenden Betrieb ein und
