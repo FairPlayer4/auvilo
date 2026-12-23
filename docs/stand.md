@@ -101,7 +101,8 @@ gebaut: B3d-1 Identität und Kontakte per QR (2026-12-20), B3d-2 geteilter Remin
 (2026-12-22), Migrationen auf Schema 13 und 14. **B3e** (Backend `docs/b3e-entwurf.md`) ist
 auch gebaut: B3e-2 Regeln und Daten (Schema 15) und B3e-3 Abgleich (beide 2026-12-23).
 Installiert am 2026-12-23 (V1.4a2-teilen1). Gerätetests K50–K55 und
-Cloud-Test bestanden (siehe oben). Als Nächstes: die ganze Mutations-Suite und der PR nach `main`. Offen
+Cloud-Test bestanden (siehe oben). Auf `main` seit 2026-12-23 (PR #6, Mutations-Suite
+98/98). Danach auf `develop`: Lesen schwieriger QR-Codes (18.4), noch nicht installiert. Offen
 für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapshots.
 
 ## Offen
