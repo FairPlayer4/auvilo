@@ -23,6 +23,7 @@ import com.avlreminder.cloud.CloudPhase
 import com.avlreminder.cloud.CloudStatus
 import com.avlreminder.cloud.Contact
 import com.avlreminder.cloud.ShareInvitation
+import com.avlreminder.cloud.ShareResult
 import com.avlreminder.cloud.SharedWith
 import com.avlreminder.cloud.SharesView
 import com.avlreminder.core.model.Arrival
@@ -71,6 +72,7 @@ class ShareUiTest {
 
         /** Answers of the engine and the server, still open until the test calls them. */
         var answer: ((String?) -> Unit)? = null
+        var shared: ((ShareResult) -> Unit)? = null
         override fun save(reminder: Reminder, prep: List<PrepAnswer>, onResult: (SaveResult) -> Unit) { saved += reminder; onResult(SaveResult.Saved(1)) }
         override fun delete(reminderId: Long) {}
         override fun setActive(reminderId: Long, active: Boolean) {}
@@ -79,7 +81,10 @@ class ShareUiTest {
         override fun openAlarm(occurrenceId: Long) {}
         override fun completeEarly(occurrenceId: Long) {}
         override fun play(path: String) {}
-        override fun shareReminder(reminderId: Long, account: String, onResult: (String?) -> Unit) { calls += "share $reminderId $account"; answer = onResult }
+        override fun shareReminder(reminderId: Long, account: String, withoutXwing: Boolean, onResult: (ShareResult) -> Unit) {
+            calls += "share $reminderId $account" + if (withoutXwing) " ohne X-Wing" else ""
+            shared = onResult
+        }
         override fun acceptShare(invitationId: Long, onResult: (String?) -> Unit) { calls += "accept $invitationId"; answer = onResult }
         override fun declineShare(invitationId: Long, onResult: () -> Unit) { calls += "decline $invitationId"; onResult() }
         override fun syncShares() { calls += "sync" }
@@ -121,9 +126,49 @@ class ShareUiTest {
         compose.onNodeWithTag("shareConfirm").performClick()
         compose.onNodeWithTag("shareWith").assertIsNotEnabled()
         assertEquals(listOf("share 1 ${anna.account}"), actions.calls)
-        compose.runOnIdle { actions.answer!!("Kein Netz.") }
+        compose.runOnIdle { actions.shared!!(ShareResult.Failed("Kein Netz.")) }
         compose.onNodeWithTag("shareError").assertTextEquals("Kein Netz.")
         compose.onNodeWithTag("shareWith").assertIsEnabled()
+    }
+
+    // KRITISCH (backend E-B3e-7): only this answer agrees to classic encryption; once also with a
+    // double tap, and "Abbrechen" shares nothing.
+    @Test
+    fun aContactWithoutXwingIsSharedWithOnlyAfterASecondQuestion() {
+        show(state())
+        openShare()
+        fun ask() {
+            compose.onNodeWithTag("shareWith").performScrollTo().performClick()
+            compose.onNodeWithTag("shareConfirm").performClick()
+            compose.runOnIdle { actions.shared!!(ShareResult.AskWithoutXwing) }
+            compose.onNodeWithText("Das Handy von Anna kann den Schutz gegen künftige Quantencomputer nicht.", substring = true).assertExists()
+        }
+        ask()
+        compose.onNodeWithText("Abbrechen").performClick()
+        compose.onNodeWithTag("shareWithoutXwing").assertDoesNotExist()
+        assertEquals(listOf("share 1 ${anna.account}"), actions.calls)
+        ask()
+        compose.onNodeWithTag("shareWithoutXwing").performClick()
+        compose.onNodeWithTag("shareWith").assertIsNotEnabled()
+        assertEquals("share 1 ${anna.account} ohne X-Wing", actions.calls.last())
+        assertEquals(3, actions.calls.size)
+        compose.runOnIdle { actions.shared!!(ShareResult.Shared) }
+        compose.onNodeWithTag("shareError").assertDoesNotExist()
+    }
+
+    // The other phone cannot open it any more: the form says so and offers to share it anew.
+    @Test
+    fun whatAPhoneCannotOpenCanBeSharedAnew() {
+        var state by mutableStateOf(state(shares = SharesView(mapOf(1L to SharedWith("Anna", active = true, partnerWithoutXwing = true))), contacts = listOf(anna.copy(xwing = false))))
+        compose.setContent { AvlTheme(dark = false) { AvlAppUi(state, actions, now, zone, startRoute = Routes.edit(1)) } }
+        compose.onNodeWithTag("shareWarning").performScrollTo().assertTextContains("Das Handy von Anna kann diesen Reminder nicht mehr öffnen", substring = true)
+        compose.onNodeWithTag("shareRenew").performScrollTo().assertExists()
+        compose.onNodeWithTag("shareWith").performScrollTo().assertIsEnabled()
+        state = state(shares = shared(ShareProblem.XWING))
+        compose.onNodeWithTag("shareWarning").performScrollTo().assertTextContains("den kann dieses Handy nicht", substring = true)
+        compose.onNodeWithTag("shareWith").performScrollTo().assertIsEnabled()
+        state = state(shares = shared())
+        compose.onNodeWithTag("shareWith").assertDoesNotExist()
     }
 
     // What is typed but not saved would not be what the other person gets.
@@ -246,6 +291,14 @@ class ShareUiTest {
         compose.onNodeWithText("Abgleich angehalten: Die Daten vom Server passen nicht zusammen", substring = true).assertExists()
         state = state(shares = shared(), cloud = CloudStatus(CloudPhase.Off))
         compose.onNodeWithText("Abgleich ruht", substring = true).assertExists()
+        fun since(day: String, reason: String?) = SharesView(mapOf(1L to SharedWith("Anna", active = true, syncedAt = Instant.parse(day), reason = reason)))
+        // A flight or a night without network is not mentioned (backend E-B3e-8); now is Tuesday.
+        state = state(shares = since("2026-12-21T13:00:00Z", "Kein Netz."))
+        compose.onNodeWithText("nicht abgeglichen", substring = true).assertDoesNotExist()
+        state = state(shares = since("2026-12-21T12:00:00Z", "Dieses Gerät ist beim Server gesperrt."))
+        compose.onNodeWithText("Seit Montag nicht abgeglichen: Dieses Gerät ist beim Server gesperrt.").assertExists()
+        state = state(shares = since("2026-12-10T12:00:00Z", null))
+        compose.onNodeWithText("Seit 10.12. nicht abgeglichen. Der Reminder läuft hier weiter.").assertExists()
         state = state(shares = shared(ShareProblem.GONE))
         compose.onNodeWithText("geteilt mit Anna").assertDoesNotExist()
         compose.onNodeWithText("Nicht mehr geteilt", substring = true).assertExists()

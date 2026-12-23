@@ -164,10 +164,15 @@ class CloudIdentity(
         )
     }
 
-    /** The own bundle of the contact [account], fetched anew: the person may have got X-Wing meanwhile. */
-    suspend fun contactBundle(server: CloudServer, session: Sitzung, account: String): Personenbuendel? {
+    /**
+     * The own bundle of the contact [account], fetched anew: the person may have got X-Wing meanwhile.
+     *
+     * KRITISCH: without it now, this throws `KontaktOhneXwing` and the known bundle stays, unless the
+     * person agreed to it on the screen ([withoutXwing], backend E-B3e-7).
+     */
+    suspend fun contactBundle(server: CloudServer, session: Sitzung, account: String, withoutXwing: Boolean = false): Personenbuendel? {
         if (account !in contacts.bundles()) return null
-        return Kontakte(session.kontoId, contacts, server.people()).aktualisieren(account)
+        return Kontakte(session.kontoId, contacts, server.people()).aktualisieren(account, withoutXwing)
     }
 
     /** The accounts of the contacts with a valid bundle; only they can invite. */

@@ -50,6 +50,7 @@ object ShareCodec {
     private const val DONE = "erledigt/"
     private const val ITEMS_DONE = "haken/"
     private const val ROUND = "runde"
+    private const val OPEN = "offen"
 
     // --- Sending ------------------------------------------------------------------------------
 
@@ -66,7 +67,7 @@ object ShareCodec {
             when (c) {
                 is SharedChange.Title -> field(TITLE, text(c.text, MAX_TITLE))
                 is SharedChange.Why -> field(WHY, c.text?.takeIf { it.isNotBlank() }?.let { text(it, MAX_WHY) })
-                is SharedChange.Takt -> field(TAKT, takt(c.schedule, c.round))
+                is SharedChange.Takt -> field(TAKT, takt(c.schedule, c.round, c.from))
                 is SharedChange.Item -> element(ITEMS, c.item.id, text(c.item.title, MAX_TITLE).put("pos", c.position))
                 is SharedChange.ItemGone -> gone(ITEMS, c.id)
                 is SharedChange.Done -> own(DONE + c.termin, done(c.done))
@@ -106,6 +107,43 @@ object ShareCodec {
     // --- Reading ------------------------------------------------------------------------------
 
     /**
+     * What the operations of this phone in the log say it sent (backend E-B3e-4), the reverse of
+     * [operations]. [local] is what is here: a text sent cut counts as the own long one.
+     */
+    fun changes(sent: List<Aenderung>, local: SharedReminder): List<SharedChange> = sent.mapNotNull { a ->
+        fun full(text: String, own: String?, max: Int) = if (own?.cut(max) == text) own else text
+        when (a.artCase) {
+            Aenderung.ArtCase.FELD_GESETZT -> a.feldGesetzt.let { f ->
+                val value = f.wert.toByteArray()
+                when (f.pfad) {
+                    TITLE -> parse(value) { readText(it, MAX_TITLE) }?.let { SharedChange.Title(full(it, local.title, MAX_TITLE)) }
+                    WHY -> if (value.isEmpty()) SharedChange.Why(null) else parse(value) { readText(it, MAX_WHY) }?.let { SharedChange.Why(full(it, local.why, MAX_WHY)) }
+                    TAKT -> parse(value, ::readTakt)
+                    else -> null
+                }
+            }
+            Aenderung.ArtCase.ELEMENT_HINZUGEFUEGT -> a.elementHinzugefuegt.takeIf { it.liste == ITEMS }?.let { e ->
+                val own = local.items.firstOrNull { it.id == e.elementId }?.title
+                parse(e.wert.toByteArray()) { o -> readText(o, MAX_TITLE)?.let { SharedChange.Item(SharedItem(e.elementId, full(it, own, MAX_TITLE)), o.getInt("pos")) } }
+            }
+            Aenderung.ArtCase.ELEMENT_ENTFERNT -> a.elementEntfernt.takeIf { it.liste == ITEMS }?.let { SharedChange.ItemGone(it.elementId) }
+            Aenderung.ArtCase.EIGENES_FELD_GESETZT -> a.eigenesFeldGesetzt.let { f -> ownChange(f.pfad, f.wert.toByteArray()) }
+            else -> null
+        }
+    }
+
+    private fun ownChange(path: String, value: ByteArray): SharedChange? = when {
+        path.startsWith(DONE) -> termin(path.removePrefix(DONE))?.let { t ->
+            if (value.isEmpty()) SharedChange.NotDone(t) else parse(value, ::readDone)?.let { SharedChange.Done(t, it) }
+        }
+        path.startsWith(ITEMS_DONE) -> termin(path.removePrefix(ITEMS_DONE).substringBeforeLast('/'))?.let { t ->
+            val id = path.substringAfterLast('/')
+            if (value.isEmpty()) SharedChange.ItemNotDone(t, id) else parse(value, ::readTick)?.let { SharedChange.ItemDone(t, id, it) }
+        }
+        else -> null
+    }
+
+    /**
      * The merged content of the share as the engine takes it over. [local] is what is here: a text
      * that is only the cut version of the own one, and a point that cannot be read, stay as they are.
      */
@@ -122,7 +160,7 @@ object ShareCodec {
                 if (theirs.isNotEmpty() && theirs.all { it.isEmpty() }) cleared += termin
             } else if (path.startsWith(ITEMS_DONE)) {
                 val termin = termin(path.removePrefix(ITEMS_DONE).substringBeforeLast('/')) ?: continue
-                val at = theirs.mapNotNull { value -> parse(value) { instant(it.getString("am")) } }.minOrNull() ?: continue
+                val at = theirs.mapNotNull { value -> parse(value, ::readTick) }.minOrNull() ?: continue
                 ticks.getOrPut(termin) { mutableMapOf() }[path.substringAfterLast('/')] = at
             }
         }
@@ -141,9 +179,9 @@ object ShareCodec {
             title = content.felder[TITLE]?.let { f -> parse(f.wert) { readText(it, MAX_TITLE) } }?.takeIf { it != local?.title?.cut(MAX_TITLE) },
             why = content.felder[WHY]?.let { f -> if (f.wert.isEmpty()) "" else parse(f.wert) { readText(it, MAX_WHY) } }
                 ?.takeIf { it != local?.why?.cut(MAX_WHY) },
-            schedule = takt?.first,
+            schedule = takt?.schedule,
             items = items.sortedWith(compareBy({ it.first }, { it.second })).take(Validation.MAX_ITEMS).map { SharedItem(it.second, it.third) },
-            done = done, cleared = cleared, itemsDone = ticks, round = takt?.second,
+            done = done, cleared = cleared, itemsDone = ticks, round = takt?.round, from = takt?.from,
         )
     }
 
@@ -181,17 +219,20 @@ object ShareCodec {
     private fun done(d: SharedDone) = json().put("am", d.at.toString()).put("wie", if (d.minimum) "minimum" else "fertig")
     private fun readDone(o: JSONObject) = SharedDone(instant(o.getString("am")), minimum = o.getString("wie") == "minimum")
 
+    private fun readTick(o: JSONObject) = instant(o.getString("am"))
+
     private fun times(times: List<LocalTime>) = JSONArray(times.map { it.toString() })
     private fun days(days: Set<DayOfWeek>) = JSONArray(days.map { it.value }.sorted())
 
-    private fun takt(s: Schedule, round: Termin.Round?): JSONObject =
-        schedule(s).apply { if (s is Schedule.Once || s is Schedule.Deadline) put(ROUND, round?.number ?: 1) }
+    private fun takt(s: Schedule, round: Termin.Round?, from: Termin.Slot? = null): JSONObject =
+        schedule(s).apply { if (s is Schedule.Once || s is Schedule.Deadline) put(ROUND, round?.number ?: 1) else put(OPEN, from?.toString()) }
 
-    /** The schedule and, for a one-off or a deadline, its round. */
-    private fun readTakt(o: JSONObject): Pair<Schedule, Termin.Round?>? {
+    /** The schedule with its round (a one-off or a deadline) or the termin that was open over there. */
+    private fun readTakt(o: JSONObject): SharedChange.Takt? {
         val s = readSchedule(o) ?: return null
         val once = s is Schedule.Once || s is Schedule.Deadline
-        return s to if (once) Termin.Round(o.getInt(ROUND).also { require(it in 1..MAX_NUMBER) }) else null
+        return if (once) SharedChange.Takt(s, Termin.Round(o.getInt(ROUND).also { require(it in 1..MAX_NUMBER) }))
+        else SharedChange.Takt(s, from = termin(o.optString(OPEN)) as? Termin.Slot)
     }
 
     private fun schedule(s: Schedule): JSONObject = when (s) {
@@ -242,10 +283,10 @@ object ShareCodec {
     fun read(base: String): SharedReminder? = runCatching {
         val o = JSONObject(base).also { require(it.getInt("v") == VERSION) }
         val items = o.getJSONArray(ITEMS)
-        val takt = if (o.has(TAKT)) readTakt(o.getJSONObject(TAKT))!! else Schedule.OnArrival to null
+        val takt = if (o.has(TAKT)) readTakt(o.getJSONObject(TAKT))!! else SharedChange.Takt(Schedule.OnArrival)
         SharedReminder(
             title = o.getString(TITLE), why = if (o.has(WHY)) o.getString(WHY) else null,
-            schedule = takt.first, round = takt.second,
+            schedule = takt.schedule, round = takt.round,
             items = List(items.length()) { i -> items.getJSONObject(i).let { SharedItem(it.getString("id"), it.getString("text")) } },
             done = o.getJSONObject("erledigt").entries { d -> readDone(d as JSONObject) }.mapKeys { Termin.parse(it.key)!! },
             itemsDone = o.getJSONObject("abgehakt").entries { e -> (e as JSONObject).entries { Instant.parse(it as String) } }.mapKeys { Termin.parse(it.key)!! },

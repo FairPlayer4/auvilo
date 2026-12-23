@@ -1061,7 +1061,7 @@ Debugging auf der Uhr wieder ausschalten.
 > Grundlage: Backend `docs/b3-entwurf.md` (E-B3-1 bis E-B3-9), Entscheidungen E-B3d-1 bis
 > E-B3d-5 (bestätigt 2026-12-20, anforderungen.md Kap. 9). Umgesetzt auf `develop`:
 > B3d-1 Identität (2026-12-20), B3d-2 geteilter Reminder (2026-12-22), B3e-2 Namen der
-> Termine und Haken je Person (2026-12-23, Backend `docs/b3e-entwurf.md`); es fehlt B3e-3.
+> Termine und Haken je Person und B3e-3 Abgleich (2026-12-23, Backend `docs/b3e-entwurf.md`).
 > **[P]** = auf dem Gerät prüfen; Gerätetest und Cloud-Test stehen für alles noch aus.
 
 **Ziel.** Zwei Personen haben denselben Reminder; wer einen Termin erledigt, erledigt ihn
@@ -1094,7 +1094,9 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
   hinweg ist kein Ziel.
 - **Werte** (`ShareCodec`): kleines JSON mit Version in den gemeinsamen Feldern `titel`,
   `warum`, `takt`, der Liste `punkte` und den eigenen Feldern jeder Person
-  `erledigt/<termin>` und `haken/<termin>/<punkt>` (Backend E-B3e-1). Was von der
+  `erledigt/<termin>` und `haken/<termin>/<punkt>` (Backend E-B3e-1). Beschrieben sind sie im
+  Backend (`docs/formate.md`), mit einem festen Beispiel je Wert in
+  `proto/testvektoren/geteilte-werte.json`, das `ShareVectorsTest` prüft. Was von der
   anderen Seite kommt, gilt als fremde Eingabe: Unlesbares, leere Titel, Jahre außerhalb
   2000–2200, Abstände über 3660 Tage und Runden über 100 000 werden einzeln übergangen. Gesendet werden höchstens
   200 Zeichen je Titel und Punkt und 2000 beim *Warum*; der eigene längere Text bleibt hier.
@@ -1130,9 +1132,9 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
   auf später am selben Tag legt, bekommt den Termin noch einmal, die andere Person nur, wenn
   sie nicht selbst erledigt hat. Zurückgenommen wird immer nur das letzte Erledigt: Wer schon
   weiter ist, behält den früheren Termin geschlossen. Nach seinem Tag öffnet sich ein Termin
-  nicht wieder. Verschiebt jemand die Uhrzeit auf eine, die heute schon vorbei ist, fällt der
-  heutige Termin weg; ein Zurücknehmen dafür erfährt die andere Person erst mit B3e-3
-  (Backend E-B3e-4).
+  nicht wieder. Wer sein Erledigt zurücknimmt und die Uhrzeit dann auf eine legt, die heute
+  schon vorbei ist, hat selbst erst morgen wieder einen Termin; bei der anderen Person ist der
+  heutige zur alten Zeit wieder offen, denn niemand hat ihn erledigt.
 
 ### 18.3 Abgleich (E-B3d-3)
 - **Wann:** App im Vordergrund, geteilter Reminder geöffnet, nach eigenen Änderungen, alle
@@ -1144,6 +1146,17 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
   auf den sich beide Handys zuletzt geeinigt haben. Was hier davon abweicht, ist zu senden
   (`Shared.changes`). Das übersteht alles, was die Datenbank übersteht, und kann dem
   Reminder nie widersprechen.
+- **Gesendet ist, was im Log steht** (Backend E-B3e-4), nicht erst, was der Server bestätigt
+  hat. Vor dem Senden liest der Abgleich das Log und rechnet eigene Operationen dieses Geräts
+  nach der zuletzt gelesenen Nummer zu `share.base` (`Shared.sent`, `ShareCodec.changes`). So
+  geht nach einer verlorenen Antwort oder einem Abbruch zwischen zwei Operationen nichts
+  doppelt hinaus, und ein Zurücknehmen direkt danach kommt an. Nach dem Einspielen einer
+  Sicherung zählen sie einmal nicht (`fromBackup`): Was das Handy nicht mehr kennt, hat
+  niemand zurückgenommen. Die Markierung endet mit dem ersten Blick ins Log.
+- **Das erste Teilen** (Backend E-B3e-5) schickt Texte, Takt, Punkte und den offenen Termin mit
+  seinen Haken, aber keine früheren Erledigungen (`Shared.beginning`). Der Takt nennt den
+  offenen Termin (`offen`), damit die andere Person mit ihm beginnt und nicht mit einem, der
+  schon erledigt war; mehr als 60 Termine voraus gilt er nicht.
 - **Reihenfolge** (`CloudShares.compare`): erst senden, dann übernehmen. Übernehmen und
   Merken laufen in einer Transaktion der Engine (`applyShared`); hat sich hier inzwischen
   etwas geändert, beginnt der Vergleich neu.
@@ -1160,6 +1173,8 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
 - **Ein Gespräch zur Zeit:** Der Abgleich teilt sich einen Mutex (`line`) mit den Schritten
   von `CloudBackup`, damit ein Abmelden keiner erneuerten Sitzung begegnet. Nach 30 s
   Warten gibt er auf.
+- **Eine Freigabe hält die anderen nicht auf** (`CloudErrors.endsTheRun`, Backend E-B3e-8): Nur
+  was jede träfe (kein Netz, keine Sitzung, gesperrtes Gerät), beendet den ganzen Lauf.
 - **Störung:** Lässt der Server etwas weg oder passt das Log nicht zusammen, übernimmt die
   App nichts mehr und zeigt es am Reminder; Ereignis `freigabe_gestoert` ohne Inhalte. Der
   Reminder läuft weiter, die App fragt weiter nach. Gibt es die Freigabe auf dem Server nicht
@@ -1184,6 +1199,12 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
 ### 18.5 Einladung und Oberfläche (E-B3d-5)
 - **Teilen** im Formular eines gespeicherten Reminders: Kontakt wählen, Rückfrage mit dem,
   was geteilt wird. Vorher muss gespeichert sein.
+- **Kontakt ohne X-Wing** (Backend E-B3e-7): Hat das Handy der Person den Post-Quanten-Schutz
+  nicht mehr, fragt die App vor dem Teilen noch einmal. Ohne Zustimmung bleibt der bekannte
+  Schlüssel, und nichts wird geteilt. Laufende Freigaben mit X-Wing kann das andere Handy nicht
+  öffnen: Beide Seiten sagen das am Reminder und bieten *Neu teilen* an. Die andere Person nimmt
+  ihn dann noch einmal an und löscht den bisherigen. Wer teilt, erfährt davon erst beim nächsten
+  Teilen mit dieser Person.
 - **Einladung:** Benachrichtigung (Kanal *Geteilte Reminder*) und Karte oben in *Heute* und
   *Reminder* mit *Annehmen* und *Ablehnen*. Nur ein gescannter Kontakt kann einladen; Ersteller
   und Mitglieder zählen, wie das signierte Log sie nennt (`Freigaben.einladung` im Backend,
@@ -1191,18 +1212,21 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
   an, mit eigenen Standardwerten. *Ablehnen* gilt nur hier, die andere Person erfährt es
   nicht.
 - **Hinweise** am Reminder (`ShareTexts`): mit wem geteilt, klassische Stufe ohne
-  Post-Quanten-Schutz (nur im Formular), Abgleich angehalten, nicht mehr geteilt, Abgleich
-  ruht (Cloud aus oder abgemeldet).
+  Post-Quanten-Schutz (nur im Formular), Abgleich angehalten, nicht mehr geteilt, ein Handy ohne
+  X-Wing, Abgleich ruht (Cloud aus oder abgemeldet). Gelingt der Abgleich länger als einen Tag
+  nicht (`Shared.stalledSince`), steht dort seit wann und, soweit bekannt, warum: „Seit Montag
+  nicht abgeglichen: …“. Den Grund merkt sich die App nur, solange sie läuft; nach einem
+  Neustart kennt ihn der nächste Versuch. Keine Benachrichtigung.
 - **Beenden:** Reminder löschen (bleibt bei der anderen Person) oder Kontakt entfernen (beide
   behalten ihn). Beides endet nur hier; die Freigabe auf dem Server bleibt bis B4.
 
 ### 18.6 Daten
 Tabelle `share`: Freigabe-ID, eigenes Konto, Gegenüber, `reminderId`, Zustand (`INVITED`,
-`ACTIVE`, `DECLINED`, `ENDED`), Stufe, Störung (`LOG`, `GONE`), letzte Nummer, `base`,
+`ACTIVE`, `DECLINED`, `ENDED`), Stufe, Störung (`LOG`, `GONE`, `XWING`), letzte Nummer, `base`,
 Titel einer Einladung, seit Schema 15 `incomplete` (nicht alles übernommen), `syncedAt`
 (letzter gelungener Abgleich, auf die Stunde, damit nicht jeder Abgleich das nächste
 automatische Backup auslöst) und `fromBackup`. Das setzt das Wiederherstellen selbst
-(`MarkRestored`), bei jeder Art; ausgewertet wird es ab B3e-3. Eindeutig je Konto und Freigabe. Kein Fremdschlüssel: Ein gelöschter
+(`MarkRestored`), bei jeder Art; der erste Abgleich danach löscht es (18.3). Eindeutig je Konto und Freigabe. Kein Fremdschlüssel: Ein gelöschter
 Reminder darf nicht als neue Einladung zurückkommen. `checklist_item.sharedId` ist die ID
 des Punkts auf beiden Handys. Termine von vor Schema 15 haben keinen Namen und bleiben aus dem
 Teilen heraus; der offene bekommt ihn beim ersten Abgleich. Mit in der Sicherung; die Freigabe-Schlüssel nicht, die holt
@@ -1225,12 +1249,12 @@ sie.
 
 ### 18.8 Tests
 `TerminNamesTest`, `SharedTest`, `SharedEngineTest` (zwei Engines; dazu ein Test mit zufälliger
-Reihenfolge aus Erledigen, Zurücknehmen, Haken, Takt ändern, Verschieben und Abbruch mit
+Reihenfolge aus Erledigen, Zurücknehmen, Haken, Takt ändern, Verschieben, Abbruch und verlorener Antwort mit
 festen Startwerten, der am Ende denselben Stand auf beiden Handys verlangt), `CloudSharesTest` (zwei Handys mit eigener
 Datenbank und echter Verschlüsselung gegen `FreigabenImSpeicher` aus dem Backend, das
-derselbe Vertragstest prüft wie den Server), `TrustRuleTest`, `ShareCodecTest`,
+derselbe Vertragstest prüft wie den Server), `TrustRuleTest`, `ShareCodecTest`, `ShareVectorsTest`,
 `ShareUiTest`, `CloudWorkerTest`, `SharingStoresTest`, `SharingUiTest`, `QrCodesTest`,
-`MigrationTest`; Mutanten M34–M67, M73–M88. Offen **[P]**: geraetetest.md K50–K55 (QR mit dem Zweitkonto, Alarm
+`MigrationTest`; Mutanten M34–M67, M73–M98. Offen **[P]**: geraetetest.md K50–K55 (QR mit dem Zweitkonto, Alarm
 verstummt nach dem Erledigen auf der anderen Seite, S24 ↔ Test-Client).
 
 ## Entwurf V1.4a3 – Checkliste als Vorrat für Sitzungen

@@ -250,7 +250,7 @@ fun EditScreen(
             }
 
             share?.let {
-                Fold("Teilen", ShareTexts.with(it.shared) ?: "nicht geteilt", "foldShare", initiallyOpen = ShareTexts.warning(it.shared, it.paused) != null) {
+                Fold("Teilen", ShareTexts.with(it.shared) ?: "nicht geteilt", "foldShare", initiallyOpen = it.warning != null) {
                     ShareSection(it, unsaved = form != shown)
                 }
             }

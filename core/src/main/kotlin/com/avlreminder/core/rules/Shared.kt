@@ -13,6 +13,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /** A checklist point as both persons see it; [id] is the same on both phones. */
 data class SharedItem(val id: String, val title: String)
@@ -44,6 +45,8 @@ data class SharedLocal(
     val known: Set<Termin>,
     val open: Termin?,
     val openId: Long?,
+    /** Every termin from this day on that has an occurrence here is in [known]; earlier ones may just be too old. */
+    val knownFrom: LocalDate = LocalDate.MIN,
 )
 
 /** What the other phone put together with ours; null fields could not be read and change nothing. */
@@ -61,16 +64,23 @@ data class SharedRemote(
     val itemsDone: Map<Termin, Map<String, Instant>> = emptyMap(),
     /** The round that belongs to [schedule]. */
     val round: Termin.Round? = null,
+    /** With [schedule]: the termin that was open over there; who accepts begins with it. */
+    val from: Termin.Slot? = null,
 )
 
 /** All points of a list are done, by both persons together; [byMe]: the last one here. */
 data class SharedListDone(val firstAt: Instant, val lastAt: Instant, val byMe: Boolean)
 
+/** Not compared since [day]; [thisWeek]: its weekday alone says which one. */
+data class SharedStalled(val day: LocalDate, val thisWeek: Boolean)
+
 /** One change of this phone that the other one has to learn. */
 sealed interface SharedChange {
     data class Title(val text: String) : SharedChange
     data class Why(val text: String?) : SharedChange
-    data class Takt(val schedule: Schedule, val round: Termin.Round? = null) : SharedChange
+
+    /** [from]: the open termin, so that nobody accepts one that was done before sharing. */
+    data class Takt(val schedule: Schedule, val round: Termin.Round? = null, val from: Termin.Slot? = null) : SharedChange
     data class Item(val item: SharedItem, val position: Int) : SharedChange
     data class ItemGone(val id: String) : SharedChange
     data class Done(val termin: Termin, val done: SharedDone) : SharedChange
@@ -86,6 +96,9 @@ object Shared {
 
     /** So far the other phone's clock may be ahead for its completion to be waited for. */
     private val CLOCK_AHEAD = Duration.ofDays(1)
+
+    /** So long nothing is said about comparisons that do not work. */
+    private val STALLED_AFTER = Duration.ofDays(1)
 
     /** So exactly the last comparison that worked is known. */
     private val SYNCED_EVERY = Duration.ofHours(1)
@@ -140,22 +153,61 @@ object Shared {
                 round = if (once) occurrences.maxWithOrNull(newest)?.termin as? Termin.Round else null,
             ),
             known = byTermin.keys, open = open?.termin, openId = open?.id,
+            // Two days more: the day of a termin is one of this phone's zone.
+            knownFrom = from.atZone(ZoneOffset.UTC).toLocalDate().plusDays(2),
         )
     }
 
     /**
+     * What counts as agreed when sharing begins (backend E-B3e-5): only the past. Texts, schedule,
+     * points and the open termin with its ticks still differ from it, so they are sent.
+     *
+     * KRITISCH: when somebody did it before is nobody else's business, and the question before
+     * sharing does not mention it.
+     */
+    fun beginning(local: SharedLocal): SharedReminder = SharedReminder(
+        title = "", why = null, schedule = Schedule.OnArrival,
+        done = local.state.done, itemsDone = local.state.itemsDone.filterKeys { it != local.open },
+    )
+
+    /**
+     * [base] after the own operations [sent] that the log has since then (backend E-B3e-4): what is
+     * in the log is sent, whether the server's answer arrived or not. Applied twice it is the same.
+     */
+    fun sent(base: SharedReminder, sent: List<SharedChange>): SharedReminder {
+        val items = base.items.withIndex().associateTo(mutableMapOf()) { (i, item) -> item.id to (i to item) }
+        var now = base
+        for (c in sent) {
+            now = when (c) {
+                is SharedChange.Title -> now.copy(title = c.text)
+                is SharedChange.Why -> now.copy(why = c.text)
+                is SharedChange.Takt -> now.copy(schedule = c.schedule, round = c.round)
+                is SharedChange.Item -> now.also { items[c.item.id] = c.position to c.item }
+                is SharedChange.ItemGone -> now.also { items -= c.id }
+                is SharedChange.Done -> now.copy(done = now.done + (c.termin to c.done))
+                is SharedChange.NotDone -> now.copy(done = now.done - c.termin)
+                is SharedChange.ItemDone -> now.ticks(c.termin) { it + (c.id to c.at) }
+                is SharedChange.ItemNotDone -> now.ticks(c.termin) { it - c.id }
+            }
+        }
+        return now.copy(items = items.values.sortedWith(compareBy({ it.first }, { it.second.id })).map { it.second })
+    }
+
+    private fun SharedReminder.ticks(termin: Termin, change: (Map<String, Instant>) -> Map<String, Instant>) =
+        copy(itemsDone = (itemsDone + (termin to change(itemsDone[termin].orEmpty()))).filterValues { it.isNotEmpty() })
+
+    /**
      * What changed here since [base] (null: nothing sent yet), to be sent to the other phone.
      *
-     * KRITISCH: "Done" is taken back only if this phone knows the termin as open again – not
-     * because it grew old, or the reminder was moved. Otherwise the other phone would ring again
-     * for something that is done.
+     * KRITISCH: "Done" is taken back only if it is not done here any more – not because it grew
+     * old. Otherwise the other phone would ring again for something that is done.
      */
     fun changes(base: SharedReminder?, local: SharedLocal): List<SharedChange> = buildList {
         val now = local.state
         if (base?.title != now.title) add(SharedChange.Title(now.title))
         if (base == null || base.why.orEmpty() != now.why.orEmpty()) add(SharedChange.Why(now.why))
         if ((base?.schedule != now.schedule || base.round != now.round) && now.schedule != Schedule.OnArrival) {
-            add(SharedChange.Takt(now.schedule, now.round))
+            add(SharedChange.Takt(now.schedule, now.round, local.open as? Termin.Slot))
         }
 
         val before = base?.items.orEmpty()
@@ -178,12 +230,12 @@ object Shared {
     }
 
     /**
-     * Known here, or after the current one: taking back an earlier occurrence removes the later
-     * ones (done in advance).
+     * Known here, or gone: taking back an earlier occurrence removes the later ones (done in
+     * advance), and one taken back moves on when its new time has passed that day.
      */
     private fun takenBack(termin: Termin, local: SharedLocal): Boolean =
         termin in local.known || when (termin) {
-            is Termin.Slot -> local.open is Termin.Slot && termin > local.open
+            is Termin.Slot -> termin.day >= local.knownFrom
             // Also if the earlier round is done again already: the later one will get its number again.
             is Termin.Round -> local.state.round != null && termin.number > local.state.round.number
         }
@@ -264,6 +316,16 @@ object Shared {
             checklist = if (edited.checklist == shown.checklist) now.checklist else kept + now.checklist.filter { it.id !in before },
         )
     }
+
+    /**
+     * Since which day a share has not been compared; null as long as that is no reason to say
+     * anything (backend E-B3e-8). [last]: the last comparison that worked. A shorter time would
+     * report every flight.
+     */
+    fun stalledSince(last: Instant, now: Instant, zone: ZoneId): SharedStalled? =
+        last.takeIf { it.plus(STALLED_AFTER) < now }?.atZone(zone)?.toLocalDate()?.let {
+            SharedStalled(it, thisWeek = it > now.atZone(zone).toLocalDate().minusDays(7))
+        }
 
     /** The session or the proof screen is open: nothing closes it from outside (7.11 D7). */
     fun busy(occurrence: Occurrence, now: Instant): Boolean =

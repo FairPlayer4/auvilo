@@ -198,4 +198,9 @@ tasks.withType<Test>().configureEach {
     dependsOn(syncRobolectricSdk)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+    // Die Werte des Teilens (ShareVectorsTest, Backend E-B3e-9); als Eingabe, damit eine Änderung
+    // nur dort den Test neu ausführt.
+    val geteilteWerte = rootDir.resolve("../avlreminder-backend/proto/testvektoren/geteilte-werte.json")
+    systemProperty("geteilte.werte", geteilteWerte.absolutePath)
+    inputs.file(geteilteWerte).withPathSensitivity(PathSensitivity.NONE)
 }

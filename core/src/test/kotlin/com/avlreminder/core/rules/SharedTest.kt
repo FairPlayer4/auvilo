@@ -52,7 +52,7 @@ class SharedTest {
     fun `the first time everything is sent, then only what changed`() {
         val now = local(open(1, 28))
         assertEquals(
-            listOf(SharedChange.Title("Katzenbrunnen"), SharedChange.Why(null), SharedChange.Takt(daily.schedule)),
+            listOf(SharedChange.Title("Katzenbrunnen"), SharedChange.Why(null), SharedChange.Takt(daily.schedule, from = slot(28))),
             Shared.changes(null, now),
         )
         assertTrue(Shared.changes(now.state, now).isEmpty())
@@ -62,12 +62,15 @@ class SharedTest {
         )
     }
 
-    // KRITISCH: an occurrence too old to compare is not "taken back"; one open again is.
+    // KRITISCH: an occurrence too old to compare is not "taken back"; one open again is, and so is one
+    // that is gone (taken back and moved to a time already past).
     @Test
-    fun `only an occurrence known as open again is taken back`() {
+    fun `taken back is what is no longer done here, not what is too old`() {
         val base = local(done(1, 26), done(2, 27), open(3, 28)).state
         assertEquals(2, base.done.size)
-        assertTrue(Shared.changes(base, local(open(3, 28))).isEmpty())
+        val old = base.copy(done = mapOf(slot(28, month = 8) to SharedDone(at(28, 18, month = 8))), itemsDone = mapOf(slot(28, month = 8) to mapOf("a" to at(28, 18, month = 8))))
+        assertTrue(Shared.changes(old, local(open(3, 28))).isEmpty())
+        assertEquals(setOf(SharedChange.NotDone(monday), SharedChange.NotDone(slot(27))), Shared.changes(base, local(open(3, 28))).toSet())
         val reopened = local(open(1, 26))
         assertEquals(setOf(SharedChange.NotDone(monday), SharedChange.NotDone(slot(27))), Shared.changes(base, reopened).toSet())
     }
@@ -237,6 +240,57 @@ class SharedTest {
         assertEquals(SharedListDone(a, b, byMe = false), Shared.listDone(items, mapOf("k" to a, "b" to c), mapOf("b" to b)))
         assertNull(Shared.listDone(items, mapOf("k" to a), emptyMap()))
         assertNull(Shared.listDone(emptySet(), emptyMap(), emptyMap()))
+    }
+
+    @Test
+    fun `sharing begins with everything but the past`() {
+        val list = daily.copy(checklist = listOf(ChecklistItem(1, "Küche", "a"), ChecklistItem(2, "Bad", "b")))
+        val ticks = listOf(ItemDone(occurrenceId = 1, itemId = 1, doneAt = at(27, 18), withProof = true), ItemDone(occurrenceId = 2, itemId = 2, doneAt = at(28, 9), withProof = true))
+        val now = Shared.local(list, listOf(done(1, 27), open(2, 28)), ticks, at(28, 12))
+        val sent = Shared.changes(Shared.beginning(now), now)
+        assertEquals(
+            listOf(
+                SharedChange.Title("Katzenbrunnen"), SharedChange.Takt(daily.schedule, from = slot(28)),
+                SharedChange.Item(SharedItem("a", "Küche"), 0), SharedChange.Item(SharedItem("b", "Bad"), 1), SharedChange.ItemDone(slot(28), "b", at(28, 9)),
+            ),
+            sent.filter { it !is SharedChange.Why },
+        )
+    }
+
+    // KRITISCH (backend E-B3e-4): after every change, whether sent once or twice, nothing is left to send.
+    @Test
+    fun `what the log has of this phone counts as sent`() {
+        val list = daily.copy(checklist = listOf(ChecklistItem(1, "Küche", "a"), ChecklistItem(2, "Bad", "b"), ChecklistItem(3, "Flur", "c")))
+        fun tick(occurrence: Long, item: Long) = ItemDone(occurrenceId = occurrence, itemId = item, doneAt = at(28, 9), withProof = true)
+        val states = listOf(
+            Shared.local(list, listOf(open(2, 28)), listOf(tick(2, 1)), at(28, 12)),
+            Shared.local(list.copy(title = "Neu", why = "Darum", checklist = list.checklist.reversed()), listOf(done(1, 27), open(2, 28)), listOf(tick(2, 2)), at(28, 12)),
+            Shared.local(list.copy(checklist = list.checklist.drop(1)), listOf(open(2, 28)), emptyList(), at(28, 12)),
+            Shared.local(list.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 29, 9, 0)), checklist = emptyList()), listOf(open(2, 28).copy(termin = Termin.Round(2))), emptyList(), at(28, 12)),
+        )
+        for (before in states) for (after in states) {
+            val sent = Shared.changes(before.state, after)
+            val once = Shared.sent(before.state, sent)
+            assertEquals(emptyList<SharedChange>(), Shared.changes(once, after))
+            assertEquals(once, Shared.sent(once, sent), "read twice")
+            // Only the first of it arrived: the rest is still to be sent.
+            for (n in 0..sent.size) {
+                val part = Shared.sent(before.state, sent.take(n))
+                assertEquals(emptyList<SharedChange>(), Shared.changes(Shared.sent(part, Shared.changes(part, after)), after))
+            }
+        }
+    }
+
+    @Test
+    fun `a comparison that fails is mentioned after a day`() {
+        assertNull(Shared.stalledSince(at(26, 18), at(27, 18), ZONE))
+        val monday = LocalDate.of(2026, 10, 26)
+        assertEquals(SharedStalled(monday, thisWeek = true), Shared.stalledSince(at(26, 18), at(27, 18, 1), ZONE))
+        // The day of this phone, not that of UTC.
+        assertEquals(LocalDate.of(2026, 10, 27), Shared.stalledSince(at(27, 0, 30), at(29, 9), ZONE)?.day)
+        // On the next Monday "Montag" would be today.
+        assertEquals(true, Shared.stalledSince(at(26, 18), at(1, 23, month = 11), ZONE)?.thisWeek)
+        assertEquals(false, Shared.stalledSince(at(26, 18), at(2, 0, 5, month = 11), ZONE)?.thisWeek)
     }
 
     @Test

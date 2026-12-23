@@ -4,6 +4,8 @@ import com.avlreminder.core.model.Schedule
 import com.avlreminder.PlaceSetResult
 import com.avlreminder.cloud.CloudPhase
 import com.avlreminder.cloud.CloudStatus
+import com.avlreminder.cloud.ShareResult
+import com.avlreminder.cloud.SharedWith
 import com.avlreminder.cloud.SharesView
 import com.avlreminder.ui.screens.CloudActions
 
@@ -74,6 +76,7 @@ import com.avlreminder.ui.screens.ReminderForm
 import com.avlreminder.ui.screens.RemindersScreen
 import com.avlreminder.ui.screens.SettingsScreen
 import com.avlreminder.ui.screens.ShareForm
+import com.avlreminder.ui.screens.ShareTexts
 import com.avlreminder.ui.screens.SharingScreen
 import com.avlreminder.ui.screens.ShoppingScreen
 import com.avlreminder.ui.screens.StatsScreen
@@ -195,7 +198,7 @@ interface AppActions {
     /** "Rückmeldung per E-Mail": a mail app with address and subject (Anf. 7.28 PS15). */
     fun mailFeedback() {}
     /** Shares a reminder with a contact; [onResult] gets null or why it did not work (design.md 18). */
-    fun shareReminder(reminderId: Long, account: String, onResult: (String?) -> Unit) {}
+    fun shareReminder(reminderId: Long, account: String, withoutXwing: Boolean, onResult: (ShareResult) -> Unit) {}
     fun acceptShare(invitationId: Long, onResult: (String?) -> Unit) {}
     fun declineShare(invitationId: Long, onResult: () -> Unit) {}
     /** Asks whether the other person changed something. */
@@ -264,6 +267,7 @@ fun AvlAppUi(
         )
     }
     val sharesPaused = state.cloud?.phase.let { it == null || it == CloudPhase.Off || it == CloudPhase.SignedOut }
+    val shareWarning = { shared: SharedWith? -> ShareTexts.warning(shared, sharesPaused, now, zone) }
     val suggestHere: (String) -> Unit = { screen -> suggestFrom = screen to null }
     val resolved = remember(state.history) { state.history.flatMap { d -> d.entries.map { it.occurrence } } }
 
@@ -341,7 +345,7 @@ fun AvlAppUi(
                     sort = state.reminderSort, onSort = actions::setReminderSort,
                     onRestore = { actions.setArchived(it.id, false) },
                     places = state.places,
-                    shares = state.shares, sharesPaused = sharesPaused, onAccept = actions::acceptShare, onDecline = actions::declineShare,
+                    shares = state.shares, shareWarning = shareWarning, onAccept = actions::acceptShare, onDecline = actions::declineShare,
                 )
                 TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Reminder") }) { go(Routes.SETTINGS) }
             }
@@ -482,7 +486,8 @@ fun AvlAppUi(
                                 ShareForm(
                                     contacts = state.contacts, shared = state.shares.byReminder[r.id],
                                     problem = Shared.problem(r, hasOpen = r.id in state.openByReminder), paused = sharesPaused,
-                                    onShare = { account, onResult -> actions.shareReminder(r.id, account, onResult) },
+                                    warning = shareWarning(state.shares.byReminder[r.id]),
+                                    onShare = { account, withoutXwing, onResult -> actions.shareReminder(r.id, account, withoutXwing, onResult) },
                                     onContacts = { go(Routes.SHARING) },
                                 )
                             },

@@ -8,6 +8,7 @@ import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.model.WhenAway
+import com.avlreminder.core.rules.SharedStalled
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -21,6 +22,7 @@ object Format {
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
     private val DAY_MONTH = DateTimeFormatter.ofPattern("dd.MM.")
     private val LONG_DAY = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+    private val FULL_WEEKDAY = DateTimeFormatter.ofPattern("EEEE", Locale.GERMAN)
     private val DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     private val WEEKDAYS = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
@@ -32,6 +34,9 @@ object Format {
 
     /** "Sa 24.10." */
     fun shortDay(date: LocalDate): String = "${weekday(date.dayOfWeek)} ${DAY_MONTH.format(date)}"
+
+    /** "Montag"; "24.10." if the weekday alone would be another one. */
+    fun since(s: SharedStalled): String = if (s.thisWeek) FULL_WEEKDAY.format(s.day) else DAY_MONTH.format(s.day)
 
     /** "Heute, Sa 24.10.", "Fr 23.10." */
     fun day(date: LocalDate, today: LocalDate): String =

@@ -12,6 +12,7 @@ import com.avlreminder.protokoll.Freigabeinhalt
 import com.avlreminder.protokoll.GeleseneOperation
 import com.avlreminder.protokoll.inhalt.v1.Aenderung
 import com.avlreminder.protokoll.inhalt.v1.EigenesFeldGesetzt
+import com.avlreminder.protokoll.inhalt.v1.ElementEntfernt
 import com.avlreminder.protokoll.inhalt.v1.ElementHinzugefuegt
 import com.avlreminder.protokoll.inhalt.v1.FeldGesetzt
 import com.avlreminder.protokoll.inhalt.v1.OperationInhalt
@@ -129,6 +130,32 @@ class ShareCodecTest {
         val remote = read(raw("erledigt/$termin", value), rawItem("haken/$termin", "p1", value), raw("haken/$termin/p1", value))
         assertTrue(remote.done.isEmpty() && remote.itemsDone.isEmpty())
         assertEquals(mapOf(termin to SharedDone(at)), read(rawOwn("erledigt/$termin", value)).done)
+    }
+
+    // KRITISCH (backend E-B3e-4): what the log says this phone sent is what it meant to send, also a
+    // text that went out cut; otherwise it would be sent again with every comparison.
+    @Test
+    fun theOwnOperationsInTheLogSayWhatWasSent() {
+        val long = SharedReminder("a".repeat(300), "w".repeat(3000), schedules.first(), listOf(SharedItem("p1", "ß".repeat(300))))
+        val changes = listOf(
+            SharedChange.Title(long.title), SharedChange.Why(long.why), SharedChange.Takt(long.schedule, from = termin), SharedChange.Item(long.items.first(), 0),
+            SharedChange.Done(termin, SharedDone(at, minimum = true)), SharedChange.NotDone(Termin.Round(1)),
+            SharedChange.ItemDone(termin, "p1", at), SharedChange.ItemNotDone(termin, "p2"), SharedChange.Why(null),
+        )
+        val sent = ShareCodec.operations(changes, null) { _, _ -> error("nothing to remove") }.flatten()
+        assertEquals(changes, ShareCodec.changes(sent, long))
+        val gone = Aenderung.newBuilder().setElementEntfernt(ElementEntfernt.newBuilder().setListe("punkte").setElementId("p1")).build()
+        assertEquals(listOf(SharedChange.ItemGone("p1")), ShareCodec.changes(listOf(gone), long))
+    }
+
+    @Test
+    fun aStrangeOpenTerminIsPassedOver() {
+        fun takt(open: String) = read(raw("takt", "{\"v\":1,\"art\":\"taeglich\",\"zeiten\":[\"08:00\"],\"offen\":\"$open\"}"))
+        assertEquals(termin, takt("$termin").from)
+        for (open in listOf("", "gestern", "runde/2", "2026-12-22/02", "9999-12-22/1")) {
+            assertNull(open, takt(open).from)
+            assertEquals(open, Schedule.Daily(LocalTime.of(8, 0)), takt(open).schedule)
+        }
     }
 
     // KRITISCH: values of another phone, broken or meant to do harm, are passed over one by one;

@@ -375,13 +375,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // KRITISCH: in the graph's scope: leaving the app must not stop a share halfway, with the server
     // knowing it and this phone not.
-    fun shareReminder(reminderId: Long, account: String, onResult: (String?) -> Unit) = answering(onResult) { graph.shares.share(reminderId, account) }
+    fun shareReminder(reminderId: Long, account: String, withoutXwing: Boolean, onResult: (com.avlreminder.cloud.ShareResult) -> Unit) =
+        answering(onResult) { graph.shares.share(reminderId, account, withoutXwing) }
 
     fun acceptShare(invitationId: Long, onResult: (String?) -> Unit) = answering(onResult) { graph.shares.accept(invitationId) }
 
-    fun declineShare(invitationId: Long, onResult: () -> Unit) = answering({ onResult() }) { graph.shares.decline(invitationId); null }
+    fun declineShare(invitationId: Long, onResult: () -> Unit) = answering<Unit>({ onResult() }) { graph.shares.decline(invitationId) }
 
-    private fun answering(onResult: (String?) -> Unit, block: suspend () -> String?) {
+    private fun <T> answering(onResult: (T) -> Unit, block: suspend () -> T) {
         val work = graph.scope.async { block() }
         viewModelScope.launch { onResult(work.await()) }
     }

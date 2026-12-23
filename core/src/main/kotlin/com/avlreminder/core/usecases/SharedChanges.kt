@@ -68,17 +68,45 @@ internal class SharedChanges(private val c: EngineContext, private val scheduler
     }
 
     /**
-     * An accepted invitation: the new [reminder], its first occurrence in the [round] of the other
-     * phone. [store] runs in the same transaction.
+     * An accepted invitation: the new [reminder] beginning with the termin [start], open on the
+     * other phone. [store] runs in the same transaction.
      */
-    suspend fun accept(reminder: Reminder, round: Termin.Round?, store: suspend (Long) -> Unit): SaveResult {
+    suspend fun accept(reminder: Reminder, start: Termin?, store: suspend (Long) -> Unit): SaveResult {
         val result = changes.save(reminder, emptyList())
         if (result is SaveResult.Saved) {
-            if (round != null) repo.openOccurrence(result.id)?.let { repo.saveOccurrence(it.copy(termin = round)) }
+            if (start != null) begin(result.id, start)
             store(result.id)
         }
         return result
     }
+
+    /**
+     * KRITISCH: what the other person did before sharing is not sent (backend E-B3e-5); without
+     * [start] this phone would ring for it. A [start] far away is not believed.
+     */
+    private suspend fun begin(reminderId: Long, start: Termin) {
+        val reminder = repo.reminder(reminderId)!!
+        var open = repo.openOccurrence(reminderId)?.takeIf { it.state == OccurrenceState.PLANNED } ?: return
+        if (start is Termin.Slot) {
+            var steps = 0
+            while (true) {
+                val here = open.termin as? Termin.Slot ?: return
+                // "Nach Erledigung" can come twice on one planned day.
+                if (here >= start || (here.day == start.day && reminder.schedule is Schedule.AfterDone)) break
+                if (++steps > MAX_STEPS) return
+                open = following(reminder, open) ?: return
+            }
+            if ((open.termin as Termin.Slot).day == start.day) open = open.copy(termin = maxOf(open.termin as Termin.Slot, start))
+        } else {
+            open = open.copy(termin = start)
+        }
+        repo.saveOccurrence(open)
+        scheduler.syncReminder(reminder)
+    }
+
+    /** The planned occurrence [open], moved on to the time after its own. */
+    private suspend fun following(reminder: Reminder, open: Occurrence): Occurrence? =
+        scheduler.nextDue(reminder, open)?.let { due -> open.copy(dueAt = due, currentAt = due, arrivedAt = null, termin = scheduler.name(reminder, due, open.termin)) }
 
     /**
      * Takes over what both phones put together ([remote]); this phone had sent [sent] before.
@@ -144,8 +172,7 @@ internal class SharedChanges(private val c: EngineContext, private val scheduler
     private suspend fun keepDone(reminderId: Long, done: Set<Termin>) {
         val open = repo.openOccurrence(reminderId)?.takeIf { it.state == OccurrenceState.PLANNED && !it.rangOrMoved && it.termin in done } ?: return
         val reminder = repo.reminder(reminderId)!!
-        val due = scheduler.nextDue(reminder, open) ?: return
-        repo.saveOccurrence(open.copy(dueAt = due, currentAt = due, arrivedAt = null, termin = scheduler.name(reminder, due, open.termin)))
+        following(reminder, open)?.let { repo.saveOccurrence(it) }
     }
 
     /** The other person took back what they did: open again here too, if it still can be. */

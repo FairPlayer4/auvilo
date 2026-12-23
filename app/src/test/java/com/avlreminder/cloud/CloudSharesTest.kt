@@ -28,6 +28,9 @@ import com.avlreminder.data.ShareProblem
 import com.avlreminder.data.ShareState
 import com.avlreminder.protokoll.FreigabenGrenze
 import com.avlreminder.protokoll.FreigabenServer
+import com.avlreminder.protokoll.EntschluesselnFehlgeschlagen
+import com.avlreminder.protokoll.attrappen.NetzWeg
+import com.google.protobuf.InvalidProtocolBufferException
 import com.avlreminder.protokoll.Kontaktcode
 import com.avlreminder.protokoll.LokaleAblage
 import com.avlreminder.protokoll.LokalerStand
@@ -74,7 +77,7 @@ class CloudSharesTest {
     private val server = FreigabenImSpeicher()
     private val phones = mutableListOf<Phone>()
 
-    private inner class Phone(val name: String, digit: String, private val xwing: FakeXwing? = FakeXwing()) : CloudServer {
+    private inner class Phone(val name: String, digit: String, var xwing: FakeXwing? = FakeXwing()) : CloudServer {
         val account = digit.repeat(32)
         private val session = Sitzung(account, "d$digit".repeat(16), "token-$name", 4_000_000_000)
         private val bund = Schluesselbund.erzeugen()
@@ -149,9 +152,16 @@ class CloudSharesTest {
             shares.sync()
         }
 
-        suspend fun share(id: Long, with: Phone): String? {
+        suspend fun sharing(id: Long, with: Phone, withoutXwing: Boolean = false): ShareResult {
             use()
-            return shares.share(id, with.account)
+            return shares.share(id, with.account, withoutXwing)
+        }
+
+        /** Null if it worked, otherwise the reason. */
+        suspend fun share(id: Long, with: Phone): String? = when (val r = sharing(id, with)) {
+            ShareResult.Shared -> null
+            is ShareResult.Failed -> r.reason
+            ShareResult.AskWithoutXwing -> "asks"
         }
 
         suspend fun accept(id: Long): String? {
@@ -166,6 +176,9 @@ class CloudSharesTest {
         }
 
         suspend fun view() = shares.view.first()
+
+        /** With whom the reminder is shared, and whether it is still compared. */
+        suspend fun sharedWith(id: Long) = view().byReminder[id]?.let { it.name to it.active }
         suspend fun row() = db.shares().of(account).single()
         suspend fun reminder() = repo.reminders().single()
         suspend fun done(id: Long, minimum: Boolean = false): Occurrence {
@@ -258,8 +271,8 @@ class CloudSharesTest {
         assertFalse(r.proof.needsEvidence)
         assertTrue(anna.shown.isEmpty())
         assertTrue(anna.view().invitations.isEmpty())
-        assertEquals(SharedWith("Kevin", active = true), anna.view().byReminder[r.id])
-        assertEquals(SharedWith("Anna", active = true), kevin.view().byReminder[id])
+        assertEquals("Kevin" to true, anna.sharedWith(r.id))
+        assertEquals("Anna" to true, kevin.sharedWith(id))
         // It rings here on its own.
         assertEquals(at(26, 18), anna.sim.open(r.id).dueAt)
     }
@@ -318,6 +331,50 @@ class CloudSharesTest {
         val second = kevin.sim.create(bathroom.copy(title = "Küche"))
         assertNull(kevin.share(second, anna))
         assertFalse(kevin.view().byReminder.getValue(second).classic)
+    }
+
+    // KRITISCH (backend E-B3e-7): Anna has an older phone now. Nothing is shared, and the known key
+    // stays, until Kevin agreed on the screen.
+    @Test
+    fun aContactThatLostXwingIsAskedAbout() = runBlocking {
+        val (first, _) = shared()
+        anna.xwing = null
+        anna.publish()
+        val second = kevin.sim.create(bathroom.copy(title = "Küche"))
+        assertEquals(ShareResult.AskWithoutXwing, kevin.sharing(second, anna))
+        assertEquals(1, server.freigaben.size)
+        assertEquals(listOf(true), kevin.identity.contacts().first().map { it.xwing })
+        assertFalse(kevin.view().byReminder.getValue(first).renewable)
+
+        assertEquals(ShareResult.Shared, kevin.sharing(second, anna, withoutXwing = true))
+        assertTrue(kevin.view().byReminder.getValue(second).classic)
+        // The one from before she cannot open any more: here it says so, and can be shared anew.
+        assertTrue(kevin.view().byReminder.getValue(first).renewable)
+        assertFalse(kevin.view().byReminder.getValue(second).renewable)
+        assertNull(kevin.share(first, anna))
+        assertEquals(listOf(true, false), kevin.view().byReminder.getValue(first).let { listOf(it.classic, it.renewable) })
+        anna.sync()
+        assertEquals(setOf("Bad putzen", "Küche"), anna.view().invitations.map { it.title }.toSet())
+    }
+
+    // The same from the other side: the phone that cannot open it says so, and the rest goes on.
+    @Test
+    fun aPhoneWithoutXwingSaysThatItCannotOpenTheShare() = runBlocking {
+        val (_, annas) = shared()
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Neu"))
+        kevin.sync()
+        val xwing = anna.xwing
+        anna.xwing = null
+        anna.sync()
+        assertEquals(ShareProblem.XWING, anna.view().byReminder.getValue(annas).problem)
+        assertTrue(anna.view().byReminder.getValue(annas).renewable)
+        assertEquals(0, anna.eventIds().count { it == "freigabe_gestoert" })
+        assertNotNull(anna.sim.open(annas))
+        // The newer phone is back: it goes on by itself.
+        anna.xwing = xwing
+        anna.sync()
+        assertNull(anna.view().byReminder.getValue(annas).problem)
+        assertEquals("Neu", anna.reminder().title)
     }
 
     // --- Doing it for both ----------------------------------------------------------------------
@@ -416,8 +473,11 @@ class CloudSharesTest {
         val (id, annas) = shared()
         time(at(26, 18, 5))
         val o = kevin.done(id)
-        kevin.meanwhile = { kevin.meanwhile = { assertTrue(kevin.sim.engine.reopen(o.id) is TransitionResult.Ok) } }
-        repeat(2) { kevin.sync() }
+        server.danach = { _, method -> if (method == "anhaengen") kevin.meanwhile = { assertTrue(kevin.sim.engine.reopen(o.id) is TransitionResult.Ok) }; null }
+        kevin.sync()
+        server.danach = { _, _ -> null }
+        assertEquals("taken back during the comparison", at(26, 18), kevin.sim.open(id).dueAt)
+        kevin.sync()
         anna.sync()
         assertEquals(at(26, 18), kevin.sim.open(id).dueAt)
         assertEquals(at(26, 18), anna.sim.open(annas).dueAt)
@@ -428,14 +488,127 @@ class CloudSharesTest {
     fun whatWasSentBeforeABreakIsNotSentAgain() = runBlocking {
         shared()
         kevin.sim.engine.save(kevin.reminder().copy(title = "Von Kevin"))
-        kevin.meanwhile = { kevin.meanwhile = { error("no network") } }
-        kevin.sync()
+        lostAnswer { kevin.sync() }
         anna.sync()
         assertEquals("Von Kevin", anna.reminder().title)
         anna.sim.engine.save(anna.reminder().copy(title = "Von Anna"))
         anna.sync()
         repeat(2) { listOf(kevin, anna).forEach { it.sync() } }
         assertEquals(listOf("Von Anna", "Von Anna"), listOf(kevin, anna).map { it.reminder().title })
+    }
+
+    /** The operations arrive, their answers do not. */
+    private suspend fun lostAnswer(block: suspend () -> Unit) {
+        server.danach = { _, method -> NetzWeg().takeIf { method == "anhaengen" } }
+        block()
+        server.danach = { _, _ -> null }
+    }
+
+    // KRITISCH (backend E-B3e-4): "Erledigt" arrived, only the answer did not. Taken back before the
+    // next comparison, Anna must learn it; otherwise it would never ring for anybody again.
+    @Test
+    fun takenBackAfterALostAnswerTheOtherPersonLearnsIt() = runBlocking {
+        val (id, annas) = shared()
+        time(at(26, 18, 5))
+        val o = kevin.done(id)
+        lostAnswer { kevin.sync() }
+        anna.sync()
+        assertEquals(at(27, 18), anna.sim.open(annas).dueAt)
+        assertTrue(kevin.sim.engine.reopen(o.id) is TransitionResult.Ok)
+        kevin.sync()
+        anna.sync()
+        assertEquals(at(26, 18), anna.sim.open(annas).dueAt)
+        assertEquals(at(26, 18), kevin.sim.open(id).dueAt)
+    }
+
+    // More than one operation, broken after the first: only the rest goes out, and nothing twice.
+    @Test
+    fun brokenBetweenTwoOperationsOnlyTheRestIsSent() = runBlocking {
+        shared()
+        val before = server.freigaben.values.single().log.size
+        val points = (1..20).map { ChecklistItem(title = "ß".repeat(200) + it) }
+        kevin.sim.engine.save(kevin.reminder().copy(why = "ä".repeat(2000), checklist = points))
+        lostAnswer { kevin.sync() }
+        assertEquals(before + 1, server.freigaben.values.single().log.size)
+        server.aufrufe.clear()
+        kevin.sync()
+        anna.sync()
+        assertEquals("ä".repeat(2000), anna.reminder().why)
+        assertEquals(20, anna.reminder().checklist.size)
+        val whole = server.aufrufe.count { it.second == "anhaengen" }
+        assertTrue("$whole", whole in 1..2)
+        server.aufrufe.clear()
+        repeat(2) { listOf(kevin, anna).forEach { it.sync() } }
+        assertEquals("nothing goes back and forth", 0, server.aufrufe.count { it.second == "anhaengen" })
+    }
+
+    // KRITISCH (backend E-B3e-4): Kevin restores a backup from before he did it. His phone does not
+    // know the completion any more; it must not report it to Anna as taken back.
+    @Test
+    fun afterAnOlderBackupNothingIsReportedAsTakenBack() = runBlocking {
+        val (id, annas) = shared()
+        kevin.sync()
+        val backup = kevin.row()
+        // In advance: changing the title of one whose time has passed would move it to tomorrow.
+        time(at(26, 17))
+        val o = kevin.done(id)
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Neu"))
+        kevin.sync()
+        anna.sync()
+        // The database as it was: the termin open, the old title, and the mark `MarkRestored` sets.
+        assertTrue(kevin.sim.engine.reopen(o.id) is TransitionResult.Ok)
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Bad putzen"))
+        kevin.db.shares().update(backup.copy(fromBackup = true))
+        kevin.sync()
+        anna.sync()
+        assertEquals("Anna keeps it closed", at(27, 18), anna.sim.open(annas).dueAt)
+        assertEquals(listOf("Neu", "Neu"), listOf(kevin, anna).map { it.reminder().title })
+        assertFalse(kevin.row().fromBackup)
+
+        // From here on the log counts again: done and taken back after a lost answer.
+        val again = kevin.done(id)
+        lostAnswer { kevin.sync() }
+        assertTrue(kevin.sim.engine.reopen(again.id) is TransitionResult.Ok)
+        kevin.sync()
+        anna.sync()
+        assertEquals(at(26, 18), anna.sim.open(annas).dueAt)
+    }
+
+    // The mark ends with the first look at the log, also if nothing can be sent then.
+    @Test
+    fun theMarkOfABackupEndsAlthoughSendingFails() = runBlocking {
+        shared()
+        kevin.sim.engine.save(kevin.reminder().copy(title = "Neu"))
+        kevin.db.shares().update(kevin.row().copy(fromBackup = true))
+        server.fail(IOException("kein Netz"), "anhaengen")
+        kevin.sync()
+        server.fail(null)
+        assertFalse(kevin.row().fromBackup)
+        kevin.sync()
+        anna.sync()
+        assertEquals("Neu", anna.reminder().title)
+    }
+
+    // KRITISCH (F3): when Kevin did it before sharing is not in the log, and Anna's phone does not ring for it.
+    @Test
+    fun whatWasDoneBeforeSharingStaysPrivate() = runBlocking {
+        meet()
+        val id = kevin.sim.create(bathroom)
+        time(at(26, 12))
+        kevin.done(id)
+        assertNull(kevin.share(id, anna))
+        anna.sync()
+        assertNull(anna.accept(anna.view().invitations.single().id))
+        val annas = anna.reminder().id
+        assertEquals(at(27, 18), anna.sim.open(annas).dueAt)
+        assertTrue(anna.repo.recentResolved(annas, 9).isEmpty())
+        kevin.shares.changed()
+        assertTrue(ShareCodec.read(kevin.row().base!!)!!.done.isNotEmpty())
+        time(at(27, 18, 5))
+        kevin.done(id)
+        kevin.sync()
+        anna.sync()
+        assertEquals(at(28, 18), anna.sim.open(annas).dueAt)
     }
 
     @Test
@@ -590,6 +763,43 @@ class CloudSharesTest {
         assertEquals(first.plusSeconds(60 * 60), kevin.row().syncedAt)
     }
 
+    // Backend E-B3e-8: why it does not work is known at the reminder, until it works again.
+    @Test
+    fun theReasonOfAFailedComparisonIsKnownUntilItWorks() = runBlocking {
+        val (id, _) = shared()
+        kevin.sync()
+        assertNull(kevin.view().byReminder.getValue(id).reason)
+        server.fail(IOException("kein Netz"))
+        kevin.sync()
+        val shown = kevin.view().byReminder.getValue(id)
+        assertEquals("Kein Netz oder Server nicht erreichbar.", shown.reason)
+        assertEquals(kevin.row().syncedAt, shown.syncedAt)
+        server.fail(null)
+        kevin.sync()
+        assertNull(kevin.view().byReminder.getValue(id).reason)
+    }
+
+    // KRITISCH (backend E-B3e-8): whatever goes wrong with one share, the others are compared.
+    @Test
+    fun aFailingShareDoesNotKeepTheOthersFromBeingCompared() = runBlocking {
+        val (first, _) = shared()
+        val second = kevin.sim.create(bathroom.copy(title = "Küche"))
+        assertNull(kevin.share(second, anna))
+        for (error in listOf(EntschluesselnFehlgeschlagen("kaputt"), InvalidProtocolBufferException("kaputt"), IllegalStateException(), FreigabenGrenze())) {
+            for (id in listOf(first, second)) kevin.sim.engine.save(kevin.repo.reminder(id)!!.let { it.copy(why = "$error $id") })
+            var calls = 0
+            server.vorher = { _, method -> error.takeIf { method == "anhaengen" && calls++ == 0 } }
+            kevin.sync()
+            server.fail(null)
+            val reasons = listOf(first, second).map { kevin.view().byReminder.getValue(it).reason }
+            assertNotNull("$error", reasons[0])
+            assertNull("$error", reasons[1])
+            assertEquals("$error: the second one is sent", 2, calls)
+            kevin.sync()
+            assertNull(kevin.view().byReminder.getValue(first).reason)
+        }
+    }
+
     // KRITISCH: whoever shares nothing sends nothing; nor does anyone switched off or signed out.
     @Test
     fun withoutContactsOrSwitchedOffNothingTouchesTheNetwork() = runBlocking {
@@ -599,7 +809,7 @@ class CloudSharesTest {
         server.aufrufe.clear()
         store.setEnabled(false)
         kevin.shares.sync()
-        assertNotNull(kevin.shares.share(id, anna.account))
+        assertTrue(kevin.shares.share(id, anna.account) is ShareResult.Failed)
         store.setEnabled(true)
         store.setUnlocked(false)
         kevin.shares.sync()
@@ -718,7 +928,8 @@ class CloudSharesTest {
         assertEquals(ShareProblem.GONE, kevin.view().byReminder.getValue(id).problem)
         assertNotNull(kevin.sim.open(id))
         assertNull(kevin.share(id, anna))
-        assertEquals(SharedWith("Anna", active = true), kevin.view().byReminder[id])
+        assertEquals("Anna" to true, kevin.sharedWith(id))
+        assertNull(kevin.view().byReminder.getValue(id).problem)
         anna.sync()
         assertEquals(1, anna.view().invitations.size)
     }
@@ -749,7 +960,7 @@ class CloudSharesTest {
     fun withoutTheContactTheReminderStaysButIsNoLongerCompared() = runBlocking {
         val (id, _) = shared()
         kevin.identity.deleteContact(anna.account)
-        assertEquals(SharedWith("der anderen Person", active = false), kevin.view().byReminder[id])
+        assertEquals("der anderen Person" to false, kevin.sharedWith(id))
         assertNotNull(kevin.sim.open(id))
         server.aufrufe.clear()
         kevin.sync()

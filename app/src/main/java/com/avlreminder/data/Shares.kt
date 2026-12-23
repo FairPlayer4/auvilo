@@ -27,6 +27,8 @@ enum class ShareProblem {
     LOG,
     /** The server no longer knows the share, or this account in it. */
     GONE,
+    /** Shared with X-Wing, which this phone cannot open (older than Android 17, backend E-B3e-7). */
+    XWING,
 }
 
 /**
@@ -56,8 +58,8 @@ data class ShareEntity(
     val syncedAt: Instant? = null,
     /**
      * The row comes from a restored backup, set by restoring itself (`MarkRestored`). KRITISCH: own
-     * operations that came after the backup are unknown here, not taken back (backend E-B3e-4;
-     * read from B3e-3 on).
+     * operations that came after the backup are unknown here, not taken back (backend E-B3e-4).
+     * [ShareDao.known] ends it.
      */
     @ColumnInfo(defaultValue = "0") val fromBackup: Boolean = false,
     /** The occurrence that was open then; the next one is compared again even without news. */
@@ -96,6 +98,13 @@ interface ShareDao {
     /** What was sent; the rest of the row stays as it is now. */
     @Query("UPDATE share SET base = :base WHERE id = :id AND state = 'ACTIVE'")
     suspend fun sent(id: Long, base: String)
+
+    /**
+     * After a restored backup the log is read up to [number]: from here on own operations count as
+     * sent again. Nothing is taken over yet, so the row stays `incomplete`.
+     */
+    @Query("UPDATE share SET fromBackup = 0, incomplete = 1, number = :number WHERE id = :id")
+    suspend fun known(id: Long, number: Long)
 
     /** A comparison without news worked. */
     @Query("UPDATE share SET syncedAt = :at WHERE id = :id")

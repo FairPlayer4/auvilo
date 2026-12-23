@@ -2,6 +2,7 @@ package com.avlreminder.ui
 
 import com.avlreminder.PlaceSetResult
 import com.avlreminder.cloud.CloudConfig
+import com.avlreminder.cloud.ShareResult
 import com.avlreminder.graph
 import com.avlreminder.ui.screens.CloudActions
 
@@ -323,7 +324,8 @@ class MainActivity : ComponentActivity() {
         override fun openAlarm(occurrenceId: Long) = startActivity(AlarmActivity.intent(this@MainActivity, occurrenceId))
         override fun completeEarly(occurrenceId: Long) = startActivity(AlarmActivity.intent(this@MainActivity, occurrenceId, early = true))
         override fun play(path: String) = AudioPlayer.play(this@MainActivity, path)
-        override fun shareReminder(reminderId: Long, account: String, onResult: (String?) -> Unit) = vm.shareReminder(reminderId, account, onResult)
+        override fun shareReminder(reminderId: Long, account: String, withoutXwing: Boolean, onResult: (ShareResult) -> Unit) =
+            vm.shareReminder(reminderId, account, withoutXwing, onResult)
         override fun acceptShare(invitationId: Long, onResult: (String?) -> Unit) = vm.acceptShare(invitationId, onResult)
         override fun declineShare(invitationId: Long, onResult: () -> Unit) = vm.declineShare(invitationId, onResult)
         override fun syncShares() = vm.syncShares()

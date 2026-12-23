@@ -41,6 +41,8 @@ import com.avlreminder.verbindung.KontoNichtFreigegeben
 import com.avlreminder.verbindung.NichtAngemeldet
 import com.avlreminder.verbindung.Serverfehler
 import com.avlreminder.verbindung.SitzungAbgelehnt
+import com.connectrpc.Code
+import com.google.protobuf.InvalidProtocolBufferException
 import java.io.IOException
 
 /**
@@ -70,6 +72,22 @@ object CloudErrors {
         is Serverfehler -> "${e::class.simpleName} ${e.code.codeName}, vomDienst=${e.vomDienst}"
         else -> e::class.simpleName.orEmpty()
     }
+
+    /**
+     * Whether every share would meet [e]: no network, no session, this device is locked. Everything
+     * else belongs to one share and must not keep the others from being compared (backend E-B3e-8).
+     */
+    fun endsTheRun(e: Throwable): Boolean = when (e) {
+        is AnmeldungAbgelehnt, is KontoNichtFreigegeben, is NichtAngemeldet, is GeraetGesperrt, is GeraetNichtFreigeschaltet,
+        is LogUngueltig, is LogRueckschritt, is LogNummerVergeben, is BuendelVersionVeraltet,
+        -> true
+        is Serverfehler -> e is SitzungAbgelehnt || !e.vomDienst || e.code in OUTAGE
+        // Broken contents are an IOException too.
+        is InvalidProtocolBufferException -> false
+        else -> e is IOException
+    }
+
+    private val OUTAGE = setOf(Code.UNAVAILABLE, Code.DEADLINE_EXCEEDED, Code.UNAUTHENTICATED, Code.PERMISSION_DENIED)
 
     /** A short text for the person; null = nothing to show (cancelled at Google). */
     fun describe(e: Throwable): String? = when (e) {
@@ -105,8 +123,8 @@ object CloudErrors {
         // as the person. Nothing is stored.
         is BuendelUngueltig -> "Der Schlüssel auf dem Server passt nicht zum gescannten Code. Nichts gespeichert; bitte erneut scannen."
         is BuendelRueckschritt -> "Der Server liefert einen älteren Schlüssel dieser Person, als dieses Gerät kennt. Nichts geändert."
-        // E-B3e-7: nobody's fault; until the app asks for consent, nothing is shared.
-        is KontaktOhneXwing -> "Das Handy dieser Person kann den Post-Quanten-Schutz nicht mehr. Teilen geht mit ihr gerade nicht."
+        // E-B3e-7: nobody's fault. Scanned again; when sharing, the app asks (CloudShares.share).
+        is KontaktOhneXwing -> "Das Handy dieser Person kann den Post-Quanten-Schutz nicht mehr. Der Kontakt bleibt; beim nächsten Teilen fragt die App nach."
         is LogUngueltig, is LogRueckschritt -> "Die Geräteliste vom Server passt nicht zu dem, was dieses Gerät kennt. Bitte eine Diagnose senden."
         is LogNummerVergeben, is BuendelVersionVeraltet -> "Ein anderes Gerät hat gerade dasselbe geändert. Später erneut versuchen."
         is FreigabenGrenze -> "Das Limit für geteilte Reminder ist erreicht. Morgen erneut versuchen."

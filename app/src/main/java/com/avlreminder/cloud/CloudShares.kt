@@ -6,7 +6,6 @@ import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.ports.ReminderRepository
 import com.avlreminder.core.rules.Presets
 import com.avlreminder.core.rules.Shared
-import com.avlreminder.core.rules.SharedChange
 import com.avlreminder.core.rules.SharedLocal
 import com.avlreminder.core.rules.SharedReminder
 import com.avlreminder.core.usecases.ReminderEngine
@@ -21,8 +20,9 @@ import com.avlreminder.protokoll.FreigabeNichtGefunden
 import com.avlreminder.protokoll.FreigabeStand
 import com.avlreminder.protokoll.FreigabeUngueltig
 import com.avlreminder.protokoll.Freigaben
-import com.avlreminder.protokoll.FreigabenGrenze
 import com.avlreminder.protokoll.GeoeffneteFreigabe
+import com.avlreminder.protokoll.GeraetOhneXwing
+import com.avlreminder.protokoll.KontaktOhneXwing
 import com.avlreminder.protokoll.LogGestoert
 import com.avlreminder.protokoll.UmschlagNichtErlaubt
 import com.avlreminder.protokoll.UmschlagUngueltig
@@ -31,8 +31,10 @@ import com.avlreminder.verbindung.Sitzung
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -63,7 +65,29 @@ interface ShareNotices {
 }
 
 /** With whom a reminder is shared, for the screens. [active]: it is still being compared. */
-data class SharedWith(val name: String, val active: Boolean, val classic: Boolean = false, val problem: ShareProblem? = null)
+data class SharedWith(
+    val name: String,
+    val active: Boolean,
+    val classic: Boolean = false,
+    val problem: ShareProblem? = null,
+    /** The last comparison that worked, or since when it is shared; [reason]: why the last one did not. */
+    val syncedAt: Instant? = null,
+    val reason: String? = null,
+    /** The other person's phone no longer has X-Wing and cannot open it (backend E-B3e-7). */
+    val partnerWithoutXwing: Boolean = false,
+) {
+    /** One of the phones cannot open it: only sharing it anew helps. */
+    val renewable: Boolean get() = active && (problem == ShareProblem.XWING || partnerWithoutXwing)
+}
+
+/** How sharing ended. */
+sealed interface ShareResult {
+    data object Shared : ShareResult
+    data class Failed(val reason: String) : ShareResult
+
+    /** The contact's phone no longer has X-Wing: share it only classically encrypted? (backend E-B3e-7) */
+    data object AskWithoutXwing : ShareResult
+}
 
 /** "Anna möchte ‚…‘ mit dir teilen". */
 data class ShareInvitation(val id: Long, val name: String, val title: String)
@@ -103,12 +127,20 @@ class CloudShares(
     private val clock: () -> Instant,
     private val newId: () -> String = { UUID.randomUUID().toString().replace("-", "") },
 ) {
-    val view: Flow<SharesView> = combine(dao.observe(), identity.contacts()) { rows, contacts ->
+    /** Why the last comparison did not work: of a share by its row, null for the whole run. */
+    private val reasons = MutableStateFlow<Map<Long?, String>>(emptyMap())
+
+    val view: Flow<SharesView> = combine(dao.observe(), identity.contacts(), reasons) { rows, contacts, reasons ->
         val names = contacts.associate { it.account to it.name }
+        val classic = contacts.filter { it.xwing == false }.map { it.account }.toSet()
         SharesView(
             // The newest counts: shared again after the first share was gone.
             byReminder = rows.filter { it.reminderId != null }.associate {
-                it.reminderId!! to SharedWith(name(names[it.partner]), it.state == ShareState.ACTIVE, it.classic, it.problem)
+                it.reminderId!! to SharedWith(
+                    name(names[it.partner]), it.state == ShareState.ACTIVE, it.classic, it.problem,
+                    syncedAt = it.syncedAt ?: it.createdAt, reason = reasons[it.id] ?: reasons[null],
+                    partnerWithoutXwing = !it.classic && it.partner in classic,
+                )
             },
             invitations = rows.filter { it.state == ShareState.INVITED }.map { ShareInvitation(it.id, names[it.partner].inviting(), it.title.orEmpty()) },
         )
@@ -128,10 +160,12 @@ class CloudShares(
     suspend fun sync() {
         // Only the database until here: most people share nothing.
         if (dao.active().isEmpty() && identity.contactAccounts().isEmpty()) return
-        online(CloudStep.SHARE_SYNC) { server, session ->
+        val failed = online(CloudStep.SHARE_SYNC) { server, session ->
             compareAll(server, session)
             null
         }
+        // The cloud backup at work is no reason; the next comparison follows soon.
+        if (failed != BUSY) because(null, failed)
         plan()
     }
 
@@ -151,6 +185,8 @@ class CloudShares(
         plan()
     }
 
+    private fun because(row: Long?, reason: String?) = reasons.update { if (reason == null) it - row else it + (row to reason) }
+
     /** Something to send, or another occurrence is open than the one compared last. */
     private fun waiting(row: ShareEntity, here: SharedLocal): Boolean =
         row.appliedTo != here.openId || Shared.changes(row.base?.let(ShareCodec::read), here).isNotEmpty()
@@ -165,6 +201,7 @@ class CloudShares(
     /** The keys and the own bundle are only asked for once there is something to do. */
     private inner class Sharing(private val server: CloudServer, private val session: Sitzung) {
         val account: String get() = session.kontoId
+        val device: String get() = session.geraetId
         private var sharing: Freigaben? = null
 
         suspend fun get(): Freigaben? = sharing ?: identity.sharing(server, session, own(account))?.also { sharing = it }
@@ -187,22 +224,27 @@ class CloudShares(
     }
 
     /**
-     * One share must not keep the others from being compared. What ends the whole run is what
-     * every share would meet: no network, no session.
+     * KRITISCH (backend E-B3e-8): one share must not keep the others from being compared. Only what
+     * every share would meet ends the whole run ([CloudErrors.endsTheRun]).
      */
     private suspend fun each(row: ShareEntity?, block: suspend () -> Unit) {
         try {
             block()
+            row?.let { because(it.id, null) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: FreigabeNichtGefunden) {
             if (row != null) problem(row, ShareProblem.GONE, e)
         } catch (e: Exception) {
+            if (CloudErrors.endsTheRun(e)) throw e
+            if (row == null) return failed(CloudStep.SHARE_SYNC, e)
             when (e) {
-                is LogGestoert, is UmschlagUngueltig, is UmschlagNichtErlaubt, is FreigabeUngueltig ->
-                    if (row != null) problem(row, ShareProblem.LOG, e) else failed(CloudStep.SHARE_SYNC, e)
-                is FreigabenGrenze, is IllegalStateException, is IllegalArgumentException, is ArithmeticException -> failed(CloudStep.SHARE_SYNC, e)
-                else -> throw e
+                is GeraetOhneXwing -> problem(row, ShareProblem.XWING, e)
+                is LogGestoert, is UmschlagUngueltig, is UmschlagNichtErlaubt, is FreigabeUngueltig -> problem(row, ShareProblem.LOG, e)
+                else -> {
+                    failed(CloudStep.SHARE_SYNC, e)
+                    because(row.id, CloudErrors.describe(e))
+                }
             }
         }
     }
@@ -212,6 +254,11 @@ class CloudShares(
      *
      * KRITISCH: in this order. Taken over first, the older state of the other phone would undo the
      * change just made here.
+     *
+     * KRITISCH (backend E-B3e-4): the log says what is sent, not the server's answer. Own operations
+     * after [ShareEntity.number] belong to what both agree on: an answer may have been lost, or the
+     * network broke between two operations. Not so right after restoring a backup: what came after
+     * it is unknown here, and would be reported to the other person as taken back.
      */
     private suspend fun compare(row: ShareEntity, stand: FreigabeStand, sharing: Sharing) {
         val reminderId = row.reminderId!!
@@ -219,32 +266,40 @@ class CloudShares(
         if (stand.mitglieder.none { it != sharing.account }) throw FreigabeNichtGefunden(row.share)
         // KRITISCH: whom the person shared with; anybody else in the signed log disturbs it (E-B3e-6).
         val partner = setOf(row.partner)
-        var base = row.base
+        val here = engine.withEngine { it.shared(reminderId) } ?: return ended(row)
+        val asBefore = row.problem == null && !row.incomplete && !row.fromBackup && row.number == stand.letzteNummer
+        if (asBefore && !waiting(row, here)) return synced(row)
+        val shares = sharing.get() ?: return
+        var course = shares.oeffnen(row.share, partner).checked()
+        val known = row.base?.let(ShareCodec::read)
+        val read = when {
+            row.fromBackup -> course.end().also { dao.known(row.id, it) }
+            // Without a readable state the whole log tells what was sent.
+            known == null -> 0
+            else -> row.number
+        }
+        val own = course.operationen.filter { it.nummer > read && it.absender == sharing.account && it.inhalt.geraet == sharing.device }
+        var base: SharedReminder? = null
         repeat(TRIES) {
-            val here = engine.withEngine { it.shared(reminderId) } ?: return ended(row)
-            if (row.problem == null && !row.incomplete && row.number == stand.letzteNummer && !waiting(row.copy(base = base), here)) return synced(row)
-            val shares = sharing.get() ?: return
             val local = engine.withEngine { it.prepareShared(reminderId, newId = newId) } ?: return ended(row)
-            val changes = Shared.changes(base?.let(ShareCodec::read), local)
-            // Only removing a point needs the state before.
-            val before = if (changes.any { it is SharedChange.ItemGone }) shares.oeffnen(row.share, partner).checked() else null
-            val operations = ShareCodec.operations(changes, before?.inhalt) { list, id -> shares.entfernen(before!!, list, id) }
+            val agreed = base ?: Shared.sent(known ?: Shared.beginning(local), ShareCodec.changes(own.flatMap { it.inhalt.aenderungenList }, local.state))
+            val operations = ShareCodec.operations(Shared.changes(agreed, local), course.inhalt) { list, id -> shares.entfernen(course, list, id) }
             for (o in operations) shares.aendern(row.share, o, partner)
-            // KRITISCH: remembered right away, not only when all is taken over: what is taken back
-            // before that would otherwise never be sent, and a break here would send it all again.
-            val sent = ShareCodec.write(local.state)
-            if (operations.isNotEmpty()) dao.sent(row.id, sent)
-            base = sent
+            if (operations.isNotEmpty()) {
+                // Right away, so that what is taken back before the end is noticed as something to send.
+                dao.sent(row.id, ShareCodec.write(local.state))
+                course = shares.oeffnen(row.share, partner).checked()
+            }
+            base = local.state
 
-            val now = shares.oeffnen(row.share, partner).checked()
-            val last = (now.operationen.map { it.nummer } + now.nichtLesbar.map { it.nummer }).max()
-            val remote = ShareCodec.remote(now.inhalt, sharing.account, local.state)
+            val last = course.end()
+            val remote = ShareCodec.remote(course.inhalt, sharing.account, local.state)
             val outcome = engine.withEngine {
                 it.applyShared(reminderId, local.state, remote) { after, outcome ->
                     dao.update(
                         row.copy(
                             base = ShareCodec.write(after.state), appliedTo = after.openId, problem = null,
-                            number = last, incomplete = outcome != SharedOutcome.APPLIED, syncedAt = clock(),
+                            number = last, incomplete = outcome != SharedOutcome.APPLIED, syncedAt = clock(), fromBackup = false,
                         ),
                     )
                 }
@@ -259,6 +314,9 @@ class CloudShares(
         }
     }
 
+    /** The number of the last operation, readable or not. */
+    private fun GeoeffneteFreigabe.end(): Long = (operationen.map { it.nummer } + nichtLesbar.map { it.nummer }).max()
+
     /** Nothing new, but it worked. */
     private suspend fun synced(row: ShareEntity) {
         val now = clock()
@@ -272,7 +330,12 @@ class CloudShares(
         if (row.problem == problem) return
         // Read again: what was sent meanwhile stays remembered.
         dao.update((dao.byId(row.id) ?: return).copy(problem = problem))
-        events.record(if (problem == ShareProblem.LOG) CloudEvent.SHARE_DISTURBED else CloudEvent.SHARE_GONE, error = e)
+        when (problem) {
+            ShareProblem.LOG -> events.record(CloudEvent.SHARE_DISTURBED, error = e)
+            ShareProblem.GONE -> events.record(CloudEvent.SHARE_GONE, error = e)
+            // Nobody's fault and nothing to look into: an older phone.
+            ShareProblem.XWING -> Unit
+        }
         log("cloud: share $problem")
     }
 
@@ -286,17 +349,29 @@ class CloudShares(
 
     // --- Sharing ------------------------------------------------------------------------------
 
-    /** Shares the reminder with the contact [partner]. Null if it worked, otherwise the reason. */
-    suspend fun share(reminderId: Long, partner: String): String? {
+    /**
+     * Shares the reminder with the contact [partner].
+     *
+     * KRITISCH (backend E-B3e-7): has the person's phone lost X-Wing, nothing is shared until this
+     * person agreed to classic encryption on the screen ([withoutXwing]).
+     */
+    suspend fun share(reminderId: Long, partner: String, withoutXwing: Boolean = false): ShareResult {
+        var ask = false
         val result = online(CloudStep.SHARE) { server, session ->
             val before = dao.active().firstOrNull { it.reminderId == reminderId }
-            if (before != null && before.problem != ShareProblem.GONE) return@online "Dieser Reminder ist schon geteilt."
+            val again = before == null || before.problem == ShareProblem.GONE || view.first().byReminder[reminderId]?.renewable == true
+            if (!again) return@online "Dieser Reminder ist schon geteilt."
             val reminder = reminders.reminder(reminderId) ?: return@online "Reminder nicht gefunden"
             Shared.problem(reminder, hasOpen = reminders.openOccurrence(reminderId) != null)?.let { return@online it }
-            val bundle = identity.contactBundle(server, session, partner)
-                ?: return@online "Der Schlüssel dieses Kontakts ist ungültig. Bitte erneut scannen."
+            val bundle = try {
+                identity.contactBundle(server, session, partner, withoutXwing)
+            } catch (e: KontaktOhneXwing) {
+                ask = true
+                log("cloud: sharing asks (contact without X-Wing)")
+                return@online CloudErrors.describe(e)
+            } ?: return@online "Der Schlüssel dieses Kontakts ist ungültig. Bitte erneut scannen."
             val shares = identity.sharing(server, session, own(session.kontoId)) ?: return@online NOT_READY
-            engine.withEngine { it.prepareShared(reminderId, first = true, newId = newId) } ?: return@online "Reminder nicht gefunden"
+            val local = engine.withEngine { it.prepareShared(reminderId, first = true, newId = newId) } ?: return@online "Reminder nicht gefunden"
             // E-B3d-5: the best both can do; classic shows a hint at the reminder.
             val level = shares.besteStufe(listOf(bundle))
             val classic = level == Stufe.STUFE_KLASSISCH
@@ -306,6 +381,8 @@ class CloudShares(
                 ShareEntity(
                     share = id, account = session.kontoId, partner = partner, reminderId = reminderId,
                     state = ShareState.ACTIVE, classic = classic, createdAt = clock(),
+                    // KRITISCH: what was done before sharing is not sent (backend E-B3e-5).
+                    base = ShareCodec.write(Shared.beginning(local)),
                 ),
             )
             events.record(CloudEvent.SHARED, mapOf("xwing" to !classic))
@@ -317,7 +394,7 @@ class CloudShares(
             sync()
             changed()
         }
-        return result
+        return if (ask) ShareResult.AskWithoutXwing else result?.let(ShareResult::Failed) ?: ShareResult.Shared
     }
 
     /**
@@ -372,7 +449,7 @@ class CloudShares(
             )
             val base = SharedReminder(title, reminder.why, takt, remote.items, round = remote.round)
             val saved = engine.withEngine {
-                it.acceptShared(reminder, remote.round) { reminderId ->
+                it.acceptShared(reminder, remote.round ?: remote.from) { reminderId ->
                     dao.update(row.copy(state = ShareState.ACTIVE, reminderId = reminderId, base = ShareCodec.write(base), number = 0, title = null))
                 }
             }
@@ -413,7 +490,7 @@ class CloudShares(
                 line.lock()
                 held = true
             }
-            if (!held) return "Das Cloud-Backup arbeitet gerade. Gleich noch einmal versuchen."
+            if (!held) return BUSY
             // Signed out or reset while waiting.
             if (!store.enabled() || store.lesen() == null) return NOT_READY
             val s = server()
@@ -437,6 +514,8 @@ class CloudShares(
 
     companion object {
         private const val NOT_READY = "Teilen braucht das eingerichtete Cloud-Backup (Einstellungen → Cloud)."
+
+        private const val BUSY = "Das Cloud-Backup arbeitet gerade. Gleich noch einmal versuchen."
 
         /** Comparisons in a row while the person keeps changing the reminder; then the next one goes on. */
         private const val TRIES = 3

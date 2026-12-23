@@ -151,10 +151,10 @@ class ReminderEngine(
 
     /**
      * An accepted invitation: saves the new reminder and runs [store] with its id in the same
-     * transaction. [round]: of a one-off or a deadline, as the other phone counts it.
+     * transaction. [start]: the termin that is open on the other phone; this one begins with it.
      */
-    suspend fun acceptShared(reminder: Reminder, round: Termin.Round? = null, store: suspend (Long) -> Unit): SaveResult =
-        command { sharedChanges.accept(reminder, round, store) }
+    suspend fun acceptShared(reminder: Reminder, start: Termin? = null, store: suspend (Long) -> Unit): SaveResult =
+        command { sharedChanges.accept(reminder, start, store) }
 
     // --- Places ----------------------------------------------------------------------------
 

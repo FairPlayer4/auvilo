@@ -67,7 +67,7 @@ fun RemindersScreen(
     places: List<Place> = emptyList(),
     /** Shared reminders and invitations (design.md 18). */
     shares: SharesView = SharesView(),
-    sharesPaused: Boolean = false,
+    shareWarning: (SharedWith?) -> String? = { null },
     onAccept: (Long, (String?) -> Unit) -> Unit = { _, _ -> },
     onDecline: (Long, () -> Unit) -> Unit = { _, _ -> },
 ) {
@@ -75,7 +75,7 @@ fun RemindersScreen(
     var showClosed by rememberSaveable { mutableStateOf(false) }
     val groups = ReminderList.group(reminders, openByReminder, sort)
     val card: @Composable (Reminder) -> Unit = { r ->
-        ReminderCard(r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places, shares.byReminder[r.id], sharesPaused)
+        ReminderCard(r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places, shares.byReminder[r.id], shareWarning)
     }
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
         item { ScreenTitle("Reminder") }
@@ -119,7 +119,7 @@ private fun ReminderCard(
     onRestore: (Reminder) -> Unit,
     places: List<Place>,
     shared: SharedWith?,
-    sharesPaused: Boolean,
+    shareWarning: (SharedWith?) -> String?,
 ) {
     val c = Avl.colors
     val next = open?.currentAt
@@ -138,7 +138,7 @@ private fun ReminderCard(
     }
     EntryCard(
         title = r.title, detail = detail, dimmed = !r.active || finished,
-        note = ShareTexts.with(shared), warning = ShareTexts.warning(shared, sharesPaused), onClick = { onEdit(r) },
+        note = ShareTexts.with(shared), warning = shareWarning(shared), onClick = { onEdit(r) },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StrictnessTag(r.strictness)
