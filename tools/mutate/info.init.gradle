@@ -1,0 +1,86 @@
+// Für tools/mutate.py: baut Haupt- und Testklassen und schreibt auf, womit Gradle kompiliert und
+// testet (Klassenpfade, Compiler-Schalter, JVM-Argumente). Nur mit -I eingebunden, der normale
+// Build kennt das Skript nicht.
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.TaskAction
+
+abstract class MutateInfo extends DefaultTask {
+    @Internal abstract ConfigurableFileCollection getCompiler()
+    @Internal abstract ConfigurableFileCollection getMainLibraries()
+    @Internal abstract ConfigurableFileCollection getMainPlugins()
+    @Internal abstract ConfigurableFileCollection getMainClasses()
+    @Internal abstract ConfigurableFileCollection getMainSources()
+    @Internal abstract ConfigurableFileCollection getTestLibraries()
+    @Internal abstract ConfigurableFileCollection getTestPlugins()
+    @Internal abstract ConfigurableFileCollection getTestFriends()
+    @Internal abstract ConfigurableFileCollection getTestClasses()
+    @Internal abstract ConfigurableFileCollection getRuntime()
+    @Internal abstract ListProperty<String> getMainOptions()
+    @Internal abstract ListProperty<String> getTestOptions()
+    @Internal abstract ListProperty<String> getJvmArgs()
+    @Internal abstract Property<File> getTarget()
+
+    @TaskAction
+    void write() {
+        def lines = []
+        [compiler: compiler, mainLibrary: mainLibraries, mainPlugin: mainPlugins, mainClasses: mainClasses,
+         mainSource: mainSources, testLibrary: testLibraries, testPlugin: testPlugins, testFriend: testFriends,
+         testClasses: testClasses, runtime: runtime].each { key, files -> files.files.each { lines << "$key\t${it.absolutePath}" } }
+        [mainOption: mainOptions, testOption: testOptions, jvmArg: jvmArgs].each { key, list -> list.get().each { lines << "$key\t$it" } }
+        target.get().parentFile.mkdirs()
+        target.get().setText(lines.join("\n") + "\n", "UTF-8")
+    }
+}
+
+/** The switches of a Kotlin compile task that matter for the class files. */
+static List<String> options(task) {
+    def o = task.compilerOptions
+    def list = ["-module-name", o.moduleName.get(), "-jvm-target", o.jvmTarget.get().target]
+    list.addAll(o.freeCompilerArgs.get())
+    if (o.languageVersion.present) list.addAll(["-language-version", o.languageVersion.get().version])
+    if (o.apiVersion.present) list.addAll(["-api-version", o.apiVersion.get().version])
+    if (o.optIn.present && !o.optIn.get().empty) list << "-opt-in=" + o.optIn.get().join(",")
+    if (o.jvmDefault.present) list << "-jvm-default=" + o.jvmDefault.get().compilerArgument
+    if (o.javaParameters.get()) list << "-java-parameters"
+    task.pluginOptions.get().each { config ->
+        config.allOptions().each { id, values -> values.each { list.addAll(["-P", "plugin:$id:${it.key}=${it.value}".toString()]) } }
+    }
+    return list
+}
+
+def folder = System.getProperty("mutate.info")
+gradle.projectsEvaluated { g ->
+    if (g.parent != null || folder == null) return
+    [core: ["compileKotlin", "compileTestKotlin", "compileJava", "test"],
+     app : ["compileDebugKotlin", "compileDebugUnitTestKotlin", "compileDebugJavaWithJavac", "testDebugUnitTest"],
+     wear: ["compileDebugKotlin", "compileDebugUnitTestKotlin", "compileDebugJavaWithJavac", "testDebugUnitTest"]].each { name, names ->
+        def p = g.rootProject.findProject(":" + name)
+        if (p == null) return
+        def (main, unit, java, test) = names.collect { p.tasks.getByName(it) }
+        p.tasks.register("mutateInfo", MutateInfo) { t ->
+            t.outputs.upToDateWhen { false }
+            t.dependsOn(main, unit, java, test.classpath, test.testClassesDirs, test.dependsOn)
+            t.compiler.from(p.configurations.getByName("kotlinCompilerClasspath"))
+            t.mainLibraries.from(main.libraries)
+            t.mainPlugins.from(main.pluginClasspath)
+            t.mainClasses.from(main.destinationDirectory, java.destinationDirectory)
+            t.mainSources.from(main.sources)
+            t.testLibraries.from(unit.libraries)
+            t.testPlugins.from(unit.pluginClasspath)
+            t.testFriends.from(unit.friendPaths)
+            t.testClasses.from(unit.destinationDirectory)
+            t.runtime.from(test.classpath)
+            t.mainOptions.set(p.provider { options(main) })
+            t.testOptions.set(p.provider { options(unit) })
+            t.jvmArgs.set(p.provider {
+                def heap = test.maxHeapSize ?: "512m"
+                ["-Xmx" + heap] + (test.enableAssertions ? ["-ea"] : []) + test.jvmArgs + test.systemProperties.collect { k, v -> "-D$k=$v".toString() }
+            })
+            t.target.set(new File(folder, name + ".txt"))
+        }
+    }
+}

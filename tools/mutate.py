@@ -9,27 +9,71 @@ Aufruf (Git Bash, aus dem Repo, mit Netz wie der Build):
     python -I -X utf8 tools/mutate.py M3 M7      # nur diese
     python -I -X utf8 tools/mutate.py --list
     python -I -X utf8 tools/mutate.py --check    # nur prüfen, ob alle Mutanten zum Code passen (CI)
+    python -I -X utf8 tools/mutate.py --gradle   # jeder einzeln über Gradle, zum Nachprüfen (gut 1 Stunde)
 
-Ablauf: zuerst die Gegenprobe (alle betroffenen Tests unverändert grün, mit echter Testzahl),
-dann je Mutant: Datei ändern, nur die genannten Tests laufen lassen, Datei aus dem Speicher
-zurückschreiben. Dateien mit uncommitteten Änderungen fasst das Skript nicht an.
+Dauer: 4 bis 5 Minuten für 98 Mutanten auf Kevins Rechner (4 Kerne); mit --gradle gut eine Stunde.
 Vor jedem PR nach `main` laufen lassen; jede Etappe bringt Mutanten für ihre neuen Wege mit.
+
+Ablauf (die Quelldateien im Repo bleiben unberührt):
+ 1. Gradle baut einmal Haupt- und Testklassen ohne Mutant (tools/mutate/info.init.gradle).
+ 2. Ein Kotlin-Compiler kompiliert von jedem Mutanten nur die geänderte Datei gegen diese Klassen
+    (Compile.java). Selbstprüfung: Die unveränderten Dateien müssen Byte für Byte Gradles Klassen
+    ergeben. Eine geänderte Konstante zieht die Dateien mit, die sie nennen, eine Room-Abfrage den
+    generierten Code. Sieht sonst eine andere Datei die Änderung, läuft dieser Mutant über Gradle.
+ 3. Wenige Test-JVMs (Run.java) führen je Testklasse zuerst die Gegenprobe aus (alle Tests
+    unverändert grün), dann tauschen sie die Klassen eines Mutanten ein, testen bis zum ersten
+    roten Test und tauschen zurück. „Entdeckt“ heißt: Der Test ist mit dem Mutanten rot und gleich
+    danach ohne ihn wieder grün.
+ 4. Was sich nicht tauschen lässt, grün bleibt oder unklar ist, läuft noch einmal in einer eigenen
+    JVM. Erst die sagt UNENTDECKT, UNGÜLTIG (Klassen passen nicht zusammen, ändert nichts,
+    kompiliert nicht) oder ZEITÜBERSCHREITUNG; nur ein roter Test zählt als entdeckt.
+    Bricht eine Test-JVM ab, werden ihre restlichen Klassen und Mutanten ebenso nachgeholt.
+
+Neuer Mutant: unten eintragen, laufen lassen, mitsamt tools/mutate/entdeckt.json committen. Die
+Datei merkt sich je Mutant den Test, der ihn entdeckt hat; er läuft beim nächsten Mal zuerst. Das
+spart nur Zeit: Findet er nichts mehr, laufen alle genannten Klassen ganz.
+Bei Room-Abfragen `old` ohne Parameter (:name) und Anführungszeichen wählen, dann steht die Stelle
+auch im generierten Code; sonst dauert der Mutant über Gradle eine Minute.
 """
 from __future__ import annotations
 
+import argparse
+import ctypes
+import hashlib
+import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+import zipfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "build" / "mutate"
+HELPERS = ROOT / "tools" / "mutate"
+WORK = LOGS / "work"
+INFO = LOGS / "info"
+FOUND_BY = HELPERS / "entdeckt.json"  # in git, only for speed: the test that noticed a mutant runs first next time
+MEMORY = LOGS / "gemerkt.json"  # only for speed: how long the test classes take, which files are checked
 APP = "app/src/main/java/com/avlreminder/"
 CORE = "core/src/main/kotlin/com/avlreminder/core/"
 WEAR = "wear/src/main/java/com/avlreminder/wear/"
+MODULES = ("core", "app", "wear")
+
+ON_WINDOWS = os.name == "nt"
+TIMEOUT_S = 120  # a test JVM without a result for so long hangs; that is no detected mutant
+JVM_MB = 600  # what a test JVM with Robolectric takes
+KEEP_FREE_MB = 1000
+MAX_WORKERS = 6
+COMPILERS = 4
+COMPILER_ARGS = ["-Xmx2g", "-Xss4m", "-XX:+UseParallelGC", "-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=256m", "-XX:+DisplayVMOutputToStderr"]
+# Quick JIT, small collector. Not -XX:+AllowRedefinitionToAddDeleteMethods: with it the JVM crashed (2026-12-23).
+JVM_ARGS = ["-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=128m", "-XX:+UseSerialGC"]
 
 
 @dataclass(frozen=True)
@@ -40,6 +84,10 @@ class Mutant:
     old: str
     new: str
     tests: tuple[str, ...]  # "app:<Klasse>", "core:<Klasse>" oder "wear:<Klasse>"
+
+    @property
+    def module(self) -> str:
+        return self.file.split("/")[0]
 
 
 MUTANTS = [
@@ -90,8 +138,8 @@ MUTANTS = [
            ("app:com.avlreminder.alarm.SessionGlueTest",)),
     Mutant("M10", "Room zählt fürs Verschiebe-Limit Schlummern statt Verschieben (E32)",
            APP + "data/Dao.kt",
-           "\"AND (event.type = 'POSTPONED' OR",
-           "\"AND (event.type = 'SNOOZED' OR",
+           "(event.type = 'POSTPONED' OR",
+           "(event.type = 'SNOOZED' OR",
            ("app:com.avlreminder.data.RoomRepositoryCasesTest",)),
     Mutant("M11", "Probealarm eine Minute später als Doku und Text sagen (Lauf 7, Frage 6)",
            CORE + "rules/Presets.kt",
@@ -470,8 +518,8 @@ MUTANTS = [
            ("core:com.avlreminder.core.usecases.SharedEngineTest",)),
     Mutant("M85", "Teilen: Zurücknehmen löscht auch die Haken der anderen Person",
            APP + "data/Dao.kt",
-           "AND doneAt >= :from AND byOther = 0",
-           "AND doneAt >= :from",
+           " AND byOther = 0",
+           "",
            ("app:com.avlreminder.data.RoomRepositoryCasesTest",)),
     Mutant("M86", "Teilen: Das eigene Zurücknehmen gilt als das der anderen Person",
            APP + "cloud/ShareCodec.kt",
@@ -541,13 +589,23 @@ MUTANTS = [
 ]
 
 
+@dataclass
+class Verdict:
+    kind: str  # "entdeckt", "UNENTDECKT", "UNGÜLTIG", "ZEITÜBERSCHREITUNG"
+    ran: int = 0
+    red: int = 0
+    by: str = ""  # the test that noticed it, or why it is invalid
+
+
+class Problem(Exception):
+    """Something other than a mutant went wrong; ends the run."""
+
+
+# --- Gradle -----------------------------------------------------------------------------------
+
+
 def gradle_cmd() -> list[str]:
-    if os.name == "nt":
-        return [str(ROOT / "gradlew.bat")]
-    return [str(ROOT / "gradlew")]
-
-
-MODULES = ("core", "app", "wear")
+    return [str(ROOT / ("gradlew.bat" if ON_WINDOWS else "gradlew"))]
 
 
 def test_task(module: str) -> str:
@@ -558,7 +616,7 @@ def results_dir(module: str) -> Path:
     return ROOT / module / "build" / "test-results" / ("test" if module == "core" else "testDebugUnitTest")
 
 
-def run_tests(tests: tuple[str, ...], log: Path) -> tuple[int, dict[str, tuple[int, int]]]:
+def run_with_gradle(tests: tuple[str, ...], log: Path) -> tuple[int, dict[str, tuple[int, int]]]:
     """Runs [tests] once; returns Gradle's exit code and per class (tests, failures+errors)."""
     args = gradle_cmd() + ["-q", "--continue"]
     for module in MODULES:
@@ -589,6 +647,523 @@ def run_tests(tests: tuple[str, ...], log: Path) -> tuple[int, dict[str, tuple[i
     return code, found
 
 
+def slow(m: Mutant) -> Verdict:
+    """The mutant in the working tree, compiled and tested by Gradle; right for every kind of change."""
+    path = ROOT / m.file
+    original = path.read_bytes()
+    try:
+        path.write_bytes(original.decode("utf-8").replace(m.old, m.new).encode("utf-8"))
+        code, found = run_with_gradle(m.tests, LOGS / f"{m.id}.log")
+    finally:
+        path.write_bytes(original)
+    targets = {t.split(":", 1)[1] for t in m.tests}
+    ran = sum(found.get(t, (0, 0))[0] for t in targets)
+    red = sum(found.get(t, (0, 0))[1] for t in targets)
+    if red:
+        return Verdict("entdeckt", ran, red, "über Gradle")
+    if code != 0 and ran == 0:
+        return Verdict("UNGÜLTIG", by="kompiliert nicht?")
+    return Verdict("UNENTDECKT", ran)
+
+
+class Module:
+    """What Gradle told about a module (tools/mutate/info.init.gradle)."""
+
+    def __init__(self, name: str):
+        self.name = name
+        self.values: dict[str, list[str]] = {}
+        for line in (INFO / f"{name}.txt").read_text(encoding="utf-8").splitlines():
+            key, value = line.split("\t", 1)
+            self.values.setdefault(key, []).append(value)
+        for unit in ("main", "test"):
+            plugins = [f"-Xplugin={p}" for p in self[unit + "Plugin"]]
+            write_lines(INFO / f"{name}-{unit}.args", self[unit + "Option"] + plugins)
+            write_lines(INFO / f"{name}-{unit}.libs", self[unit + "Library"])
+
+    def __getitem__(self, key: str) -> list[str]:
+        return self.values.get(key, [])
+
+
+def load(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def save(path: Path, values: dict) -> None:
+    text = json.dumps(values, ensure_ascii=False, indent=1) + "\n"
+    if not path.is_file() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def write_lines(path: Path, lines: list[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
+
+
+def build() -> dict[str, Module]:
+    """Main and test classes of all modules, unchanged, with one Gradle run."""
+    log = LOGS / "gradle.log"
+    args = gradle_cmd() + ["-q", "-I", str(HELPERS / "info.init.gradle"), f"-Dmutate.info={INFO}"]
+    args += [f":{m}:mutateInfo" for m in MODULES]
+    with open(log, "w", encoding="utf-8", newline="\n") as out:
+        if subprocess.run(args, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT).returncode:
+            raise Problem(f"Der Build ohne Mutant scheitert. Log: {log}")
+    return {m: Module(m) for m in MODULES}
+
+
+# --- Java -------------------------------------------------------------------------------------
+
+
+def java(tool: str) -> str:
+    home = os.environ.get("JAVA_HOME")
+    return str(Path(home) / "bin" / tool) if home else tool
+
+
+def arg_file(path: Path, args: list[str]) -> str:
+    """The command line of Windows is too short for a class path."""
+    quoted = ['"' + a.replace("\\", "\\\\").replace('"', '\\"') + '"' for a in args]
+    path.write_text("\n".join(quoted) + "\n", encoding="utf-8", newline="\n")
+    return f"@{path}"
+
+
+def compile_helpers(modules: dict[str, Module]) -> None:
+    for out, sources, path in (
+        ("Compile", ["Compile"], modules["core"]["compiler"]),
+        ("JUnit4", ["Run", "JUnit4"], modules["app"]["runtime"]),
+        ("Jupiter", ["Run", "Jupiter"], modules["core"]["runtime"]),
+    ):
+        folder = WORK / out
+        folder.mkdir(parents=True)
+        args = arg_file(WORK / f"{out}.args", ["-proc:none", "-nowarn", "-encoding", "UTF-8", "-d", str(folder), "-cp", os.pathsep.join(path)] + [str(HELPERS / f"{s}.java") for s in sources])
+        done = subprocess.run([java("javac"), args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if done.returncode:
+            raise Problem(f"{out}.java kompiliert nicht:\n{done.stdout}{done.stderr}")
+        if out != "Compile":
+            with zipfile.ZipFile(WORK / f"{out}.jar", "w") as jar:
+                jar.writestr("META-INF/MANIFEST.MF", "Premain-Class: Run\nCan-Redefine-Classes: true\n")
+                for f in folder.glob("*.class"):
+                    jar.write(f, f.name)
+
+
+Job = list[tuple[str, str]]
+
+
+class Compiler:
+    """The Kotlin compiler in one JVM that stays warm (tools/mutate/Compile.java)."""
+
+    def __init__(self, modules: dict[str, Module]):
+        path = os.pathsep.join([str(WORK / "Compile")] + modules["core"]["compiler"])
+        args = arg_file(WORK / "compile.args", COMPILER_ARGS + ["-cp", path, "Compile", str(COMPILERS)])
+        self.log = open(LOGS / "compile.log", "w", encoding="utf-8", newline="\n")
+        self.process = subprocess.Popen([java("java"), args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True, encoding="utf-8")
+        self.calls = 0
+
+    def __enter__(self) -> Compiler:
+        return self
+
+    def __exit__(self, error, *_) -> None:
+        if error:
+            self.process.kill()
+        self.process.stdin.close()
+        self.process.wait()
+        self.log.close()
+
+    def run(self, jobs: dict[str, Job]) -> dict[tuple[str, str], tuple[bool, set[str]]]:
+        """Per job and source whether it compiled and what changed in its classes."""
+        if not jobs:
+            return {}
+        self.calls += 1
+        file = WORK / f"jobs{self.calls}.txt"
+        lines = []
+        for name, values in jobs.items():
+            lines += [f"id\t{name}"] + [f"{k}\t{v}" for k, v in values] + [""]
+        write_lines(file, lines)
+        self.process.stdin.write(f"{file}\n")
+        self.process.stdin.flush()
+        answers = {}
+        for line in self.process.stdout:
+            if line == "fertig\n":
+                return answers
+            job, source, kind, notes = line.rstrip("\n").split("\t", 3)
+            self.log.write(line)
+            answers[job, source] = (kind == "ok", {n for n in notes.split(",") if n})
+        raise Problem(f"Der Compiler endet vorzeitig. Log: {self.log.name}")
+
+
+def unit(module: Module, kind: str, out: Path, sources: dict[str, Path], first: list[Path] = []) -> Job:
+    """The job that compiles [sources] (id -> file) of the main or test classes of [module]; [first]: changed classes before."""
+    out.mkdir(parents=True, exist_ok=True)
+    job = [("out", str(out)), ("log", str(out / "kotlin.log")), ("args", str(INFO / f"{module.name}-{kind}.args")), ("libs", str(INFO / f"{module.name}-{kind}.libs"))]
+    job += [("base", p) for p in module[kind + "Classes"]]
+    job += [("friend", p) for p in (module["testFriend"] if kind == "test" else [])]
+    return job + [("first", str(p)) for p in first] + [("src", f"{file}\t{name}") for name, file in sources.items()]
+
+
+# --- Compiling the mutants ------------------------------------------------------------------------
+
+
+@dataclass
+class Prepared:
+    folders: list[Path] = field(default_factory=list)  # the changed classes, in front of the class path
+    cold: str = ""  # why it needs a JVM of its own instead of swapping the classes in a running one
+    slow: str = ""  # why only Gradle can compile it
+    verdict: Verdict | None = None  # already settled
+
+
+def noticed(notes: set[str]) -> set[str]:
+    """What other files could notice, without the bodies that changed and new classes for lambdas."""
+    return {n for n in notes if not n.startswith(("body ", "new ", "init "))}
+
+
+def cold(notes: set[str]) -> str:
+    """Why the changed classes cannot be swapped in while the JVM runs; empty if they can."""
+    if new := [n for n in notes if n.startswith("new ")]:
+        return f"neue Klasse {new[0].removeprefix('new ')}"
+    if once := [n for n in notes if n.startswith("init ")]:
+        return f"wirkt nur beim Laden von {once[0].removeprefix('init ')}"
+    return ""
+
+
+def batches(chosen: list[Mutant]) -> list[list[Mutant]]:
+    """Mutants to compile together: one module, no file twice, about the same number in each."""
+    result = []
+    for name in MODULES:
+        files: dict[str, list[Mutant]] = {}
+        for m in chosen:
+            if m.module == name:
+                files.setdefault(m.file, []).append(m)
+        if files:
+            groups: list[list[Mutant]] = [[] for _ in range(max(len(ms) for ms in files.values()))]
+            for ms in files.values():
+                for m, group in zip(ms, sorted(groups, key=len)):
+                    group.append(m)
+            result += groups
+    return result
+
+
+def compile_mutants(chosen: list[Mutant], modules: dict[str, Module]) -> dict[str, Prepared]:
+    """Compiles only the changed file of every mutant, against the classes of the build.
+
+    That is enough as long as no other file could notice the change. Constants are copied into the
+    classes that use them, so those are compiled as well; for Room's queries the same text is
+    changed in the code Room generated. Everything else goes through Gradle ([slow]).
+    Mutants in different files are compiled together, their classes kept apart.
+    """
+    sources = {}
+    for m in chosen:
+        sources[m.id] = WORK / m.id / "src" / Path(m.file).name
+        mutate(m, ROOT / m.file, sources[m.id])
+    jobs = {}
+    # Counter-check of the way itself: the unchanged files must give exactly Gradle's classes. Once
+    # for every state of a file and of the compiler's switches.
+    checked = load(MEMORY).get("geprüft", {})
+    states = {m.file: state(ROOT / m.file, modules[m.module]) for m in chosen}
+    for name in sorted({m.module for m in chosen}):
+        files = sorted({m.file for m in chosen if m.module == name and checked.get(m.file) != states[m.file]})
+        if files:
+            jobs[f"original-{name}"] = unit(modules[name], "main", WORK / f"original-{name}", {f"o{i}": ROOT / f for i, f in enumerate(files)})
+    groups = {f"gruppe{i}": group for i, group in enumerate(batches(chosen))}
+    for name, group in groups.items():
+        jobs[name] = unit(modules[group[0].module], "main", WORK / name, {m.id: sources[m.id] for m in group})
+    with Compiler(modules) as compiler:
+        found: dict[str, tuple[Path, set[str]] | None] = {}  # folder and changes; None: does not compile
+        alone = []
+        answers = compiler.run(jobs)
+        for (job, _), (ok, notes) in answers.items():
+            if job.startswith("original-") and (not ok or notes):
+                raise Problem(f"Einzeln kompiliert kommt etwas anderes heraus als im Build ({job}: {sorted(notes)[:5]}). Log: {WORK / job / 'kotlin.log'}")
+        save(MEMORY, load(MEMORY) | {"geprüft": checked | states})
+        for name, group in groups.items():
+            for m in group:
+                ok, notes = answers[name, m.id]
+                others = [n for o in group if o is not m for n in noticed(answers[name, o.id][1])]
+                if ok and not any(reaches(n, sources[m.id]) for n in others):
+                    found[m.id] = (WORK / name / m.id, notes)
+                else:
+                    alone.append(m)
+        answers = compiler.run({m.id: unit(modules[m.module], "main", WORK / m.id / "main", {m.id: sources[m.id]}) for m in alone})
+        for m in alone:
+            ok, notes = answers[m.id, m.id]
+            found[m.id] = (WORK / m.id / "main" / m.id, notes) if ok else None
+
+        prepared = {}
+        more: dict[str, Job] = {}
+        expected: dict[str, tuple[str, set[str]]] = {}  # job -> mutant and what may be noticed
+        for m in chosen:
+            if found[m.id] is None:
+                prepared[m.id] = Prepared(slow="kompiliert nicht für sich allein")
+                continue
+            folder, notes = found[m.id]
+            seen = noticed(notes)
+            if not notes:
+                prepared[m.id] = Prepared(verdict=Verdict("UNGÜLTIG", by="ändert die Klassen nicht"))
+            elif not seen:
+                prepared[m.id] = Prepared([folder], cold(notes))
+            else:
+                steps = None
+                if seen <= {"annotation", "metadata"} and "annotation" in seen:
+                    steps = with_generated(m, sources[m.id], modules)
+                elif all(n.startswith("const ") for n in seen):
+                    steps = with_users(m, {n.removeprefix("const ") for n in seen}, folder, modules)
+                if steps is None:
+                    prepared[m.id] = Prepared(slow=f"ändert, was andere Dateien sehen: {', '.join(sorted(seen))}")
+                    continue
+                more.update(steps)
+                expected.update({job: (m.id, seen) for job in steps})
+                outs = [Path(v) / name for job in reversed(steps.values()) for k, v in job if k == "out" for name in names(job)]
+                prepared[m.id] = Prepared(outs + [folder], cold(notes))
+        for (job, _), (ok, notes) in compiler.run(more).items():
+            mutant, seen = expected[job]
+            if ok and (reason := cold(notes)):
+                prepared[mutant].cold = reason
+            if not ok or noticed(notes) - seen:
+                prepared[mutant] = Prepared(slow=f"ändert, was andere Dateien sehen: {', '.join(sorted(noticed(notes)))}")
+    return prepared
+
+
+def state(file: Path, module: Module) -> str:
+    """Changes with the file, the compiler, its switches and libraries, and with this way of compiling."""
+    parts = [file, INFO / f"{module.name}-main.args", HELPERS / "Compile.java"]
+    digest = hashlib.sha256("\n".join(module["compiler"] + [Path(p).name for p in module["mainLibrary"]]).encode())
+    for part in parts:
+        digest.update(part.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+def names(job: Job) -> list[str]:
+    return [v.split("\t")[1] for k, v in job if k == "src"]
+
+
+def reaches(note: str, source: Path) -> bool:
+    """Whether a change of another file, compiled together with [source], may have got into its classes."""
+    if note.startswith("const "):
+        return bool(re.search(rf"\b{re.escape(note.removeprefix('const '))}\b", source.read_text(encoding="utf-8")))
+    return note.startswith("shape ")
+
+
+def mutate(m: Mutant, source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(source.read_bytes().decode("utf-8").replace(m.old, m.new).encode("utf-8"))
+
+
+def with_generated(m: Mutant, source: Path, modules: dict[str, Module]) -> dict[str, Job] | None:
+    """The same change in the code generated from the annotation; None if it is not there exactly once."""
+    generated = [Path(f) for f in modules[m.module]["mainSource"] if f.endswith(".kt") and "generated" in Path(f).parts]
+    hits = [f for f in generated if f.read_text(encoding="utf-8").count(m.old) == 1]
+    if len(hits) != 1:
+        return None
+    copy = source.parent / hits[0].name
+    mutate(m, hits[0], copy)
+    return {f"{m.id}-room": unit(modules[m.module], "main", WORK / m.id / "room", {"source": source, "generated": copy})}
+
+
+def with_users(m: Mutant, constants: set[str], changed: Path, modules: dict[str, Module]) -> dict[str, Job] | None:
+    """All files that mention the [constants] of the [changed] classes, module by module; None if that is not enough."""
+    word = re.compile(r"\b(" + "|".join(map(re.escape, sorted(constants))) + r")\b")
+
+    def users(files: list[Path]) -> dict[str, Path]:
+        hits = [f for f in files if f.suffix == ".kt" and f != ROOT / m.file and word.search(f.read_text(encoding="utf-8"))]
+        return {f"f{i}": f for i, f in enumerate(hits)}
+
+    tested = [name for name in MODULES if any(t.startswith(name + ":") for t in m.tests)]
+    if m.module == "core" and users(list((ROOT / "core/src/testFixtures").rglob("*.kt"))):
+        return None
+    steps: dict[str, Job] = {}
+    first = [changed]
+    kinds = [(name, "main") for name in dict.fromkeys([m.module] + tested)] + [(name, "test") for name in tested]
+    for name, kind in kinds:
+        files = [Path(f) for f in modules[name]["mainSource"]] if kind == "main" else list((ROOT / name / "src" / "test").rglob("*.kt"))
+        if hits := users(files):
+            out = WORK / m.id / f"{name}-{kind}"
+            job = unit(modules[name], kind, out, hits, list(reversed(first)))
+            if steps:
+                job.append(("after", list(steps)[-1]))
+            steps[f"{m.id}-{name}-{kind}"] = job
+            first += [out / source for source in hits]
+    return steps
+
+
+# --- Testing ----------------------------------------------------------------------------------
+
+
+@dataclass
+class Step:
+    """What happened with one step of a test JVM's plan (tools/mutate/Run.java)."""
+
+    tests: list[tuple[str, str, str, int, str]] = field(default_factory=list)  # kind, class, test, milliseconds, reason
+    end: str = ""  # "fertig", "unklar" or empty if the JVM did not get that far
+    reason: str = ""
+
+
+RUNNING: list[subprocess.Popen] = []  # the test JVMs, to end them if the run ends early
+
+
+def run_jvm(name: str, module: Module, plan: list[tuple[str, ...]], folders: list[Path] = []) -> dict[str, Step]:
+    """Runs [plan] in a JVM of its own, [folders] in front of the class path; the steps by id."""
+    folder = WORK / "tests" / name
+    (folder / "tmp").mkdir(parents=True)
+    write_lines(folder / "plan.txt", ["\t".join(step) for step in plan])
+    results = folder / "results.txt"
+    framework = "Jupiter" if module.name == "core" else "JUnit4"
+    agent = WORK / f"{framework}.jar"
+    args = arg_file(folder / "java.args", JVM_ARGS + module["jvmArg"] + [
+        f"-javaagent:{agent}", f"-XX:ErrorFile={LOGS / f'{name}-absturz.log'}", f"-Djava.io.tmpdir={folder / 'tmp'}",
+        "-cp", os.pathsep.join([str(f) for f in folders] + module["runtime"]),
+        "Run", framework, str(results), str(folder / "plan.txt")])
+    with open(LOGS / f"{name}.log", "w", encoding="utf-8", newline="\n") as log:
+        process = subprocess.Popen([java("java"), args], cwd=ROOT / module.name, stdout=log, stderr=subprocess.STDOUT)
+        RUNNING.append(process)
+        size, since = 0, time.time()
+        while process.poll() is None:
+            time.sleep(0.1)
+            if results.is_file() and results.stat().st_size != size:
+                size, since = results.stat().st_size, time.time()
+            if time.time() - since > TIMEOUT_S:
+                process.kill()
+                process.wait()
+    steps = {step[1]: Step() for step in plan}
+    lines = results.read_text(encoding="utf-8").split("\n") if results.is_file() else []
+    current = ""
+    for row in (line.split("\t") for line in lines):
+        if row[0] == "test":
+            current = row[1]
+            steps.setdefault(current, Step()).tests.append((row[2], row[3], row[4], int(row[5]), row[6]))
+        elif row[0] in ("fertig", "unklar"):
+            steps[row[1]].end, steps[row[1]].reason = row[0], row[2] if len(row) > 2 else ""
+    shutil.rmtree(folder, ignore_errors=True)
+    return steps
+
+
+def judge(name: str, step: Step) -> Verdict | None:
+    """The verdict from a step that ran to its end; None if all tests stayed green."""
+    red = [t for t in step.tests if t[0] != "gruen"]
+    if not red:
+        return None
+    kind, cls, test, _, why = red[0]
+    if kind == "kaputt" or not test:
+        return Verdict("UNGÜLTIG", len(step.tests), by=f"{cls}#{test}: {why}")
+    return Verdict("entdeckt", len(step.tests), len(red), f"{name}:{cls}#{test}")
+
+
+class Tests:
+    """Counter-check and mutants, in as few JVMs as possible."""
+
+    def __init__(self, chosen: list[Mutant], prepared: dict[str, Prepared], modules: dict[str, Module], settle):
+        self.chosen, self.prepared, self.modules, self.settle = chosen, prepared, modules, settle
+        self.found_by = load(FOUND_BY)
+        self.seconds = load(MEMORY).get("sekunden", {})
+        self.total = 0
+
+    def step(self, kind: str, m: Mutant, module: str) -> tuple[str, ...]:
+        classes = self.classes(m, module)
+        by = self.found_by.get(m.id, "")
+        first = by.split(":", 1)[1] if by.startswith(module + ":") and by.split(":", 1)[1].split("#")[0] in classes else ""
+        folders = "|".join(str(f) for f in self.prepared[m.id].folders)
+        return kind, m.id, folders, first, ",".join(classes)
+
+    @staticmethod
+    def classes(m: Mutant, module: str) -> list[str]:
+        return [t.split(":", 1)[1] for t in m.tests if t.startswith(module + ":")]
+
+    def plans(self, workers: int) -> list[tuple[str, list[tuple[str, ...]]]]:
+        """Per JVM: a class unchanged, then the mutants it finds, swapped in one after the other; then the next class.
+
+        In this order, because Robolectric keeps only a few of its environments, and a new one takes ten seconds.
+        """
+        weight = {}
+        for t in sorted({t for m in self.chosen for t in m.tests}):
+            module, cls = t.split(":", 1)
+            source = next((ROOT / module / "src" / "test").rglob(cls.split("$")[0].split(".")[-1] + ".kt"))
+            weight[t] = self.seconds.get(t, source.stat().st_size / 2500)
+        plans = []
+        for module in MODULES:
+            tests = sorted((t for t in weight if t.startswith(module + ":")), key=lambda t: -weight[t])
+            if not tests:
+                continue
+            loads = [0.0] * (min(workers, len(tests)) if module == "app" else 1)
+            groups: list[list[str]] = [[] for _ in loads]
+            for t in tests:
+                i = loads.index(min(loads))
+                loads[i] += weight[t]
+                groups[i].append(t.split(":", 1)[1])
+            for group in groups:
+                plan: list[tuple[str, ...]] = []
+                for cls in group:
+                    plan.append(("gegenprobe", cls))
+                    for m in self.chosen:
+                        p = self.prepared[m.id]
+                        if m.tests[0] == f"{module}:{cls}" and not (p.slow or p.verdict or p.cold):
+                            plan.append(self.step("tauschen", m, module))
+                plans.append((module, plan))
+        return plans
+
+    def warm(self, module: str, number: int, plan: list[tuple[str, ...]]) -> None:
+        steps = run_jvm(f"warm-{module}{number}", self.modules[module], plan)
+        # The JVM crashed or hung: the unchanged classes it did not finish once more, without any swapping.
+        if left := [step for step in plan if step[0] == "gegenprobe" and not steps[step[1]].end]:
+            print(f"Test-JVM warm-{module}{number} endet vorzeitig, {len(left)} Klassen der Gegenprobe noch einmal.", flush=True)
+            steps |= run_jvm(f"warm-{module}{number}b", self.modules[module], left)
+        for step in plan:
+            done = steps[step[1]]
+            if step[0] == "gegenprobe":
+                bad = [f"{t[2]}: {t[4]}" for t in done.tests if t[0] != "gruen"]
+                if bad or not done.tests or done.end != "fertig":
+                    raise Problem(f"Gegenprobe NICHT grün: {step[1]}, {len(done.tests)} Tests, rot {bad}, {done.reason or done.end or 'nicht zu Ende gelaufen'}. Log: {LOGS / f'warm-{module}{number}.log'}")
+                self.total += len(done.tests)
+                self.seconds[f"{module}:{step[1]}"] = round(sum(t[3] for t in done.tests) / 1000, 1)
+            else:
+                m = next(m for m in self.chosen if m.id == step[1])
+                verdict = judge(module, done) if done.end == "fertig" else None
+                if verdict and verdict.kind == "entdeckt":
+                    self.settle(m, verdict)
+                else:
+                    self.prepared[m.id].cold = done.reason or done.end or "Test-JVM nicht zu Ende gelaufen"
+
+    def alone(self, m: Mutant) -> Verdict:
+        """The mutant from the start in a JVM of its own; the last word if swapping was not possible or not clear."""
+        ran = 0
+        for module in MODULES:
+            if self.classes(m, module):
+                began = time.time()
+                step = run_jvm(f"{m.id}-{module}", self.modules[module], [self.step("kalt", m, module)], self.prepared[m.id].folders)[m.id]
+                ran += len(step.tests)
+                if verdict := judge(module, step):
+                    return verdict
+                if step.end != "fertig":
+                    return Verdict("ZEITÜBERSCHREITUNG" if time.time() - began > TIMEOUT_S else "UNGÜLTIG", ran, by=step.reason or "Test-JVM ohne vollständiges Ergebnis")
+        return Verdict("UNENTDECKT", ran)
+
+    def run(self, workers: int) -> None:
+        began = time.time()
+        with ThreadPoolExecutor(workers) as pool:
+            plans = self.plans(workers)
+            for future in as_completed([pool.submit(self.warm, module, i, plan) for i, (module, plan) in enumerate(plans)]):
+                if error := future.exception():
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    for process in RUNNING:
+                        process.kill()  # the pool waits for them
+                    raise error
+            print(f"Gegenprobe grün: {self.total} Tests. Mit dem Tauschen der Klassen {time.time() - began:.0f} s.", flush=True)
+            waiting = {}
+            for m in self.chosen:
+                p = self.prepared[m.id]
+                if p.verdict:
+                    self.settle(m, p.verdict)
+                elif p.cold and not p.slow:
+                    print(f"{m.id} in eigener JVM: {p.cold}", flush=True)
+                    waiting[pool.submit(self.alone, m)] = m
+            for future in as_completed(waiting):
+                self.settle(waiting[future], future.result())
+        print(f"Tests insgesamt {time.time() - began:.0f} s.", flush=True)
+
+    def remember(self, verdicts: dict[str, Verdict]) -> None:
+        self.found_by.update({i: v.by for i, v in verdicts.items() if v.kind == "entdeckt" and "#" in v.by})
+        save(FOUND_BY, {m.id: self.found_by[m.id] for m in MUTANTS if m.id in self.found_by})
+        save(MEMORY, load(MEMORY) | {"sekunden": self.seconds})
+
+
+# --- Fitting ----------------------------------------------------------------------------------
+
+
 def dirty(file: str) -> bool:
     out = subprocess.run(["git", "status", "--porcelain", "--", file], cwd=ROOT, capture_output=True, text=True).stdout
     return bool(out.strip())
@@ -609,79 +1184,112 @@ def misfit(m: Mutant) -> str | None:
     return None
 
 
+def free_mb() -> int:
+    if ON_WINDOWS:
+        class Status(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in ("total", "free", "pt", "pf", "vt", "vf", "ve")]
+        status = Status(length=ctypes.sizeof(Status))
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+        return status.free >> 20
+    text = Path("/proc/meminfo").read_text()
+    return int(re.search(r"MemAvailable:\s+(\d+)", text).group(1)) >> 10
+
+
+# --- Running ----------------------------------------------------------------------------------
+
+
+def run(chosen: list[Mutant], workers: int | None, only_gradle: bool) -> int:
+    began = time.time()
+    all_tests = sorted({t for m in chosen for t in m.tests})
+    verdicts: dict[str, Verdict] = {}
+
+    def settle(m: Mutant, v: Verdict) -> None:
+        verdicts[m.id] = v
+        print(f"[{len(verdicts)}/{len(chosen)}] {m.id} {v.kind}: {v.red} von {v.ran} Tests rot ({v.by})", flush=True)
+
+    def through_gradle(m: Mutant) -> None:
+        if dirty(m.file):
+            raise Problem(f"{m.id} geht nur über Gradle, aber {m.file} hat uncommittete Änderungen – erst committen.")
+        settle(m, slow(m))
+        if dirty(m.file):
+            raise Problem(f"{m.file} ist nach {m.id} nicht sauber – git diff prüfen!")
+
+    if only_gradle:
+        print(f"Gegenprobe über Gradle: {len(all_tests)} Testklassen unverändert …", flush=True)
+        code, found = run_with_gradle(tuple(all_tests), LOGS / "gegenprobe.log")
+        total = sum(n for n, _ in found.values())
+        missing = [t for t in all_tests if t.split(":", 1)[1] not in found]
+        if code or not total or missing or any(b for _, b in found.values()):
+            raise Problem(f"Gegenprobe NICHT grün: exit {code}, {total} Tests, ohne Ergebnis: {missing}. Log: {LOGS / 'gegenprobe.log'}")
+        print(f"Gegenprobe grün: {total} Tests.", flush=True)
+        for m in chosen:
+            through_gradle(m)
+    else:
+        print("Gradle baut Haupt- und Testklassen ohne Mutant …", flush=True)
+        modules = build()
+        built = time.time()
+        compile_helpers(modules)
+        prepared = compile_mutants(chosen, modules)
+        compiled = time.time()
+        workers = workers or max(1, min(MAX_WORKERS, (os.cpu_count() or 2) // 2, (free_mb() - KEEP_FREE_MB) // JVM_MB))
+        print(f"Build {built - began:.0f} s, {len(chosen)} Mutanten kompiliert in {compiled - built:.0f} s. Gegenprobe und Mutanten in {workers} Test-JVMs …", flush=True)
+        tests = Tests(chosen, prepared, modules, settle)
+        try:
+            tests.run(workers)
+        finally:
+            for process in RUNNING:
+                process.kill()
+        tests.remember(verdicts)
+        total = tests.total
+        for m in chosen:
+            if prepared[m.id].slow:
+                print(f"{m.id} über Gradle ({prepared[m.id].slow}) …", flush=True)
+                through_gradle(m)
+        shutil.rmtree(WORK, ignore_errors=True)
+
+    missed = [m for m in chosen if verdicts[m.id].kind != "entdeckt"]
+    print(f"\nErgebnis: {len(chosen) - len(missed)}/{len(chosen)} Mutanten entdeckt (Gegenprobe {total} Tests grün) in {(time.time() - began) / 60:.1f} min.")
+    for m in missed:
+        v = verdicts[m.id]
+        print(f"  {m.id} {v.kind}: {m.why} ({m.file}); {v.by or f'{v.ran} Tests grün'}; Log {LOGS / m.id}*.log")
+    return 1 if missed else 0
+
+
 def main(argv: list[str]) -> int:
-    if "--list" in argv:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("ids", nargs="*", metavar="M1")
+    parser.add_argument("--list", action="store_true", help="alle Mutanten zeigen")
+    parser.add_argument("--check", action="store_true", help="nur prüfen, ob alle Mutanten zum Code passen (CI)")
+    parser.add_argument("--gradle", action="store_true", help="jeden Mutanten einzeln über Gradle, wie bis 2026-12 (langsam, zum Nachprüfen)")
+    parser.add_argument("-j", type=int, metavar="N", help="Zahl der Test-JVMs; sonst nach freiem Speicher")
+    options = parser.parse_args(argv)
+    if options.list:
         for m in MUTANTS:
             print(f"{m.id:4} {m.why}\n     {m.file}\n     Tests: {', '.join(t.split('.')[-1] for t in m.tests)}")
         return 0
-    # For the CI, in a second and without Gradle: does every mutant still fit the code? One that
-    # does not stops the whole suite, and nobody runs it with every change (Review-Lauf 8).
-    check = "--check" in argv
-    argv = [a for a in argv if a != "--check"]
-    chosen = [m for m in MUTANTS if not argv or m.id in argv]
-    unknown = set(argv) - {m.id for m in MUTANTS}
-    if unknown:
+    chosen = [m for m in MUTANTS if not options.ids or m.id in options.ids]
+    if unknown := set(options.ids) - {m.id for m in MUTANTS}:
         print("Unbekannt:", ", ".join(sorted(unknown)))
         return 2
-    if not check and (changed := [m for m in chosen if dirty(m.file)]):
-        for m in changed:
-            print(f"{m.id}: {m.file} hat uncommittete Änderungen – erst committen.")
-        return 2
+    # For the CI, in a second and without Gradle: does every mutant still fit the code? One that
+    # does not stops the whole suite, and nobody runs it with every change (Review-Lauf 8).
     misfits = [problem for m in chosen if (problem := misfit(m))]
     ids = [m.id for m in MUTANTS]
     misfits += [f"{i}: Kennung doppelt vergeben." for i in sorted({i for i in ids if ids.count(i) > 1})]
     if misfits:
         print("\n".join(misfits))
         return 2
-    if check:
+    if options.check:
         print(f"{len(chosen)} Mutanten passen zum Code.")
         return 0
     LOGS.mkdir(parents=True, exist_ok=True)
-
-    all_tests = tuple(sorted({t for m in chosen for t in m.tests}))
-    print(f"Gegenprobe: {len(all_tests)} Testklassen unverändert …", flush=True)
-    code, found = run_tests(all_tests, LOGS / "gegenprobe.log")
-    total = sum(n for n, _ in found.values())
-    bad = sum(b for _, b in found.values())
-    missing = [t for t in all_tests if t.split(":", 1)[1] not in found]
-    if code != 0 or bad or total == 0 or missing:
-        print(f"Gegenprobe NICHT grün: exit {code}, {total} Tests, {bad} rot, ohne Ergebnis: {missing}. Log: {LOGS / 'gegenprobe.log'}")
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True, exist_ok=True)
+    try:
+        return run(chosen, options.j, options.gradle)
+    except Problem as problem:
+        print(problem)
         return 1
-    print(f"Gegenprobe grün: {total} Tests.")
-
-    rows = []
-    for m in chosen:
-        path = ROOT / m.file
-        original = path.read_bytes()
-        text = original.decode("utf-8")
-        try:
-            path.write_bytes(text.replace(m.old, m.new).encode("utf-8"))
-            log = LOGS / f"{m.id}.log"
-            print(f"{m.id}: {m.why} …", flush=True)
-            code, found = run_tests(m.tests, log)
-        finally:
-            path.write_bytes(original)
-        targets = {t.split(":", 1)[1] for t in m.tests}
-        ran = sum(found.get(t, (0, 0))[0] for t in targets)
-        red = sum(found.get(t, (0, 0))[1] for t in targets)
-        if red > 0:
-            verdict = "entdeckt"
-        elif code != 0 and ran == 0:
-            verdict = "UNGÜLTIG (kompiliert nicht?)"
-        else:
-            verdict = "UNENTDECKT"
-        rows.append((m, verdict, ran, red))
-        print(f"   {verdict}: {red} von {ran} Tests rot", flush=True)
-
-    if any(dirty(m.file) for m in chosen):
-        print("WARNUNG: eine Datei ist nach dem Lauf nicht sauber – git diff prüfen!")
-        return 1
-    caught = sum(1 for _, v, _, _ in rows if v == "entdeckt")
-    print(f"\nErgebnis: {caught}/{len(rows)} Mutanten entdeckt (Gegenprobe {total} Tests grün).")
-    for m, v, ran, red in rows:
-        if v != "entdeckt":
-            print(f"  {m.id} {v}: {m.why} ({m.file}); Log {LOGS / (m.id + '.log')}")
-    return 0 if caught == len(rows) else 1
 
 
 if __name__ == "__main__":

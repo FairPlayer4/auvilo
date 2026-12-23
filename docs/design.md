@@ -809,10 +809,16 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
   `BackupTable` steht (V1.4a2; fand gleich `place_wifi`, das seit Schema 9 im Vergleich fehlte).
 - **Mutations-Suite** `tools/mutate.py`: feste Mutanten (`--list`) an Stellen, die schon einmal
   kaputt waren oder nur über Android erreichbar sind, je mit den Tests, die rot werden
-  müssen. Erst die Gegenprobe (unverändert grün, echte Testzahl), dann je Mutant nur seine
-  Tests; die Datei wird aus dem Speicher zurückgeschrieben, Dateien mit uncommitteten
-  Änderungen fasst sie nicht an. Läuft vor jedem PR nach `main` (etwa 20 min); jede Etappe
-  bringt Mutanten für ihre neuen Wege mit. Abnahmeliste in CLAUDE.md.
+  müssen. Läuft vor jedem PR nach `main` (4 bis 5 min); jede Etappe bringt Mutanten für ihre
+  neuen Wege mit. Abnahmeliste in CLAUDE.md. Seit 2026-12-23 ohne einen Gradle-Lauf je Mutant
+  (vorher gut eine Stunde): Gradle baut einmal, der Kotlin-Compiler kompiliert je Mutant nur
+  die geänderte Datei, und wenige Test-JVMs tauschen deren Klassen im laufenden Betrieb ein und
+  zurück. Der Start von Robolectric (rund 10 s) fällt so je JVM an statt je Mutant. Je
+  Testklasse zuerst die Gegenprobe (unverändert grün, echte Testzahl); entdeckt ist ein Mutant,
+  wenn ein Test mit ihm rot und gleich danach ohne ihn grün ist. Was sich nicht tauschen lässt
+  oder grün bleibt, läuft noch einmal in einer eigenen JVM, was andere Dateien sehen könnten
+  (z. B. eine geänderte Signatur), über Gradle. Einzelheiten im Kopf des Skripts. Die Quellen und
+  der normale Build bleiben unberührt; die Helfer liegen in `tools/mutate/`.
 - Tests entstehen mit dem Code; Regeln haben sprechende Testnamen.
 - Ein Befehl für alles, lokal wie in CI:
   `./gradlew :core:check :core:koverLog :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
