@@ -51,10 +51,14 @@ fun StrictnessTag(strictness: Strictness) {
     }
 }
 
+/** Without a name, e.g. because the contact is gone. */
+const val OTHER_PERSON = "der anderen Person"
+
+/** [by]: the name of the person who did it, for a shared reminder ("erledigt von Anna"). */
 @Composable
-fun ResultBadge(resolution: Resolution) {
+fun ResultBadge(resolution: Resolution, by: String? = null) {
     val c = Avl.colors
-    val text = Format.resolution(resolution)
+    val text = if (resolution == Resolution.BY_OTHER) "erledigt von ${by ?: OTHER_PERSON}" else Format.resolution(resolution)
     when (resolution) {
         Resolution.GOAL -> Badge(text, c.accentFill, Color.White)
         Resolution.MINIMUM -> Badge(text, c.accentSoft, c.onAccentSoft)
@@ -63,6 +67,7 @@ fun ResultBadge(resolution: Resolution) {
         Resolution.MISSED -> Badge(text, c.strict, c.onStrict)
         Resolution.DROPPED -> Badge(text, Color.Transparent, c.muted, c.line)
         Resolution.ABORTED -> Badge(text, c.surface, c.muted, c.line)
+        Resolution.BY_OTHER -> Badge(text, c.neutral, c.onNeutral)
     }
 }
 
@@ -83,6 +88,9 @@ fun EntryCard(
     time: String? = null,
     highlight: Color? = null,
     dimmed: Boolean = false,
+    /** Further lines in full below [detail]: what to know, and in the warning color what is wrong. */
+    note: String? = null,
+    warning: String? = null,
     onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
@@ -104,6 +112,8 @@ fun EntryCard(
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (!detail.isNullOrBlank()) Text(detail, color = c.muted, fontSize = 13.sp, maxLines = 2)
+            if (note != null) Text(note, color = c.accent, fontSize = 13.sp)
+            if (warning != null) Text(warning, color = c.strict, fontSize = 13.sp)
         }
         trailing()
     }

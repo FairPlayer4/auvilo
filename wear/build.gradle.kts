@@ -23,8 +23,8 @@ android {
         // As on the phone (anforderungen.md 8.1): costs nothing, test watches from Wear OS 5.
         minSdk = 34
         targetSdk = 36
-        versionCode = 37
-        versionName = "1.4a2"
+        versionCode = 38
+        versionName = "1.4a2-teilen1"
     }
 
     signingConfigs {

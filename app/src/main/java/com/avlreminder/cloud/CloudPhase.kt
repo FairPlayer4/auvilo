@@ -43,7 +43,8 @@ sealed interface CloudPhase {
      * Set up. [fingerprint] of the person key, to compare with another device; [lastBackup]: when
      * this device last backed up, null = not yet. [paused]: another device backs up and the
      * automatic backup rests until the person backs up by hand (A-10). [braked]: many reminders
-     * are missing and the automatic backup stopped (R-2).
+     * are missing and the automatic backup stopped (R-2). [logMismatch]: on how many devices the
+     * server's list and the signed device log disagreed at the last check (E-B3-2), 0 = none.
      */
     data class Ready(
         val account: String,
@@ -53,6 +54,7 @@ sealed interface CloudPhase {
         val lastBackup: Instant? = null,
         val paused: Boolean = false,
         val braked: Boolean = false,
+        val logMismatch: Int = 0,
     ) : CloudPhase {
         /** The hourly backup runs: unlocked and backed up by hand once (A-9). */
         val automatic get() = unlocked && lastBackup != null
@@ -85,7 +87,7 @@ data class Invitation(val identifier: String?)
 data class BackupReport(val created: Instant, val fromThisDevice: Boolean, val unchanged: Boolean, val comparison: Comparison)
 
 /** The step a [CloudEvent.FAILED] happened in. */
-enum class CloudStep { LOAD, SWITCH, SIGN_IN, SETUP, BACKUP, AUTO_BACKUP, DIAGNOSIS, RESET, CHECK, RESTORE, DELETE_BACKUP, SIGN_OUT, DELETE_ACCOUNT, CANCEL_DELETION }
+enum class CloudStep { LOAD, SWITCH, SIGN_IN, SETUP, BACKUP, AUTO_BACKUP, DIAGNOSIS, RESET, CHECK, RESTORE, DELETE_BACKUP, SIGN_OUT, DELETE_ACCOUNT, CANCEL_DELETION, SHARING, ADD_CONTACT, DELETE_CONTACT, SHARE, SHARE_SYNC, SHARE_ANSWER }
 
 /** How the setup ended, for [CloudEvent.SET_UP]. */
 enum class SetupKind {

@@ -37,6 +37,7 @@ import com.avlreminder.core.rules.WeekStatus
 import com.avlreminder.core.usecases.Digests
 import com.avlreminder.core.usecases.Entry
 import com.avlreminder.core.usecases.Today
+import com.avlreminder.cloud.SharesView
 import com.avlreminder.ui.EntryCard
 import com.avlreminder.ui.Format
 import com.avlreminder.ui.ResultBadge
@@ -77,6 +78,10 @@ fun TodayScreen(
     onHint: (SnoozeHint, SnoozeHintChoice) -> Unit = { _, _ -> },
     /** "Zurücknehmen" after a misclick (Anf. 7.31). */
     onReopen: (Entry) -> Unit = {},
+    /** Invitations to shared reminders, and who the others are (design.md 18). */
+    shares: SharesView = SharesView(),
+    onAccept: (Long, (String?) -> Unit) -> Unit = { _, _ -> },
+    onDecline: (Long, () -> Unit) -> Unit = { _, _ -> },
 ) {
     fun progress(e: Entry): String {
         val items = e.reminder.checklist
@@ -99,6 +104,7 @@ fun TodayScreen(
             }
         }
         if (pausedUntil != null) item { PausedBanner(pausedUntil, onResume) }
+        items(shares.invitations, key = { "invitation${it.id}" }) { InvitationCard(it, onAccept, onDecline) }
         if (arrivalHint) {
             item {
                 EntryCard(
@@ -213,7 +219,7 @@ fun TodayScreen(
                     dimmed = true,
                 ) {
                     Column(horizontalAlignment = Alignment.End) {
-                        e.occurrence.resolution?.let { ResultBadge(it) }
+                        e.occurrence.resolution?.let { ResultBadge(it, by = shares.byReminder[e.reminder.id]?.name) }
                         if (Lifecycle.canReopen(e.reminder, e.occurrence, now)) {
                             TextButton(onClick = { reopening = e }, Modifier.testTag("reopen${e.occurrence.id}")) {
                                 Text("Zurücknehmen", fontSize = 13.sp)

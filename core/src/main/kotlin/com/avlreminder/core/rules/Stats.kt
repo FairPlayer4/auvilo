@@ -1,7 +1,6 @@
 package com.avlreminder.core.rules
 
 import com.avlreminder.core.model.Occurrence
-import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
@@ -62,7 +61,7 @@ object Stats {
         skipped = occurrences.count { it.resolution == Resolution.SKIPPED },
         missed = occurrences.count { it.resolution == Resolution.MISSED },
         dropped = occurrences.count { it.resolution == Resolution.DROPPED },
-        early = occurrences.count { it.state == OccurrenceState.DONE && it.resolvedAt!! < it.dueAt },
+        early = occurrences.count { it.isOwnDone && it.resolvedAt!! < it.dueAt },
         aborted = occurrences.count { it.resolution == Resolution.ABORTED },
     )
 
@@ -89,7 +88,7 @@ object Stats {
             reminder.schedule is Schedule.AfterDone ->
                 run(StreakUnit.TIMES, resolved.sortedBy { it.dueAt }.map { o ->
                     val due = o.dueAt.atZone(zone).toLocalDate()
-                    val late = o.state == OccurrenceState.DONE &&
+                    val late = o.isOwnDone &&
                         ChronoUnit.DAYS.between(due, o.resolvedAt!!.atZone(zone).toLocalDate()) > 1
                     Step(if (late) Outcome.MISS else outcome(o.resolution), due.withDayOfMonth(1))
                 })

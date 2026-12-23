@@ -36,6 +36,8 @@ data class AlarmView(
     val early: Boolean = false,
     /** Checklist items done: in this occurrence; several times a day over the times (VS1). */
     val done: Set<Long> = emptySet(),
+    /** Those of [done] the other person of a shared reminder ticked. */
+    val doneByOther: Set<Long> = emptySet(),
     /** "Rest auf morgen": free after an item today, otherwise a postponement; not several times a day. */
     val canDeferRest: Boolean = false,
     /** The week so far, for a reminder with a weekly goal. */

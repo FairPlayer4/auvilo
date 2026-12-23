@@ -4,13 +4,29 @@ import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import com.avlreminder.protokoll.FreigabeNichtGefunden
+import com.avlreminder.protokoll.FreigabeUngueltig
+import com.avlreminder.protokoll.FreigabenGrenze
+import com.avlreminder.protokoll.HerabstufungNoetig
+import com.avlreminder.protokoll.KontaktOhneXwing
+import com.avlreminder.protokoll.LogGestoert
+import com.avlreminder.protokoll.UmschlagNichtErlaubt
+import com.avlreminder.protokoll.UmschlagUngueltig
 import com.avlreminder.protokoll.AeltereSicherung
+import com.avlreminder.protokoll.BuendelFehlt
+import com.avlreminder.protokoll.BuendelRueckschritt
+import com.avlreminder.protokoll.BuendelUngueltig
+import com.avlreminder.protokoll.BuendelVersionVeraltet
 import com.avlreminder.protokoll.DiagnoseNichtFreigeschaltet
 import com.avlreminder.protokoll.DiagnoseTageslimit
 import com.avlreminder.protokoll.DiagnoseZuGross
 import com.avlreminder.protokoll.EinrichtungAbgebrochen
 import com.avlreminder.protokoll.EntschluesselnFehlgeschlagen
 import com.avlreminder.protokoll.GeraetNichtFreigeschaltet
+import com.avlreminder.protokoll.KontaktcodeUngueltig
+import com.avlreminder.protokoll.LogNummerVergeben
+import com.avlreminder.protokoll.LogRueckschritt
+import com.avlreminder.protokoll.LogUngueltig
 import com.avlreminder.protokoll.LoeschungLaeuft
 import com.avlreminder.protokoll.NeueresSchema
 import com.avlreminder.protokoll.SicherungTageslimit
@@ -25,6 +41,8 @@ import com.avlreminder.verbindung.KontoNichtFreigegeben
 import com.avlreminder.verbindung.NichtAngemeldet
 import com.avlreminder.verbindung.Serverfehler
 import com.avlreminder.verbindung.SitzungAbgelehnt
+import com.connectrpc.Code
+import com.google.protobuf.InvalidProtocolBufferException
 import java.io.IOException
 
 /**
@@ -55,6 +73,22 @@ object CloudErrors {
         else -> e::class.simpleName.orEmpty()
     }
 
+    /**
+     * Whether every share would meet [e]: no network, no session, this device is locked. Everything
+     * else belongs to one share and must not keep the others from being compared (backend E-B3e-8).
+     */
+    fun endsTheRun(e: Throwable): Boolean = when (e) {
+        is AnmeldungAbgelehnt, is KontoNichtFreigegeben, is NichtAngemeldet, is GeraetGesperrt, is GeraetNichtFreigeschaltet,
+        is LogUngueltig, is LogRueckschritt, is LogNummerVergeben, is BuendelVersionVeraltet,
+        -> true
+        is Serverfehler -> e is SitzungAbgelehnt || !e.vomDienst || e.code in OUTAGE
+        // Broken contents are an IOException too.
+        is InvalidProtocolBufferException -> false
+        else -> e is IOException
+    }
+
+    private val OUTAGE = setOf(Code.UNAVAILABLE, Code.DEADLINE_EXCEEDED, Code.UNAUTHENTICATED, Code.PERMISSION_DENIED)
+
     /** A short text for the person; null = nothing to show (cancelled at Google). */
     fun describe(e: Throwable): String? = when (e) {
         is GetCredentialCancellationException -> null
@@ -82,6 +116,23 @@ object CloudErrors {
         is RestoreBusy -> "Es läuft schon eine Prüfung oder ein Wiederherstellen wartet auf den Neustart."
         is DiagnoseNichtFreigeschaltet -> "Dieses Konto darf keine Diagnose senden."
         is DiagnoseZuGross -> "Diagnose zu groß, nichts gesendet."
+        // Sharing (B3d). The reason of an invalid code names only what is wrong with its form.
+        is KontaktcodeUngueltig -> "Kein gültiger Kontaktcode (${e.message})."
+        is BuendelFehlt -> "Diese Person hat Teilen noch nicht eingerichtet. Sie öffnet dazu in der App Cloud → Teilen."
+        // KRITISCH: The bundle on the server does not belong to the scanned code: someone may pose
+        // as the person. Nothing is stored.
+        is BuendelUngueltig -> "Der Schlüssel auf dem Server passt nicht zum gescannten Code. Nichts gespeichert; bitte erneut scannen."
+        is BuendelRueckschritt -> "Der Server liefert einen älteren Schlüssel dieser Person, als dieses Gerät kennt. Nichts geändert."
+        // E-B3e-7: nobody's fault. Scanned again; when sharing, the app asks (CloudShares.share).
+        is KontaktOhneXwing -> "Das Handy dieser Person kann den Post-Quanten-Schutz nicht mehr. Der Kontakt bleibt; beim nächsten Teilen fragt die App nach."
+        is LogUngueltig, is LogRueckschritt -> "Die Geräteliste vom Server passt nicht zu dem, was dieses Gerät kennt. Bitte eine Diagnose senden."
+        is LogNummerVergeben, is BuendelVersionVeraltet -> "Ein anderes Gerät hat gerade dasselbe geändert. Später erneut versuchen."
+        is FreigabenGrenze -> "Das Limit für geteilte Reminder ist erreicht. Morgen erneut versuchen."
+        is FreigabeNichtGefunden -> "Diesen geteilten Reminder gibt es auf dem Server nicht mehr."
+        // KRITISCH (backend B3-5): the operations do not fit together; nothing of them counts.
+        is LogGestoert, is UmschlagUngueltig, is UmschlagNichtErlaubt, is FreigabeUngueltig ->
+            "Die Daten vom Server passen nicht zusammen. Nichts geändert; bitte eine Diagnose senden."
+        is HerabstufungNoetig -> "Dieses Handy oder das der anderen Person kann den Post-Quanten-Schutz gerade nicht nutzen. Später erneut versuchen."
         // KRITISCH: An answer not from the service (kill switch, proxy) is an outage, not a verdict.
         is Serverfehler ->
             if (e.vomDienst) "Der Server meldet einen Fehler (${e.code.codeName})." else "Server gerade nicht erreichbar (gesperrt oder gestört). Später erneut versuchen."
@@ -103,7 +154,8 @@ object CloudErrors {
 /** The kind of error, for [CloudEvent.FAILED]; the same split as [CloudErrors.describe]. */
 enum class FailureKind {
     GOOGLE, REJECTED, NOT_ALLOWED, LOCKED, SIGNED_OUT, NOT_UNLOCKED, SETUP_CANCELLED, OTHER_ACCOUNT, TOO_LARGE, DAILY_LIMIT,
-    OLDER_BACKUP, CHANGED_MEANWHILE, NEWER_SCHEMA, DIAGNOSIS_NOT_ALLOWED, DELETION_DUE, SERVER, NETWORK, DAMAGED, BUSY, OTHER;
+    OLDER_BACKUP, CHANGED_MEANWHILE, NEWER_SCHEMA, DIAGNOSIS_NOT_ALLOWED, DELETION_DUE, SERVER, NETWORK, DAMAGED, BUSY,
+    CONTACT_CODE, NO_BUNDLE, BUNDLE_INVALID, DEVICE_LOG, SHARE_LIMIT, SHARE_GONE, SHARE_LOG, SHARE_XWING, CONTACT_CLASSIC, OTHER;
 
     companion object {
         fun of(e: Throwable) = when (e) {
@@ -118,7 +170,16 @@ enum class FailureKind {
             is SicherungZuGross, is DiagnoseZuGross -> TOO_LARGE
             is SicherungTageslimit, is DiagnoseTageslimit -> DAILY_LIMIT
             is AeltereSicherung -> OLDER_BACKUP
-            is VersionVeraltet -> CHANGED_MEANWHILE
+            is VersionVeraltet, is LogNummerVergeben, is BuendelVersionVeraltet -> CHANGED_MEANWHILE
+            is KontaktcodeUngueltig -> CONTACT_CODE
+            is BuendelFehlt -> NO_BUNDLE
+            is BuendelUngueltig, is BuendelRueckschritt -> BUNDLE_INVALID
+            is LogUngueltig, is LogRueckschritt -> DEVICE_LOG
+            is FreigabenGrenze -> SHARE_LIMIT
+            is FreigabeNichtGefunden -> SHARE_GONE
+            is LogGestoert, is UmschlagUngueltig, is UmschlagNichtErlaubt, is FreigabeUngueltig -> SHARE_LOG
+            is HerabstufungNoetig -> SHARE_XWING
+            is KontaktOhneXwing -> CONTACT_CLASSIC
             is NeueresSchema, is NewerDatabase -> NEWER_SCHEMA
             is DamagedBackup, is DamagedDatabase, is EntschluesselnFehlgeschlagen -> DAMAGED
             is RestoreBusy -> BUSY

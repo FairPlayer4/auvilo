@@ -36,6 +36,18 @@ enum class CloudEvent(val area: String, val id: String, val level: LogLevel) {
     DELETION_CANCELLED("konto", "loeschung_abgebrochen", LogLevel.INFO),
     NOT_CONFIRMED("cloud", "nicht_bestaetigt", LogLevel.INFO),
     NO_SCREEN_LOCK("cloud", "ohne_displaysperre", LogLevel.WARN),
+    IDENTITY("teilen", "identitaet", LogLevel.INFO),
+    LOG_MISMATCH("teilen", "log_abweichung", LogLevel.WARN),
+    CONTACT_ADDED("teilen", "kontakt_aufgenommen", LogLevel.INFO),
+    CONTACT_DELETED("teilen", "kontakt_geloescht", LogLevel.INFO),
+    SHARED("teilen", "freigabe_angelegt", LogLevel.INFO),
+    SHARE_INVITED("teilen", "einladung", LogLevel.INFO),
+    SHARE_ACCEPTED("teilen", "einladung_angenommen", LogLevel.INFO),
+    SHARE_DECLINED("teilen", "einladung_abgelehnt", LogLevel.INFO),
+    SHARE_SYNCED("teilen", "abgeglichen", LogLevel.INFO),
+    SHARE_ENDED("teilen", "freigabe_beendet", LogLevel.INFO),
+    SHARE_DISTURBED("teilen", "freigabe_gestoert", LogLevel.WARN),
+    SHARE_GONE("teilen", "freigabe_fehlt", LogLevel.WARN),
 }
 
 /**

@@ -81,7 +81,7 @@ private fun TodayPreview() = Themed {
 
 @LightDark @Composable
 private fun EditPreview() = Themed {
-    EditScreen(ReminderForm.of(Sample.cat, Sample.date), emptyList(), onSave = {}, onCancel = {}, onDelete = {})
+    EditScreen(ReminderForm.of(Sample.cat, Sample.date), emptyList(), onSave = { _, _ -> }, onCancel = {}, onDelete = {})
 }
 
 @LightDark @Composable

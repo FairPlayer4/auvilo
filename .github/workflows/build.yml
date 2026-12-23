@@ -97,6 +97,10 @@ jobs:
           path: ~/robolectric-vorrat
           key: robolectric-${{ steps.robolectric.outputs.versionen }}
 
+      # Passt ein Mutant nicht mehr zum Code, hält er die ganze Suite an; die läuft nur vor einem PR.
+      - name: Mutanten passen zum Code
+        run: python3 -I -X utf8 tools/mutate.py --check
+
       - name: Build und Tests
         # backendStreng: bricht ab, falls der Backend-Stand nicht zum festgehaltenen passt.
         # Das Init-Skript stellt Googles Spiegel von Maven Central vor alle Repositories (429).
@@ -126,3 +130,128 @@ jobs:
           name: wear-debug
           path: avlreminder/wear/build/outputs/apk/debug/wear-debug.apk
           retention-days: 14
+
+  # Ob der X-Wing-Job laufen muss: auf main, bei PRs nach main und von Hand immer, sonst
+  # nur, wenn sich etwas an der Krypto ändert (Entscheidung 2026-12-18, Backend Frage 5 (b)):
+  # der Adapter, seine Gerätetests und Testvektoren, der Backend-Stand (protokoll), der
+  # Build oder dieser Workflow.
+  xwing-bedarf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      noetig: ${{ steps.pruefen.outputs.noetig }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Krypto geändert?
+        id: pruefen
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ZIEL: ${{ github.base_ref }}
+          VORHER: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          NACHHER: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          noetig=false
+          if [ "$EREIGNIS" = workflow_dispatch ] || [ "$REF" = refs/heads/main ] || [ "$ZIEL" = main ]; then
+            noetig=true
+          # Neuer Branch (VORHER aus Nullen) oder unbekannter Vorgänger (Force-Push): lieber laufen.
+          elif ! git cat-file -e "$VORHER^{commit}" 2>/dev/null; then
+            noetig=true
+          elif ! git diff --quiet "$VORHER" "$NACHHER" -- \
+              gradle/backend-commit.txt \
+              app/src/main/java/com/avlreminder/cloud/TinkXwing.kt \
+              app/src/androidTest \
+              app/build.gradle.kts \
+              tools/xwing-vektoren \
+              .github/workflows/build.yml; then
+            noetig=true
+          fi
+          echo "X-Wing-Job nötig: $noetig"
+          echo "noetig=$noetig" >> "$GITHUB_OUTPUT"
+
+  # TinkXwingGeraetTest auf dem Emulator: Android 17 (API 37) mit echtem X-Wing und
+  # den Go-Testvektoren, Android 14 (API 34) als älteres Gerät ohne X-Wing (B3-9).
+  # Parallel zum Build; Robolectric braucht er nicht.
+  xwing:
+    needs: xwing-bedarf
+    if: needs.xwing-bedarf.outputs.noetig == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # API 37 als ATD-Abbild (für automatisierte Tests verschlankt): google_apis
+          # bootete am 2026-12-19 in 10 Minuten nicht. Conscrypt mit X-Wing ist auch dort.
+          - api: 37
+            abbild: "37.0"
+            ziel: aosp_atd
+          - api: 34
+            abbild: "34"
+            ziel: google_apis
+    defaults:
+      run:
+        working-directory: avlreminder
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: avlreminder
+          persist-credentials: false
+
+      - name: Festgehaltener Backend-Commit
+        id: backend
+        run: echo "commit=$(tr -d '[:space:]' < gradle/backend-commit.txt)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: FairPlayer4/auvilo-backend
+          ref: ${{ steps.backend.outputs.commit }}
+          path: avlreminder-backend
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      # Hardware-Beschleunigung für den Emulator (Anleitung von android-emulator-runner).
+      - name: KVM freigeben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Erst bauen, dann den Emulator starten: so läuft er nur für die Tests.
+      - name: Test-APKs bauen
+        run: ./gradlew -I tools/maven-spiegel.init.gradle.kts -PbackendStreng=true :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Gerätetests auf API ${{ matrix.api }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # Die Action nimmt api-level nur für die Pakete; ab Android 17 heißen sie android-37.0.
+          api-level: ${{ matrix.abbild }}
+          target: ${{ matrix.ziel }}
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          working-directory: avlreminder
+          script: ./gradlew -I tools/maven-spiegel.init.gradle.kts -PbackendStreng=true :app:connectedDebugAndroidTest
+
+      - name: Testberichte
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xwing-api-${{ matrix.api }}
+          path: |
+            avlreminder/app/build/reports/androidTests/
+            avlreminder/app/build/outputs/androidTest-results/
+          retention-days: 7

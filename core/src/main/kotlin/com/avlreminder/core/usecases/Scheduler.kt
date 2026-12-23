@@ -8,6 +8,7 @@ import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Strictness
+import com.avlreminder.core.model.Termin
 import com.avlreminder.core.model.WhenAway
 import com.avlreminder.core.model.severalADay
 import com.avlreminder.core.ports.AlarmKind
@@ -21,6 +22,7 @@ import com.avlreminder.core.rules.Limits
 import com.avlreminder.core.rules.PreNotices
 import com.avlreminder.core.rules.ScheduleRules
 import com.avlreminder.core.rules.SkipReasons
+import com.avlreminder.core.rules.TerminNames
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.core.rules.WeeklyGoals
 import com.avlreminder.core.rules.Weeks
@@ -287,11 +289,15 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
 
     suspend fun createNext(reminder: Reminder): Occurrence? {
         val due = nextDue(reminder, repo.lastResolved(reminder.id)) ?: return null
-        val draft = Occurrence(reminderId = reminder.id, dueAt = due)
+        val draft = Occurrence(reminderId = reminder.id, dueAt = due, termin = name(reminder, due))
         val id = repo.saveOccurrence(draft)
         repo.addEvent(Event(occurrenceId = id, at = now(), type = EventType.CREATED))
         return draft.copy(id = id)
     }
+
+    /** The name of the reminder's occurrence due at [due]; [open]: the name it has so far, if it is only moved. */
+    suspend fun name(reminder: Reminder, due: Instant, open: Termin? = null): Termin? =
+        TerminNames.of(reminder.schedule, due, zone, open, repo.lastResolved(reminder.id))
 
     suspend fun nextDue(reminder: Reminder, previous: Occurrence?): Instant? {
         // A checklist counts from its first done item (C5b).

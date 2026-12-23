@@ -2,6 +2,7 @@ package com.avlreminder.ui
 
 import com.avlreminder.PlaceSetResult
 import com.avlreminder.cloud.CloudConfig
+import com.avlreminder.cloud.ShareResult
 import com.avlreminder.graph
 import com.avlreminder.ui.screens.CloudActions
 
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
         private const val EXTRA_NEW = "new"
         private const val EXTRA_EDIT = "edit"
         private const val EXTRA_SETTINGS = "settings"
+        private const val EXTRA_TODAY = "today"
 
         /** Opens "Neuer Reminder" directly (widget). */
         fun newReminder(context: Context): Intent =
@@ -78,6 +80,11 @@ class MainActivity : ComponentActivity() {
         /** Opens the settings (tap on a notification of the cloud backup). */
         fun openSettings(context: Context): Intent =
             Intent(context, MainActivity::class.java).putExtra(EXTRA_SETTINGS, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+        /** Opens *Heute* (tap on an invitation to a shared reminder). */
+        fun openToday(context: Context): Intent =
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_TODAY, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
         /** Opens a reminder's form (tap on the notice before it). */
@@ -197,6 +204,8 @@ class MainActivity : ComponentActivity() {
             val snoozeHints by vm.snoozeHints.collectAsStateWithLifecycle()
             val claudeAccess by vm.claudeAccess.collectAsStateWithLifecycle()
             val cloud by vm.cloud.collectAsStateWithLifecycle()
+            val contacts by vm.contacts.collectAsStateWithLifecycle()
+            val shares by vm.shares.collectAsStateWithLifecycle()
             val local by vm.local.collectAsStateWithLifecycle()
             var now by androidx.compose.runtime.remember { mutableStateOf(graph.now()) }
             var dnd by androidx.compose.runtime.remember { mutableStateOf(device.isDoNotDisturb()) }
@@ -220,6 +229,7 @@ class MainActivity : ComponentActivity() {
                             reminderSort = reminderSort, suggestions = suggestions, shopping = shopping, overview = overview,
                             blockers = blockers, templates = templates, snoozeHints = snoozeHints,
                             claudeAccess = claudeAccess, cloud = cloud.takeIf { CloudConfig.configured() }, local = local,
+                            contacts = contacts, pasteCode = graph.debuggable, shares = shares,
                             // Only on a fresh install: never in front of existing reminders (Anf. 7.28 PS15).
                             intro = !introSeen && reminders?.isEmpty() == true,
                         ),
@@ -287,6 +297,11 @@ class MainActivity : ComponentActivity() {
             startRoute = Routes.CHOOSE
             launch++
         }
+        if (intent?.getBooleanExtra(EXTRA_TODAY, false) == true) {
+            intent.removeExtra(EXTRA_TODAY)
+            startRoute = Routes.TODAY
+            launch++
+        }
         if (intent?.getBooleanExtra(EXTRA_SETTINGS, false) == true) {
             intent.removeExtra(EXTRA_SETTINGS)
             startRoute = Routes.SETTINGS
@@ -309,6 +324,11 @@ class MainActivity : ComponentActivity() {
         override fun openAlarm(occurrenceId: Long) = startActivity(AlarmActivity.intent(this@MainActivity, occurrenceId))
         override fun completeEarly(occurrenceId: Long) = startActivity(AlarmActivity.intent(this@MainActivity, occurrenceId, early = true))
         override fun play(path: String) = AudioPlayer.play(this@MainActivity, path)
+        override fun shareReminder(reminderId: Long, account: String, withoutXwing: Boolean, onResult: (ShareResult) -> Unit) =
+            vm.shareReminder(reminderId, account, withoutXwing, onResult)
+        override fun acceptShare(invitationId: Long, onResult: (String?) -> Unit) = vm.acceptShare(invitationId, onResult)
+        override fun declineShare(invitationId: Long, onResult: () -> Unit) = vm.declineShare(invitationId, onResult)
+        override fun syncShares() = vm.syncShares()
         override fun setDwellMinutes(minutes: Int) = vm.setDwellMinutes(minutes)
         override fun setReminderSort(sort: ReminderSort) = vm.setReminderSort(sort)
         override fun setOverview(times: OverviewTimes) = vm.setOverview(times)
@@ -338,6 +358,9 @@ class MainActivity : ComponentActivity() {
             override fun cancelDeletion() { graph.cloud.cancelDeletion() }
             override fun resetPhone() { graph.cloud.resetPhone() }
             override fun askInvitation(identifier: String?) = openMail(Contact.invitation(graph.appVersion, identifier))
+            override fun openSharing() { graph.cloud.openSharing() }
+            override fun addContact(code: String, name: String) { graph.cloud.addContact(code, name) }
+            override fun deleteContact(account: String) { graph.cloud.deleteContact(account) }
         }
         override val local = object : com.avlreminder.ui.screens.LocalActions {
             override fun fromSnapshot(date: java.time.LocalDate) { graph.local.fromSnapshot(date) }

@@ -111,7 +111,7 @@ object Sessions {
      */
     fun average(resolved: List<Occurrence>): Duration? {
         val durations = resolved.asSequence()
-            .filter { it.state == OccurrenceState.DONE }
+            .filter { it.isOwnDone }
             .mapNotNull { it.sessionDuration }
             .take(HISTORY).toList()
         if (durations.isEmpty()) return null

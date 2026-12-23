@@ -105,6 +105,7 @@ fun SettingsScreen(
     onClaudeAccess: (Boolean) -> Unit = {},
     cloud: CloudStatus? = null,
     cloudActions: CloudActions = object : CloudActions {},
+    onSharing: () -> Unit = {},
     local: com.avlreminder.restore.LocalStatus? = null,
     localActions: LocalActions = object : LocalActions {},
 ) {
@@ -241,7 +242,7 @@ fun SettingsScreen(
 
             if (cloud != null) {
                 SectionTitle("Cloud-Backup (experimentell)")
-                Card { CloudBackupSetting(cloud, cloudActions) }
+                Card { CloudBackupSetting(cloud, cloudActions, onSharing) }
             }
 
             if (local != null) {

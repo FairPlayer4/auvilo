@@ -28,6 +28,7 @@ class TimeRuleTest {
         "claude/ClaudeApi.kt" to 1, // period of a query of the interface for Claude
         "cloud/AutomaticBackup.kt" to 1, // age of the last backup
         "cloud/CloudBackup.kt" to 2, // duration in the log, distance of the deletion check
+        "cloud/CloudIdentity.kt" to 1, // distance of the daily identity check (B3d-1)
         "cloud/CloudUpload.kt" to 1, // duration in the log
         "restore/Snapshots.kt" to 1, // which local copies are kept per week
         "ui/Format.kt" to 2, // display ("morgen", start of the arrival window)

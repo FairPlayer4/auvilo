@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDateTime
@@ -310,6 +311,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Cloud backup (A-14). */
     val cloud: StateFlow<com.avlreminder.cloud.CloudStatus> = graph.cloud.status
 
+    /** The contacts for sharing (B3d-1). */
+    val contacts: StateFlow<List<com.avlreminder.cloud.Contact>> = state(emptyList(), graph.cloud.contacts)
+
     /** Daily copies and undo (R-1, W-6). */
     val local: StateFlow<com.avlreminder.restore.LocalStatus> = graph.local.status
 
@@ -366,8 +370,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { graph.db.suggestions().delete(id) }
     }
 
+    /** Shared reminders and invitations (design.md 18). */
+    val shares: StateFlow<com.avlreminder.cloud.SharesView> = state(com.avlreminder.cloud.SharesView(), graph.shares.view)
+
+    // KRITISCH: in the graph's scope: leaving the app must not stop a share halfway, with the server
+    // knowing it and this phone not.
+    fun shareReminder(reminderId: Long, account: String, withoutXwing: Boolean, onResult: (com.avlreminder.cloud.ShareResult) -> Unit) =
+        answering(onResult) { graph.shares.share(reminderId, account, withoutXwing) }
+
+    fun acceptShare(invitationId: Long, onResult: (String?) -> Unit) = answering(onResult) { graph.shares.accept(invitationId) }
+
+    fun declineShare(invitationId: Long, onResult: () -> Unit) = answering<Unit>({ onResult() }) { graph.shares.decline(invitationId) }
+
+    private fun <T> answering(onResult: (T) -> Unit, block: suspend () -> T) {
+        val work = graph.scope.async { block() }
+        viewModelScope.launch { onResult(work.await()) }
+    }
+
+    fun syncShares() {
+        graph.scope.launch { graph.shares.sync() }
+    }
+
     /** Also catches up on alarms that never fired while the app was not running. */
     fun sync() {
         viewModelScope.launch { graph.rebuild("app in front") }
+        syncShares()
     }
 }

@@ -158,6 +158,47 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
+/** The contacts for sharing (B3d, E-B3d-4), as Room generates them (see schemas/…/13.json). */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `contact` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `account` TEXT NOT NULL, " +
+                "`fingerprint` TEXT NOT NULL, `bundle` BLOB NOT NULL, `name` TEXT NOT NULL, `addedAt` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_contact_account` ON `contact` (`account`)")
+    }
+}
+
+/** Shared reminders (design.md 18), as Room generates them (see schemas/…/14.json). */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `checklist_item` ADD COLUMN `sharedId` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `share` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `share` TEXT NOT NULL, " +
+                "`account` TEXT NOT NULL, `partner` TEXT NOT NULL, `reminderId` INTEGER, `state` TEXT NOT NULL, " +
+                "`classic` INTEGER NOT NULL, `problem` TEXT, `number` INTEGER NOT NULL, `appliedTo` INTEGER, `base` TEXT, " +
+                "`title` TEXT, `createdAt` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_share_account_share` ON `share` (`account`, `share`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_share_reminderId` ON `share` (`reminderId`)")
+    }
+}
+
+/**
+ * Names of the occurrences and who ticked a point (B3e-2, design.md 18.6), as Room generates them
+ * (see schemas/…/15.json). Only new columns: occurrences from before keep no name until they are
+ * planned anew or their reminder is shared.
+ */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `occurrence` ADD COLUMN `termin` TEXT")
+        db.execSQL("ALTER TABLE `item_done` ADD COLUMN `byOther` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `share` ADD COLUMN `syncedAt` INTEGER")
+        db.execSQL("ALTER TABLE `share` ADD COLUMN `incomplete` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `share` ADD COLUMN `fromBackup` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 /** The new tables of version 6, as Room generates them (see schemas/…/6.json). */
 private val CREATE_6 = listOf(
     "CREATE TABLE IF NOT EXISTS `blocker` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `reminderId` INTEGER NOT NULL, " +

@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -43,6 +45,9 @@ import com.avlreminder.ui.screens.AlarmDevices
 import com.avlreminder.ui.screens.HistoryScreen
 import com.avlreminder.ui.theme.AvlTheme
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -213,6 +218,27 @@ class FlowsTest {
         assertEquals(listOf(2L to Evidence()), checked)
         compose.onNodeWithText("Rest auf morgen 18:00").performScrollTo().performClick()
         assertEquals(Instant.parse("2026-10-25T17:00:00Z"), deferred)
+    }
+
+    // A shared list (design.md 18): what the other person ticked says so, the own does not.
+    @Test
+    fun aPointTickedByTheOtherPersonSaysWho() {
+        val list = strict.copy(proof = ProofSpec.CONFIRM, checklist = listOf(ChecklistItem(1, "Spiegel"), ChecklistItem(2, "Boden"), ChecklistItem(3, "Müll")))
+        var partner by mutableStateOf<String?>("Anna")
+        compose.setContent {
+            AvlTheme(dark = true) {
+                AlarmContent(
+                    ui = alarmUi(reminder = list).copy(done = setOf(1L, 2L), doneByOther = setOf(2L)), now = now, zone = zone,
+                    onComplete = { _, _, _ -> }, onSnooze = {}, onPostpone = {}, onSkip = {}, onStartProof = {}, onAbortProof = {},
+                    devices = devices, partner = partner,
+                )
+            }
+        }
+        compose.onAllNodesWithText("abgehakt", substring = true).assertCountEquals(1)
+        compose.onNodeWithTag("done2").assert(hasAnyDescendant(hasText("von Anna abgehakt")) or hasText("von Anna abgehakt"))
+        // The contact is gone.
+        partner = null
+        compose.onNodeWithText("von der anderen Person abgehakt").assertExists()
     }
 
     /** Items can be checked any time; "Fertig für jetzt" leaves and the reminder keeps its time. */

@@ -40,6 +40,7 @@ import com.avlreminder.core.rules.VoiceReminders
 import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.graph
 import com.avlreminder.ui.Format
+import com.avlreminder.ui.rememberBusy
 import com.avlreminder.ui.theme.AvlTheme
 import com.avlreminder.ui.theme.isDark
 import kotlinx.coroutines.launch
@@ -53,6 +54,10 @@ import kotlinx.coroutines.launch
 @SuppressLint("InvalidFragmentVersionForActivityResult")
 class VoiceActivity : ComponentActivity() {
     companion object {
+        private const val HEARD = "heard"
+        private const val FAILED = "failed"
+        private const val ON_DEVICE = "onDevice"
+
         fun intent(context: Context): Intent =
             Intent(context, VoiceActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -70,7 +75,7 @@ class VoiceActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        recognizer = AndroidRecognizer(this)
+        recognizer = AndroidRecognizer(this, wasOnDevice = savedInstanceState?.getBoolean(ON_DEVICE) == true)
         session = VoiceSession(recognizer) { state = it }
         recognizer.session = session
         setContent {
@@ -90,9 +95,36 @@ class VoiceActivity : ComponentActivity() {
                 }
             }
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
-        else askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+        val heard = savedInstanceState?.getString(HEARD)
+        val failed = savedInstanceState?.getString(FAILED)
+        when {
+            // KRITISCH: rebuilt (turned, dark mode): what was said stays, and nothing records unasked.
+            heard != null -> state = VoiceState.Heard(heard)
+            failed != null -> state = VoiceState.Failed(failed)
+            allowed() -> listen()
+            // The question for the microphone survives the rebuild; its answer still arrives.
+            savedInstanceState != null -> needsPermission = true
+            else -> askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
+
+    /** The widget again while an old result is still here: it listens right away, as from scratch. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (allowed() && state !is VoiceState.Listening) listen()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        when (val s = state) {
+            is VoiceState.Listening -> if (s.text.isNotBlank()) outState.putString(HEARD, s.text)
+            is VoiceState.Heard -> outState.putString(HEARD, s.text)
+            is VoiceState.Failed -> outState.putString(FAILED, s.message)
+        }
+        outState.putBoolean(ON_DEVICE, recognizer.onDevice)
+    }
+
+    private fun allowed() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     override fun onDestroy() {
         recognizer.destroy()
@@ -107,7 +139,7 @@ class VoiceActivity : ComponentActivity() {
         session.start()
     }
 
-    private fun save(spoken: SpokenReminder) {
+    private fun save(spoken: SpokenReminder, done: () -> Unit) {
         lifecycleScope.launch {
             val g = graph
             val now = g.now()
@@ -118,7 +150,10 @@ class VoiceActivity : ComponentActivity() {
                     Toast.makeText(this@VoiceActivity, "Erinnerung um $at: ${spoken.title}", Toast.LENGTH_LONG).show()
                     finish()
                 }
-                is SaveResult.Invalid -> state = VoiceState.Failed(result.problems.joinToString(", "))
+                is SaveResult.Invalid -> {
+                    state = VoiceState.Failed(result.problems.joinToString(", "))
+                    done()
+                }
             }
         }
     }
@@ -131,7 +166,7 @@ internal fun VoiceScreen(
     onDevice: Boolean,
     onAllow: () -> Unit,
     onFinish: () -> Unit,
-    onSave: (SpokenReminder) -> Unit,
+    onSave: (SpokenReminder, done: () -> Unit) -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -166,7 +201,8 @@ internal fun VoiceScreen(
                 Text("Gehört: „${state.text}“", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(if (onDevice) "Erkennung auf dem Gerät" else "Erkennung über den Android-Dienst", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { onSave(spoken) }, Modifier.fillMaxWidth().height(64.dp)) { Text("Anlegen") }
+                val busy = rememberBusy()
+                Button(onClick = { busy.run { done -> onSave(spoken, done) } }, Modifier.fillMaxWidth().height(64.dp)) { Text("Anlegen") }
                 Choices(onRetry, onCancel)
             }
             is VoiceState.Failed -> {

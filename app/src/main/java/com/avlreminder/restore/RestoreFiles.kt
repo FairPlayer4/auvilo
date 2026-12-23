@@ -295,6 +295,20 @@ object CheckFile {
     }
 }
 
+/**
+ * Marks the shares of a checked file as restored ([com.avlreminder.data.ShareEntity.fromBackup]),
+ * after the comparison: the mark is no difference to the running data.
+ *
+ * KRITISCH: restoring itself says so. Found out only at the next comparison with the server, an
+ * older state could not be told from "everything taken back", and the other phone would ring again.
+ */
+object MarkRestored {
+    fun mark(file: File) {
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("UPDATE share SET fromBackup = 1") }
+        for (suffix in listOf("-wal", "-shm", "-journal")) File(file.path + suffix).delete()
+    }
+}
+
 /** The tables compared (W-3: a fixed list, no names from the file). */
 enum class BackupTable(val sql: String) {
     REMINDER("reminder"),
@@ -310,6 +324,8 @@ enum class BackupTable(val sql: String) {
     BLOCKER("blocker"),
     TEMPLATE("template"),
     SHOPPING_ITEM("shopping_item"),
+    CONTACT("contact"),
+    SHARE("share"),
 }
 
 /**

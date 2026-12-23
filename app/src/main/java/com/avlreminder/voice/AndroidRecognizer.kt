@@ -14,14 +14,14 @@ import com.avlreminder.system.Diag
  * Android's speech recognizer (Anf. 7.35 SR2): on the device if Android has one, otherwise
  * the system's recognition service, asked to stay offline. Must be used on the main thread.
  */
-class AndroidRecognizer(private val context: Context) : Recognizer {
+class AndroidRecognizer(private val context: Context, wasOnDevice: Boolean = false) : Recognizer {
     /** Set before [start]; the session the results go to. */
     lateinit var session: VoiceSession
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
 
-    /** True while the on-device recognizer is in use. */
-    var onDevice = false
+    /** True while the on-device recognizer is in use; [wasOnDevice]: before the screen was rebuilt. */
+    var onDevice = wasOnDevice
         private set
 
     /** False when the phone has no recognizer at all. */

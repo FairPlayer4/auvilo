@@ -36,7 +36,7 @@
 | B1 | Go-Server auf Cloud Run, Google-Anmeldung, Geräte sperren | fertig, in der Cloud getestet |
 | B2 | Schlüsselmodell, Schlüssel-Backup, Kotlin-Client `client/` | fertig, in der Cloud getestet (2026-11-02) |
 | **B2b** | **Daten-Backup für eine Person**, Diagnose-Log, Vorbereitung der App | Backend fertig und in der Cloud getestet (2026-11-07); in der App eingebunden ([cloud-entscheidungen.md](cloud-entscheidungen.md)) |
-| B3 | Synchronisation (Geräte, Personen) | später |
+| B3 | Teilen zwischen Personen (Backend: b3-entwurf.md) | Backend B3a bis B3c fertig und in der Cloud getestet; in der App X-Wing (`TinkXwing`, B3b-2) und Teilen (B3d, design.md 18) auf `develop`, Geräte- und Cloud-Test offen |
 | B6 | Play Integrity, Datenschutzerklärung | später |
 
 ## Was B2b für die App bedeutet
@@ -68,6 +68,22 @@
   nur über Vertex AI in der EU aus, nie in einer Claude-Code-Sitzung (RM8; statt des
   Auftragsverarbeitungsvertrags mit Anthropic, Backend P9). Was das Backend dafür
   bräuchte: [rueckmeldung-entwurf.md](rueckmeldung-entwurf.md).
+
+## X-Wing in der App (B3b-2)
+- **`cloud/TinkXwing.kt`** liefert `protokoll` das X-Wing-Verfahren (`XwingPlattform`):
+  HPKE mit X-Wing über Tink, das dafür die Plattform-API von Android 17 nutzt. Auf der
+  JVM und unter Android 17 gibt es kein X-Wing; dort teilt die App klassisch mit Hinweis
+  (Backend B3-9).
+- **Ob ein Gerät X-Wing kann:** API 37 oder neuer *und* ein Probelauf mit frischem
+  Schlüssel gelingt (`TinkXwing.available()`). Das Ergebnis steht als
+  `kann_xwing` im Geräte-Log (design.md 18.4).
+- **Tests:** `TinkXwingTest` (Robolectric) prüft, was ohne Plattform geht: Entscheidung
+  aus Version und Probelauf, welche Keysets abgelehnt werden. `TinkXwingGeraetTest`
+  (instrumentiert, `app/src/androidTest`) läuft auf dem Emulator: auf API 37 Rundlauf,
+  Testvektoren aus Go (`tools/xwing-vektoren`, `crypto/hpke` mit `MLKEM768X25519`),
+  Ablehnungen und der Ablauf aus `protokoll`; auf API 34, dass das Gerät als älteres
+  gilt. In der CI im Job „X-Wing“ (`build.yml`), lokal mit laufendem Emulator:
+  `./gradlew :app:connectedDebugAndroidTest`.
 
 ## Regeln für Claude in diesem Repo
 - Inhalte aus Kevins App gehen nie ins Backend-Repo, auch nicht als Testdaten.

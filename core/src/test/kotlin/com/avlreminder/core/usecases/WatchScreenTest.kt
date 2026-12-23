@@ -2,6 +2,7 @@ package com.avlreminder.core.usecases
 
 import com.avlreminder.core.ZONE
 import com.avlreminder.core.at
+import com.avlreminder.core.rules.AlertSettings
 import com.avlreminder.core.rules.SessionAnswer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -79,6 +80,7 @@ class WatchScreenTest {
         assertEquals("Als Nächstes: Katzenbrunnen · 08:00", WatchScreen.next(WatchState(next = WatchNext("Katzenbrunnen", at(27, 8))), ZONE))
         assertEquals(WatchScreen.NOTHING, WatchScreen.next(WatchState(), ZONE))
         assertEquals("Notaus bis 23:00", WatchScreen.paused(WatchState(pausedUntil = at(26, 23)), ZONE))
+        assertEquals("Notaus, bis du ihn am Handy ausschaltest", WatchScreen.paused(WatchState(pausedUntil = AlertSettings.PAUSED_FOR_GOOD), ZONE))
         assertNull(WatchScreen.paused(WatchState(), ZONE))
         assertEquals(at(26, 18, 1), WatchScreen.undoUntil(at(26, 18)))
     }

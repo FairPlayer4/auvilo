@@ -49,10 +49,13 @@ android {
         applicationId = "com.avlreminder"
         minSdk = 34
         targetSdk = 37
-        versionCode = 37
-        versionName = "1.4a2"
+        versionCode = 38
+        versionName = "1.4a2-teilen1"
         buildConfigField("String", "CLOUD_SERVER_URL", "\"$cloudServerUrl\"")
         buildConfigField("String", "CLOUD_WEB_CLIENT_ID", "\"$cloudWebClientId\"")
+        // Instrumented tests only for what needs the real platform: X-Wing (TinkXwingGeraetTest),
+        // on the emulator in the CI job "X-Wing" (build.yml).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -148,8 +151,12 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.6.2")
     implementation("androidx.camera:camera-lifecycle:1.6.2")
     implementation("androidx.camera:camera-view:1.6.2")
+    // QR codes for contacts (B3d, E-B3d-4): open source, without network and Google services.
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
+    // The server of the shares in memory, held to the real one by a contract test (backend E-B3e-9).
+    testImplementation(testFixtures("com.avlreminder.client:protokoll"))
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("androidx.test:core:1.7.0")
     testImplementation("androidx.test.ext:junit:1.3.0")
@@ -162,6 +169,10 @@ dependencies {
     testImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    androidTestImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
 
 // Robolectric lädt die Android-Jars sonst erst im Test selbst von Maven Central, ohne
@@ -187,4 +198,9 @@ tasks.withType<Test>().configureEach {
     dependsOn(syncRobolectricSdk)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+    // Die Werte des Teilens (ShareVectorsTest, Backend E-B3e-9); als Eingabe, damit eine Änderung
+    // nur dort den Test neu ausführt.
+    val geteilteWerte = rootDir.resolve("../avlreminder-backend/proto/testvektoren/geteilte-werte.json")
+    systemProperty("geteilte.werte", geteilteWerte.absolutePath)
+    inputs.file(geteilteWerte).withPathSensitivity(PathSensitivity.NONE)
 }

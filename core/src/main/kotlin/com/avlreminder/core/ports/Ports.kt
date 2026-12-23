@@ -22,7 +22,8 @@ interface ReminderRepository {
     /**
      * Inserts when id is 0, otherwise updates; an unknown id changes nothing. Also stores the
      * checklist: items of this reminder keep their id, others get a new one, a removed item takes
-     * its progress along. Returns the id.
+     * its progress along. A kept item also keeps its [com.avlreminder.core.model.ChecklistItem.sharedId]
+     * when it comes without one. Returns the id.
      */
     suspend fun saveReminder(reminder: Reminder): Long
     /** Deletes the reminder with its occurrences, events, proofs, prep answers and blockers. */
@@ -68,8 +69,10 @@ interface ReminderRepository {
     /** Checklist items done in any occurrence of the reminder, in the order they were done. */
     suspend fun itemsDoneOfReminder(reminderId: Long): List<ItemDone>
     suspend fun addItemDone(done: ItemDone)
-    /** Removes the checklist items done in the occurrence at or after [from]. */
+    /** Removes the checklist items this person did in the occurrence at or after [from]. */
     suspend fun deleteItemsDone(occurrenceId: Long, from: Instant)
+    /** Removes one checklist item done in the occurrence. */
+    suspend fun deleteItemDone(occurrenceId: Long, itemId: Long)
 
     /** Blockers of the reminder, oldest first. */
     suspend fun blockers(reminderId: Long): List<Blocker>

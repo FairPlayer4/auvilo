@@ -1,18 +1,31 @@
 # Stand und nächste Schritte
 
-Stand: 2026-11-28. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
+Stand: 2026-12-23. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
+- **V1.4a2-teilen1** (`versionCode` 38), am Handy installiert am 2026-12-23 über V1.4a2 (USB):
+  Teilen mit einer zweiten Person (B3d und B3e, design.md 18). Migration von Schema 12 auf 15,
+  Sicherung `avlreminder-v12-20261223-183327.db`; alle alten Zeilen unverändert (mit der
+  Sicherung verglichen), Start ohne Fehler, Alarme neu geplant, Berechtigungen und
+  Akku-Ausnahme weiter erteilt. **Gerätetests K50–K55 am 2026-12-23 bestanden**, mit dem
+  Zweitkonto im Test-Client über die Cloud: Kontakte gegenseitig, Teilen, neuer Titel,
+  Einladung annehmen und ablehnen, Löschen beendet nur hier. Vom Zweitkonto erledigt: Der
+  Abgleich 10 min vor dem Termin kam bei gesperrtem Handy pünktlich (19:10:01), ein
+  klingelnder Alarm endete beim Öffnen der App. Im Flugmodus erledigt, kam das Erledigt nach
+  30 s ohne Zutun an, das Zurücknehmen ebenso. **Offen:** der Abgleich im Tiefschlaf (das
+  Handy war nur leicht im Doze, und ein anderer Alarm weckte es zur selben Zeit), ein
+  fremder QR-Code beim Scannen, Teilen mit X-Wing zwischen zwei Handys (der Test-Client kann
+  nur klassisch). **Uhr noch auf V1.4a**, aus demselben Stand nachinstallieren.
 - **V1.4a2** (`versionCode` 37), am Handy installiert am 2026-11-28 über V1.4a (Debugging
   über WLAN): einfache Einkaufsliste, vierter Tab *Einkauf* (Anf. 7.23 E0, design.md 11.7),
   dazu das Logo aus V1.4a1. Migration auf Schema 12, Sicherung
   `avlreminder-v11-20261128-204121.db`. Start ohne Fehler, Alarme neu geplant, Akku-Ausnahme
   und *Wecker und Erinnerungen* weiter erteilt, Uhr in der Nähe (`watch nearby=true`).
-  **Uhr noch auf V1.4a** (Kevin: „Uhr erst später“); sie aus demselben Stand nachinstallieren.
+  Die Uhr blieb auf V1.4a (Kevin: „Uhr erst später“).
   Gerätetest K49 am 2026-11-28 bestanden (Kevin: „war erfolgreich“); `diag.log` ohne
   Artikeltexte und ohne Fehler.
-- **V1.4a1** (`versionCode` 36) gebaut, noch nicht installiert: nur das Logo ohne „AVL“,
+- **V1.4a1** (`versionCode` 36), auf dem Handy seit V1.4a2, auf der Uhr noch nicht: nur das Logo ohne „AVL“,
   Glocke mit Haken (7.28 PS11), auf Handy und Uhr. Keine Migration. Erst das Handy, dann
   die Uhr; am Gerät prüfen: Symbol im Launcher, in den App-Infos und auf der Uhr.
 - **V1.4a** (`versionCode` 35), installiert am 2026-11-21 über V1.3c11 (Handy) und neu auf
@@ -81,6 +94,15 @@ Backend: [backend.md](backend.md). **Eigenbetrieb** seit 2026-11-07: Die App sic
 Kevins echte Daten; vor dem ersten weiteren Nutzer kommt die Sicherheitsphase (Backend
 `CLAUDE.md`). Ältere Fassungen holen (R-4): Backend und `protokoll` fertig
 (`fassungEinspielen`), in der App fehlen die Auswahl einer Fassung und der Aufruf.
+
+**Teilen (Backend B3):** B3a bis B3c im Backend fertig und in der Cloud getestet; X-Wing
+in der App (B3b-2). **B3d** (Teilen in der App, design.md 18) ist auf `develop` fertig
+gebaut: B3d-1 Identität und Kontakte per QR (2026-12-20), B3d-2 geteilter Reminder
+(2026-12-22), Migrationen auf Schema 13 und 14. **B3e** (Backend `docs/b3e-entwurf.md`) ist
+auch gebaut: B3e-2 Regeln und Daten (Schema 15) und B3e-3 Abgleich (beide 2026-12-23).
+Installiert am 2026-12-23 (V1.4a2-teilen1). Gerätetests K50–K55 und
+Cloud-Test bestanden (siehe oben). Als Nächstes: die ganze Mutations-Suite und der PR nach `main`. Offen
+für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapshots.
 
 ## Offen
 0. **Gerätetests zu V1.3c0–V1.3c11** (alle installiert, siehe oben): ein verpasster Termin

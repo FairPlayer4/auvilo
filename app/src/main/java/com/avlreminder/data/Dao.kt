@@ -156,8 +156,12 @@ interface AvlDao {
     @Query("SELECT * FROM item_done WHERE occurrenceId = :occurrenceId ORDER BY doneAt, id")
     suspend fun itemsDone(occurrenceId: Long): List<ItemDoneEntity>
 
-    @Query("DELETE FROM item_done WHERE occurrenceId = :occurrenceId AND doneAt >= :from")
+    /** Only the own ones: what the other person ticked only they take back. */
+    @Query("DELETE FROM item_done WHERE occurrenceId = :occurrenceId AND doneAt >= :from AND byOther = 0")
     suspend fun deleteItemsDone(occurrenceId: Long, from: Instant)
+
+    @Query("DELETE FROM item_done WHERE occurrenceId = :occurrenceId AND itemId = :itemId")
+    suspend fun deleteItemDone(occurrenceId: Long, itemId: Long)
 
     /** Events, proofs and checklist progress go with the foreign-key cascade. */
     @Query("DELETE FROM occurrence WHERE id = :id")

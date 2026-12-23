@@ -6,6 +6,7 @@ import com.avlreminder.protokoll.Datensicherung
 import com.avlreminder.protokoll.Diagnose
 import com.avlreminder.protokoll.Eingerichtet
 import com.avlreminder.protokoll.Einrichtung
+import com.avlreminder.protokoll.Kontakte
 import com.avlreminder.protokoll.KontoLoeschen
 import com.avlreminder.protokoll.KontoLoeschung
 import com.avlreminder.protokoll.Gesichert
@@ -25,12 +26,14 @@ import com.avlreminder.verbindung.Sitzung
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
@@ -53,6 +56,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * @param notices the notifications of the automatic backup.
  * @param restore checks a backup in its own file and swaps it in at the next start.
  * @param reminders how many reminders there are now (brake, R-2).
+ * @param identity sharing, first part (B3d-1): device log, own bundle, contacts.
  */
 class CloudBackup(
     private val store: CloudStore,
@@ -70,10 +74,15 @@ class CloudBackup(
     private val notices: CloudNotices,
     private val restore: RestoreTarget,
     private val reminders: suspend () -> Int,
+    private val identity: CloudIdentity,
     private val log: (String) -> Unit = {},
     private val clock: () -> Instant = Instant::now,
     /** Built with a server ([CloudConfig.configured]); without one nothing runs in the cloud. */
     private val configured: Boolean = true,
+    /** One conversation with the server at a time, shared with [CloudShares]. */
+    private val line: Mutex = Mutex(),
+    /** The account is deleted on the server, and with it everything shared through it. */
+    private val accountGone: suspend (account: String) -> Unit = {},
 ) {
     private val state = MutableStateFlow(CloudStatus(CloudPhase.Off))
     val status: StateFlow<CloudStatus> = state.asStateFlow()
@@ -85,6 +94,26 @@ class CloudBackup(
     private val connect: () -> CloudServer = { server().also { stepServer = it } }
 
     private val running = Mutex()
+
+    /** What the app does when the server ends the sign-in, also outside the steps ([CloudShares]). */
+    suspend fun rejected(step: CloudStep, e: Throwable) {
+        if (!endSession(step, e)) return
+        // Shows it in the settings.
+        load()
+    }
+
+    /** True if [e] ended the sign-in: the session is forgotten. */
+    private suspend fun endSession(step: CloudStep, e: Throwable): Boolean {
+        // A withdrawn approval (backend ID7) ends the session like a rejection: renewing
+        // fails until the operator lets the account in again and the person signs in.
+        if (e !is AnmeldungAbgelehnt && e !is KontoNichtFreigegeben) return false
+        store.forgetSession()
+        // KRITISCH: without a session the hourly backup stops for good; the person
+        // must learn it at once, not only from the notice after 3 days (A-13).
+        if (step != CloudStep.SIGN_IN) notices.signInAgain()
+        return true
+    }
+
     private val confirm = Question<Boolean>()
     private val typed = Question<String?>()
     private val overwrite = Question<Boolean>()
@@ -411,11 +440,17 @@ class CloudBackup(
         if (!store.enabled()) return@work
         val session = store.lesen()
         var locked = session == null
+        var inLog = false
         if (session != null) {
             busy("Abmelden …")
             try {
                 val server = connect()
-                server.withSession { server.lock(it.token, session.geraetId) }
+                server.withSession {
+                    // KRITISCH (E-B3-2): "gesperrt" into the device log first, while this device may
+                    // still write there; afterwards the server refuses it. Failing, it is locked anyway.
+                    inLog = lockInLog(server, it)
+                    server.lock(it.token, session.geraetId)
+                }
                 locked = true
             } catch (e: CancellationException) {
                 throw e
@@ -430,7 +465,7 @@ class CloudBackup(
         notices.deletionGone()
         wipe()
         store.clear()
-        events.record(CloudEvent.SIGNED_OUT, mapOf("gesperrt" to locked))
+        events.record(CloudEvent.SIGNED_OUT, mapOf("gesperrt" to locked, "im_log" to inLog))
         log("cloud: signed out")
     }
 
@@ -450,6 +485,9 @@ class CloudBackup(
         work(CloudStep.AUTO_BACKUP, clearNotes = false) {
             automatic.run(::busy)
             askAboutDeletion()
+            // KRITISCH: the server of this step, if there is one: a new one would not know what the
+            // server said about a deletion at the renewal above (heardFromServer).
+            identity.daily { stepServer ?: connect() }
         }.join()
         try {
             automatic.checkStale()
@@ -506,6 +544,7 @@ class CloudBackup(
                 notices.deletionGone()
                 wipe()
                 store.clear()
+                accountGone(known.kontoId)
             }
         }
         // What the server said at the renewal before is outdated now.
@@ -590,6 +629,63 @@ class CloudBackup(
         store.clear()
         events.record(CloudEvent.RESET)
         log("cloud: phone reset")
+    }
+
+    /** The contacts for sharing (B3d, E-B3d-4), as the settings show them; no network. */
+    val contacts: Flow<List<Contact>> get() = identity.contacts()
+
+    /**
+     * "Teilen" opened (B3d-1): brings this device's entry in the device log, the own bundle and the
+     * bundles of the contacts up to date. Errors show like those of any step.
+     */
+    fun openSharing(): Job = work(CloudStep.SHARING, clearNotes = false) {
+        if (!store.enabled() || store.lesen() == null) return@work
+        busy("Teilen vorbereiten …")
+        val server = connect()
+        server.withSession { session ->
+            identity.refresh(server, session)
+            identity.refreshContacts(server, session)
+        }
+    }
+
+    /**
+     * A scanned (or, in the debug build, pasted) contact code under [name] (E-B3-3, E-B3d-4).
+     *
+     * KRITISCH: A code whose bundle on the server does not match is refused and nothing is stored;
+     * a known contact with another fingerprint is replaced with a warning, since the new scan was
+     * made in person.
+     */
+    fun addContact(code: String, name: String): Job = work(CloudStep.ADD_CONTACT) {
+        if (!store.enabled() || store.lesen() == null) return@work
+        busy("Kontakt prüfen …")
+        val server = connect()
+        val result = server.withSession { identity.addContact(server, it, code, name) }
+        val shown = name.trim().take(CloudIdentity.MAX_NAME)
+        note(
+            when (result) {
+                is Kontakte.Hinzugefuegt.Neu -> "„$shown“ ist als Kontakt gespeichert."
+                is Kontakte.Hinzugefuegt.Bekannt -> "„$shown“ war schon gespeichert; der Schlüssel ist aktuell."
+                is Kontakte.Hinzugefuegt.Ersetzt ->
+                    "Achtung: Für „$shown“ war ein anderer Schlüssel gespeichert. Der neue Scan gilt jetzt. Hat die Person " +
+                        "ihr Konto nicht neu eingerichtet, bitte nichts mit ihr teilen und nachfragen."
+            },
+        )
+    }
+
+    /** Removes a contact from this phone; nothing on the server changes. */
+    fun deleteContact(account: String): Job = work(CloudStep.DELETE_CONTACT) {
+        identity.deleteContact(account)
+    }
+
+    /** [CloudIdentity.lockThisDevice] for [signOut]; false = not written (not unlocked, or failed). */
+    private suspend fun lockInLog(server: CloudServer, session: Sitzung): Boolean = try {
+        identity.lockThisDevice(server, session)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        if (e is AnmeldungAbgelehnt || e is KontoNichtFreigegeben) throw e
+        log("cloud: sign-out, not locked in the device log (${CloudErrors.logDetail(e)})")
+        false
     }
 
     /**
@@ -680,6 +776,9 @@ class CloudBackup(
         if (result !is Eingerichtet.Vorhanden || result.freigeschaltet) store.setUnlocked(true)
         events.record(CloudEvent.SET_UP, mapOf("art" to SetupKind.of(result)))
         log("cloud: set up (${result::class.simpleName})")
+        // Sharing (B3d-1): this device into the device log, the own bundle onto the server.
+        busy("Für Teilen einrichten …")
+        identity.afterSetUp(server, session)
         // The prompts of the setup ("Bitte den Wiederherstellungsschlüssel eingeben", "passt nicht")
         // are answered now; left standing they read as if the key were still missing.
         state.update { it.copy(notes = emptyList()) }
@@ -699,45 +798,45 @@ class CloudBackup(
             // this one would then overwrite it with its own final phase: the question would be
             // gone, and the next step would wait for an answer for ever.
             try {
-                var error: String? = null
-                var invitation: Invitation? = null
-                try {
-                    block()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    // A withdrawn approval (backend ID7) ends the session like a rejection: renewing
-                    // fails until the operator lets the account in again and the person signs in.
-                    if (e is AnmeldungAbgelehnt || e is KontoNichtFreigegeben) {
-                        store.forgetSession()
-                        // KRITISCH: without a session the hourly backup stops for good; the person
-                        // must learn it at once, not only from the notice after 3 days (A-13).
-                        if (step != CloudStep.SIGN_IN) notices.signInAgain()
-                    }
-                    // Only on the server's list can the account use the backup (Anf. 7.28 PS16).
-                    if (e is KontoNichtFreigegeben) invitation = Invitation(e.kennung)
-                    error = CloudErrors.describe(e)
-                    events.record(CloudEvent.FAILED, CloudErrors.failure(step, e), e)
-                    log("cloud: failed (${CloudErrors.logDetail(e)})")
-                } finally {
-                    questions.forEach { it.close() }
-                    shown = null
-                }
-                heardFromServer()
-                val phase = runCatching { current() }.getOrElse { e ->
-                    if (error == null) error = CloudErrors.describe(e)
-                    // Even the switch may be unreadable here; the app must not crash over the backup.
-                    if (runCatching { store.enabled() }.getOrDefault(false)) CloudPhase.NotSetUp else CloudPhase.Off
-                }
-                val deletion = runCatching { store.deletion() }.getOrNull()
-                state.update { it.copy(phase = phase, error = error, deletion = deletion, invitation = invitation) }
-                // KRITISCH: The hourly backup runs only while it may (switched on, set up, unlocked,
-                // backed up by hand once); switching off and resetting stop it.
-                if (phase is CloudPhase.Ready && phase.automatic) schedule.start()
+                // KRITISCH: A comparison of the shared reminders ends first (it takes seconds): a
+                // sign-out must not meet one that renews and stores the session it deletes.
+                line.withLock { run(step, block) }
             } finally {
                 running.unlock()
             }
         }
+    }
+
+    /** One step with its end: error, phase, hourly backup. */
+    private suspend fun run(step: CloudStep, block: suspend () -> Unit) {
+        var error: String? = null
+        var invitation: Invitation? = null
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            endSession(step, e)
+            // Only on the server's list can the account use the backup (Anf. 7.28 PS16).
+            if (e is KontoNichtFreigegeben) invitation = Invitation(e.kennung)
+            error = CloudErrors.describe(e)
+            events.record(CloudEvent.FAILED, CloudErrors.failure(step, e), e)
+            log("cloud: failed (${CloudErrors.logDetail(e)})")
+        } finally {
+            questions.forEach { it.close() }
+            shown = null
+        }
+        heardFromServer()
+        val phase = runCatching { current() }.getOrElse { e ->
+            if (error == null) error = CloudErrors.describe(e)
+            // Even the switch may be unreadable here; the app must not crash over the backup.
+            if (runCatching { store.enabled() }.getOrDefault(false)) CloudPhase.NotSetUp else CloudPhase.Off
+        }
+        val deletion = runCatching { store.deletion() }.getOrNull()
+        state.update { it.copy(phase = phase, error = error, deletion = deletion, invitation = invitation) }
+        // KRITISCH: The hourly backup runs only while it may (switched on, set up, unlocked,
+        // backed up by hand once); switching off and resetting stop it.
+        if (phase is CloudPhase.Ready && phase.automatic) schedule.start()
     }
 
     /** Where things stand on this device, without network. */
@@ -754,6 +853,7 @@ class CloudBackup(
             store.lastBackup(session.kontoId)?.let(Instant::ofEpochSecond),
             paused = backupState(session.kontoId).laden()?.abgelehnt == true,
             braked = store.braked(),
+            logMismatch = store.deviceLogMismatch(),
         )
     }
 

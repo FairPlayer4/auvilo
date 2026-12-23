@@ -53,6 +53,7 @@ import com.avlreminder.core.rules.Evidence
 import com.avlreminder.core.rules.Prep
 import com.avlreminder.core.rules.ProofCheck
 import com.avlreminder.ui.Format
+import com.avlreminder.ui.OTHER_PERSON
 import com.avlreminder.ui.TextKeyboard
 import com.avlreminder.ui.theme.Avl
 import java.time.Instant
@@ -101,6 +102,8 @@ fun AlarmContent(
     onStart: () -> Unit = {},
     onStillOn: () -> Unit = {},
     onAbort: () -> Unit = {},
+    /** With whom the reminder is shared, for "von Anna abgehakt". */
+    partner: String? = null,
 ) {
     val c = Avl.colors
     var view by remember { mutableStateOf(View.MAIN) }
@@ -174,7 +177,7 @@ fun AlarmContent(
                         val left = ui.minimumsLeft?.let { " · noch ${it}× diese Woche" } ?: ""
                         InfoCard("Minimum$left", min)
                     }
-                    if (checklist) Checklist(r.checklist, ui.done, ::check)
+                    if (checklist) Checklist(r.checklist, ui.done, ui.doneByOther, partner, ::check)
                     Spacer(Modifier.height(24.dp))
                     // Into the session right away (D1), also before it is due (7.20 V2).
                     if (ui.canStart) {
@@ -279,9 +282,9 @@ fun AlarmContent(
     }
 }
 
-/** Done items ticked, open ones as buttons; each can be done on its own. */
+/** Done items ticked, open ones as buttons; each can be done on its own. [byOther]: ticked by [partner]. */
 @Composable
-private fun Checklist(items: List<ChecklistItem>, done: Set<Long>, onCheck: (ChecklistItem) -> Unit) {
+private fun Checklist(items: List<ChecklistItem>, done: Set<Long>, byOther: Set<Long>, partner: String?, onCheck: (ChecklistItem) -> Unit) {
     val c = Avl.colors
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(14.dp)) {
         Text("Checkliste · ${items.count { it.id in done }} von ${items.size}", color = c.muted, fontSize = 13.sp)
@@ -290,7 +293,10 @@ private fun Checklist(items: List<ChecklistItem>, done: Set<Long>, onCheck: (Che
             if (item.id in done) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).testTag("done${item.id}")) {
                     Text("✓", Modifier.padding(end = 10.dp), color = c.muted, fontSize = 17.sp)
-                    Text(item.title, color = c.muted, fontSize = 17.sp)
+                    Column {
+                        Text(item.title, color = c.muted, fontSize = 17.sp)
+                        if (item.id in byOther) Text("von ${partner ?: OTHER_PERSON} abgehakt", color = c.muted, fontSize = 13.sp)
+                    }
                 }
             } else {
                 Row(

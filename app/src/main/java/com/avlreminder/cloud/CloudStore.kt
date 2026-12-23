@@ -42,6 +42,8 @@ class CloudStore(private val context: Context) : SitzungsAblage {
     private val brakedKey = booleanPreferencesKey("braked")
     private val deletionKey = longPreferencesKey("deletionUnix")
     private val deletionCheckedKey = longPreferencesKey("deletionCheckedUnix")
+    private val identityCheckedKey = longPreferencesKey("identityCheckedUnix")
+    private val logMismatchKey = intPreferencesKey("deviceLogMismatch")
 
     private suspend fun prefs() = context.backendStore.data.first()
 
@@ -148,6 +150,22 @@ class CloudStore(private val context: Context) : SitzungsAblage {
         context.backendStore.edit {
             if (at == null) it.remove(deletionKey) else it[deletionKey] = at.epochSecond
             it[deletionCheckedKey] = checked.epochSecond
+        }
+    }
+
+    /** When this device last brought its entry in the device log and its bundle up to date (B3d); null = never. */
+    suspend fun identityChecked(): Instant? = prefs()[identityCheckedKey]?.let(Instant::ofEpochSecond)
+
+    /**
+     * How many devices the server list and the device log disagreed on at the last check
+     * (E-B3-2); 0 = none.
+     */
+    suspend fun deviceLogMismatch(): Int = prefs()[logMismatchKey] ?: 0
+
+    suspend fun setIdentityChecked(at: Instant, mismatch: Int) {
+        context.backendStore.edit {
+            it[identityCheckedKey] = at.epochSecond
+            if (mismatch == 0) it.remove(logMismatchKey) else it[logMismatchKey] = mismatch
         }
     }
 
