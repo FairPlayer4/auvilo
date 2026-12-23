@@ -285,11 +285,8 @@ class CloudShares(
             val agreed = base ?: Shared.sent(known ?: Shared.beginning(local), ShareCodec.changes(own.flatMap { it.inhalt.aenderungenList }, local.state))
             val operations = ShareCodec.operations(Shared.changes(agreed, local), course.inhalt) { list, id -> shares.entfernen(course, list, id) }
             for (o in operations) shares.aendern(row.share, o, partner)
-            if (operations.isNotEmpty()) {
-                // Right away, so that what is taken back before the end is noticed as something to send.
-                dao.sent(row.id, ShareCodec.write(local.state))
-                course = shares.oeffnen(row.share, partner).checked()
-            }
+            if (operations.isNotEmpty()) course = shares.oeffnen(row.share, partner).checked()
+            // KRITISCH: what is taken back from here on is compared with what was just sent.
             base = local.state
 
             val last = course.end()

@@ -365,7 +365,7 @@ MUTANTS = [
            ("app:com.avlreminder.cloud.CloudSharesTest",)),
     Mutant("M64", "Teilen: Gesendetes gilt erst nach dem Übernehmen als gesendet (Review-Lauf 8)",
            APP + "cloud/CloudShares.kt",
-           "                dao.sent(row.id, ShareCodec.write(local.state))\n",
+           "            base = local.state\n",
            "",
            ("app:com.avlreminder.cloud.CloudSharesTest",)),
     Mutant("M65", "Teilen: Die andere Person hat ihr Konto gelöscht, und niemand merkt es (Review-Lauf 8)",

@@ -95,10 +95,6 @@ interface ShareDao {
     @Update
     suspend fun update(share: ShareEntity)
 
-    /** What was sent; the rest of the row stays as it is now. */
-    @Query("UPDATE share SET base = :base WHERE id = :id AND state = 'ACTIVE'")
-    suspend fun sent(id: Long, base: String)
-
     /**
      * After a restored backup the log is read up to [number]: from here on own operations count as
      * sent again. Nothing is taken over yet, so the row stays `incomplete`.
