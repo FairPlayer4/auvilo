@@ -1541,11 +1541,14 @@ Umgesetzt ist noch nichts.
   Tag zählt als *Minimum*, wenn eines festgelegt und erreicht ist (z. B. 3 Mal), sonst als
   verpasst.
 - TZ8 **Anzeige:** Stand und Luft stehen immer dabei („2 von 5 · noch 30 min Luft“).
-- **Im Entwurf zu klären:** Auslassen für ein Mal oder den ganzen Tag; Zählung für Serie und
-  Wochenziel; Zurücknehmen (7.31) rechnet die Zeiten neu; ob ein Schieben, das ein Mal
-  kostet, gegen das Verschiebe-Limit zählt; was passiert, wenn das Ziel schon beim Anlegen
-  oder am ersten Tag nicht mehr in die erlaubten Zeiten passt; Notaus; Nachweis pro Mal;
-  Zusammenspiel mit Sitzung, Checkliste, Teilen und Uhr.
+- TZ9 **Auslassen** gilt für ein Mal, nicht für den Tag: Das Ziel ist oft noch zu schaffen,
+  auch wenn ein Zeitfenster leer bleibt (Kevin, 2026-12-24). Schieben und Auslassen sind fast
+  dasselbe; kostet es ein Mal, zählt es gegen das Verschiebe-Limit. Dazu ein Knopf *Heute
+  nicht mehr* (Vorschlag, F3).
+- TZ10 **Erfolg des Tages** ab dem Minimum. Serie und Woche: Vorschlag F1.
+- TZ11 **Fehlschlag** ist normal, auch am ersten Tag. Nach mehreren fragt die App nach dem Grund
+  und ob das Ziel realistisch ist. Nachholen am nächsten Tag: Vorschlag F4, nicht anbieten.
+- **Entwurf** mit den offenen Fragen F1–F5: am Ende von [design.md](design.md).
 
 ## 8. Zielplattform und Technik
 
@@ -1632,6 +1635,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-24 | **Tagesziel, Antworten zum Entwurf** (7.37; Kevin: „Auslassen gilt für ein Mal, es ist oft durchaus möglich das Tagesziel noch zu erreichen auch wenn ein Zeitfenster ganz leer bleibt.“): Ein Tag ist ab dem Minimum ein Erfolg; ein Schieben oder Auslassen, das ein Mal kostet, zählt gegen das Verschiebe-Limit; ein verfehltes Ziel ist ein normaler Fehlschlag, nach mehreren fragt die App nach; mit den übrigen Funktionen „ganz normal“. Der Entwurf steht in design.md, die Vorschläge F1–F5 darin sind noch nicht bestätigt |
 | 2026-12-24 | **Tagesziel als neuer Takt** (7.37; Kevin: „Ich möchte einen Reminder der mir hilft eine gewisse Aktion mindestens X Mal an einem Tag durchzuführen. Mit Mindestabstand und Ruhephasen.“, zu den vier Fragen: „deine Empfehlungen zu den Fragen passen so“): mehrere erlaubte Zeiträume pro Tag, am Wochenende eigene; zu früh gemacht fragt nach, sperrt aber nicht; ist das Ziel nicht mehr erreichbar, erinnert die App weiter, der Tag zählt als *Minimum* oder verpasst; richtiger Alarm bei 30 min Restluft, einstellbar. Nur festgehalten, Version offen |
 | 2026-12-24 | **V1.4a3 Checkliste als Vorrat gebaut, Fragen F1–F6 wie empfohlen** (Kevin: „Ja, so bauen“): Ziel-Dauer Pflicht; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung; Punkt außerhalb einer Sitzung fertig, Termin bleibt offen; leere Liste schließt den Termin neutral und der Reminder ruht; auf der Uhr nur Vorschlag und aktueller Punkt; Vorrat noch nicht teilbar. Beim Bauen festgelegt (Claude): nur mit wiederkehrendem Takt; höchstens 20 offene und 200 Punkte insgesamt; Haken aus früheren Runden zählen nicht; *Später* an einer Zusage zählt als Verschieben; die Zusage klingelt auch bei erreichtem Wochenziel; Nachfrage genau zur Ziel-Dauer; Arbeitszeit höchstens bis zur maximalen Dauer; nach *Punkt fertig* geht es mit dem nächsten gewählten weiter; fertige Punkte lassen sich wieder öffnen (7.13 C10, design.md 8.1) |
 | 2026-12-24 | **Mutations-Suite schneller und schlanker** (Kevin: „Gehe das Thema offen an, einerseits werden wahrscheinlich nicht alle Fälle gebraucht und andererseits kann man eventuell die Ausführung beschleunigen.“; zur Streichliste: „Die offenen Punkte kannst du auch umsetzen.“): 4 bis 5 min statt gut 1 Stunde (design.md 14). Gestrichen: M11 (Test wiederholt nur die Zahl), M12 (wirkt nur exakt um 06:00:00,000), M15 (`DocQuoteTest` ist selbst der Textvergleich). Die Tests dazu bleiben. M31 war kurz mit gestrichen und ist wieder drin (Kevin: „M31 aufnehmen“): Er trifft dieselbe Zeile wie M30, aber die andere Hälfte der Bedingung (kein X-Wing unter Android 17). |
@@ -1789,8 +1793,8 @@ Was schon umgesetzt ist, steht in 10.1.
    - Möglicher Kandidat: Geschäfts-Trigger für die Einkaufsliste (7.23 E2), braucht GPS
      für fremde Orte (7.30); dazu Geschäftstyp pro Artikel und Abhaken auf der Uhr (E3).
      Nicht festgelegt.
-   - Kandidat zum Vorziehen: **Tagesziel** (7.37), eigene Etappe mit neuem Takt und
-     Migration, unabhängig von V1.4b. Vorher V1.4a3 installieren und testen.
+   - Vorschlag zum Vorziehen: **Tagesziel** (7.37) als V1.4a4, Entwurf in design.md,
+     unabhängig von V1.4b. Vorher V1.4a3 installieren und testen.
 5. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
    - Kandidat zum Vorziehen: **Schnellerinnerung** (7.35 SR1–SR6), klein und rein
      lokal; die Cloud-KI (SR7) erst mit Backend-Etappe B5.

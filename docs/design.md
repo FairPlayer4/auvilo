@@ -1330,6 +1330,165 @@ derselbe Vertragstest prüft wie den Server), `TrustRuleTest`, `ShareCodecTest`,
 `MigrationTest`; Mutanten M34–M67, M73–M98. Gerätetests: geraetetest.md K50–K55. Offen **[P]**: Abgleich im
 Tiefschlaf, Teilen mit X-Wing zwischen zwei Handys.
 
+## Entwurf Tagesziel (Vorschlag: V1.4a4, vor den Abläufen)
+
+> Grundlage: anforderungen.md 7.37 TZ1–TZ8 und Kevins Antworten vom 2026-12-24. Mit **[F…]**
+> markiert ist, was Kevin noch bestätigt (Liste am Ende). **[P]** = am Gerät prüfen.
+
+### Grundidee
+Ein Termin (`Occurrence`) ist **ein Mal**, nicht ein Tag. Weiter ist pro Reminder höchstens
+einer offen; nach dem Erledigen legt die Engine den nächsten an. Der Stand des Tages wird aus
+den erledigten Terminen gezählt, nicht gespeichert. So bleiben Zurücknehmen, Nachweis,
+Statistik und Verlauf, wie sie sind. Geplant wird nur das nächste Mal, die späteren
+verschieben sich von selbst.
+
+### Takt
+`Schedule.DayGoal(count, minimum, gapMinutes, windows, weekend, warnMinutes)`
+
+| Feld | Bedeutung | Grenzen |
+|---|---|---|
+| `count` | Ziel pro Tag | 2 bis 12 |
+| `minimum` | ab so vielen Malen zählt der Tag; leer = nur das Ziel zählt | 1 bis `count` |
+| `gapMinutes` | Mindestabstand | 15 min bis 12 h |
+| `windows` | erlaubte Zeiten, 1 bis 4 Zeiträume, aufsteigend, ohne Überschneidung | innerhalb eines Tages, nicht über Mitternacht |
+| `weekend` | eigene Zeiten Sa–So; leer = wie Mo–Fr | wie `windows` |
+| `warnMinutes` | Alarm so lange vor *spätestens* | 5 bis 120, Standard 30 |
+
+Gilt jeden Tag; einzelne Wochentage erst, wenn Kevin sie braucht. Das Formular schlägt als
+Minimum gut die Hälfte vor (bei 5 Mal: 3), abschaltbar **[F1]**. Passt das Ziel nicht in die
+Zeiten, sagt das Speichern, wie viele Male gehen; gibt es von Anfang an keine Luft, steht ein
+Hinweis im Formular.
+
+### Rechnen (`DayGoals` in `:core`)
+- **frühestens** = letztes erledigtes Mal + Abstand (auch von gestern), in einer Ruhephase
+  deren Ende.
+- **möglich** = wie viele Male ab einem Zeitpunkt noch gehen: ab da so früh wie möglich
+  durchzählen, über die Ruhephasen hinweg.
+- **spätestens** für die noch fehlenden Male: vom Ende des letzten Zeitraums je einen Abstand
+  zurück; landet das in einer Ruhephase, gilt deren Beginn.
+- Beides passt zusammen: Bis *spätestens* sind genau so viele Male möglich wie nötig, danach
+  weniger. Vorab durchgespielt mit 20 000 zufälligen Tagesplänen ohne Abweichung; der Test
+  kommt als `DayGoalsTest` in den Core.
+
+| 5 Mal, 3 h Abstand | 1. Mal | 2. | 3. | 4. | 5. |
+|---|---|---|---|---|---|
+| spätestens bei 7–22 Uhr | 10:00 | 13:00 | 16:00 | 19:00 | 22:00 |
+| spätestens bei 7–12 und 14–22 Uhr | 9:00 | 12:00 | 16:00 | 19:00 | 22:00 |
+
+In 7–22 Uhr passen sechs Male. Ein Mal darf also ganz ausfallen, und das Ziel ist noch zu
+schaffen.
+
+### Verlauf eines Mals
+1. **Hinweis** ab *frühestens*: stille Benachrichtigung ohne Runden, „2 von 5 · spätestens
+   16:00“. Dort steht die Uhrzeit, weil „noch 30 min“ stehen bliebe und veraltet.
+2. **Alarm** ab *spätestens* − `warnMinutes`: Runden wie sonst, Strenge und „Nicht stören“ wie
+   eingestellt.
+3. **Ohne Reaktion bis *spätestens*** ist ein Mal verloren, der Tag aber nicht: Die App
+   rechnet mit den noch möglichen Malen weiter („heute noch höchstens 4“) und ist wieder
+   still bis zur nächsten Warnzeit. So klingelt es nie den ganzen Tag durch.
+4. **Ruhephase:** Der Hinweis verschwindet und kommt am Ende der Ruhephase wieder.
+5. **Tagesende** ist das Ende des letzten Zeitraums, nicht die Tagesgrenze. Ist dann noch ein
+   Mal offen, endet es als *verpasst*, höchstens eins pro Tag, egal wie viele fehlen.
+6. **Ziel erreicht:** Ruhe bis morgen. Weitere Male über *Jetzt gemacht* zählen mit („6 von 5“).
+
+Technisch passt das auf Vorhandenes: `AlarmViews.strictness` liefert heute schon *still, ohne
+Runden* (Wochenziel erreicht); `Scheduler.plan` setzt dann den nächsten Alarm auf die Warnzeit
+statt auf das Tagesende. `missedAt` bekommt das Ende des letzten Zeitraums.
+
+### Knöpfe
+- **Erledigt**, mit Nachweis wie eingestellt.
+- **Später** (10 min) und **Schieben …** (+30 min, +1 h, *Dieses Mal auslassen*, Uhrzeit
+  wählen). *Dieses Mal auslassen* schiebt um einen vollen Abstand. Schieben und Auslassen sind
+  damit **eine** Aktion mit einem Konto, wie von Kevin vermutet; einen eigenen Eintrag
+  *ausgelassen* gibt es für ein einzelnes Mal nicht **[F2]**.
+- **Ein Konto:** Kostet die neue Zeit kein Mal, ist sie frei. Kostet sie eins, steht es am
+  Knopf („dann nur noch 4 möglich“) und zählt gegen das Verschiebe-Limit (Kevin). Das gilt
+  auch für *Später*. „Pro Termin“ heißt hier **pro Tag**, Woche und Monat bleiben. Ist das
+  Limit erreicht, sind nur die Zeiten gesperrt, die ein Mal kosten.
+- **Heute nicht mehr** **[F3]**: beendet den Tag, mit Grund wie *Auslassen* sonst, und lässt
+  sich zurücknehmen. War das Minimum schon erreicht, ist der Tag geschafft. Sonst ist er kein
+  Erfolg, bricht aber die Serie nicht (wie *Auslassen* bei anderen Remindern). Für die Frage
+  „Passt das Ziel noch?“ zählt er als nicht geschafft, damit der Knopf kein Schlupfloch wird.
+- **Jetzt gemacht** auf *Heute*, jederzeit. Vor *frühestens* fragt die App nach („erst 2 h
+  her, trotzdem zählen?“). Ein Mal zählt für den Kalendertag, an dem es gemacht wurde, auch in
+  einer Ruhephase oder nach dem Tagesende.
+
+### Serie und Woche **[F1]**
+- **Ein Tag zählt** ab dem Minimum, wie von Kevin vorgeschlagen. Verlauf und Statistik
+  unterscheiden *Ziel* und *Minimum*.
+- **Serie in Tagen**, wie bei täglichen Remindern, mit einem Joker pro Woche. Nicht geschafft
+  = ein Verpasser. Der Tag des Anlegens zählt nur, wenn er gelingt: Abends angelegt soll die
+  Serie nicht mit einem Verpasser beginnen.
+- **Kein eigenes Wochenziel.** Es ist dafür da, sich Tage auszusuchen; das Tagesziel gilt jeden
+  Tag. Zwei Ziele übereinander hätten auch zwei Regeln für *knapp*. Stattdessen zeigt die App
+  „diese Woche 4 von 7 Tagen geschafft“. Kommt später der Wunsch, zählt es Tage.
+- **Alte Tage bleiben, wie sie waren:** Jeder Termin merkt sich Ziel und Minimum seines Tages.
+  Sonst würde ein gesenktes Ziel frühere Fehlschläge nachträglich zu Erfolgen machen.
+- **Notaus:** wie sonst. Läuft er am Tagesende noch und begann vor dem offenen Mal, ist der Tag
+  neutral, wenn er nicht schon geschafft ist.
+
+### Wenn es nicht klappt **[F4]**
+- **Nichts nachholen.** Von „morgen dafür mehr“ rate ich ab: Bei Creme, Tropfen oder Dehnen
+  bringt das Doppelte am nächsten Tag wenig oder schadet, und nach einem schwachen Tag wäre
+  der nächste noch schwerer. Jeder Tag beginnt bei 0. Ein einzelner Fehlschlag wird nur
+  gezeigt, nicht kommentiert.
+- **Frage nach mehreren Fehlschlägen:** Waren 3 der letzten 7 abgeschlossenen Tage nicht
+  geschafft, zeigt *Heute* eine Karte: „Meist schaffst du 3 von 5. Woran liegt es?“ Jede
+  Antwort führt zu einer passenden Änderung:
+
+  | Antwort | Vorschlag |
+  |---|---|
+  | *Ziel ist zu hoch* | Ziel auf den üblichen Wert (Median der letzten 7 Tage) |
+  | *Keine Zeit gehabt* | erlaubte Zeiten erweitern, Formular an der Stelle |
+  | *Nicht bemerkt* | früher warnen (doppelte Vorlaufzeit) oder eine Stufe strenger |
+  | *Passt so* | nichts ändern |
+
+  Danach 14 Tage Ruhe (`hintQuietUntil`, wie beim Hinweis zu *Später*, 10.2). Die Karte
+  ersetzt bei diesem Takt den *Später*-Hinweis und die Blocker-Nachfrage (9.3).
+
+### Zusammenspiel **[F5]**
+| Mit | Erste Fassung | Grund |
+|---|---|---|
+| Nachweis | ja, pro Mal | nichts Besonderes |
+| Checkliste | ja, ein Punkt pro Mal wie *mehrmals täglich* (8.) | gleiche Regel wie dort |
+| Uhr | ja, über die gespiegelte Benachrichtigung | die Watch-App zeigt bisher nur Sitzungen |
+| Schnittstelle für Claude | ja, Takt `daygoal` | klein |
+| Zurücknehmen | ja, die Zeiten werden neu berechnet | vorhanden |
+| Sitzung, Vorrat | **später** | Abstand ab Start oder Ende? Wie viel Dauer ist bei *spätestens* einzurechnen? |
+| Teilen | **nicht** | „5 Mal zusammen“ oder „jeder 5 Mal“? Zwei Handys zählen außerdem unabhängig, die Termine hätten keinen gemeinsamen Namen (18.1) |
+| Ankunft, Vorab-Reminder, Wochenziel | nicht | widerspricht dem Takt oder ist doppelt |
+
+Das Formular blendet aus, was nicht geht; `Validation` prüft es noch einmal.
+
+### Anzeige
+- *Heute*: ein Eintrag pro Tagesziel, „2 von 5 · noch 45 min Luft“, vor *frühestens*
+  „nächstes ab 15:30“; dazu *Jetzt gemacht*. Übersicht morgens und abends mit einer Zeile.
+- Formular: Takt *Tagesziel* mit einer Vorschau, z. B. „erstes Mal 7:00 bis 10:00, letztes
+  spätestens 22:00“.
+
+### Daten
+Schema 17, nur neue Spalten: am Reminder Ziel, Minimum, Abstand, Vorlauf und die Zeiträume (als
+Text), am Termin Ziel und Minimum seines Tages. `ScheduleType.DAY_GOAL`, `Termin` bleibt leer.
+
+### Schritte und Tests
+1. Core: `DayGoals`, `Validation`, `Stats`. `DayGoalsTest` mit den Tabellen oben, zufälligen
+   Tagesplänen gegen Durchzählen, Zeitumstellung und Tageswechsel.
+2. Engine: Planen, Runden, Schieben mit Kosten, Tagesende, Zurücknehmen, Handy war aus.
+   `DayGoalEngineTest`, dazu gegen Room (`RepositoryCases`).
+3. Schema 17 mit `MigrationTest`, Schnittstelle, Formular, *Heute*, Alarm.
+4. Karte „Passt das Ziel noch?“.
+
+Knöpfe mit Doppeltipp-Test und Test durch die echte Alarm-Activity und den Receiver, Mutanten ab
+M115, Gerätetests ab K61. **[P]** Der stille Hinweis verschwindet in der Ruhephase und kommt
+wieder, auch im Doze; der Wechsel von still zu Alarm ist pünktlich.
+
+### Fragen an Kevin
+- **F1** Minimum mit gut der Hälfte vorbelegt, Serie in Tagen, kein eigenes Wochenziel?
+- **F2** *Dieses Mal auslassen* als Schieben um einen Abstand, ohne eigenen Eintrag?
+- **F3** *Heute nicht mehr*: Serie hält, Tag zählt nicht als Erfolg?
+- **F4** Nichts nachholen, Frage ab 3 von 7 Tagen?
+- **F5** Erste Fassung ohne Sitzung, Vorrat und Teilen?
+
 ## Entwurf V1.4b – Abläufe (Skizze)
 
 > Grundlage: anforderungen.md 7.12 A1–A7; dazu aus 7.3/7.4 *ein Vollbild zur Zeit, +1

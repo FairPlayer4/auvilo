@@ -142,7 +142,7 @@ für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapsho
     ausgewertet), später verschlüsselt. Nur festgehalten; Stufe 1 (Vorschläge per E-Mail
     mit Vorschau) geht ohne Backend ([rueckmeldung-entwurf.md](rueckmeldung-entwurf.md)).
 11. **Tagesziel** (Anf. 7.37, 2026-12-24): mindestens X Mal am Tag mit Mindestabstand und
-    Ruhephasen. Nur festgehalten; Entwurf und Version offen, ließe sich vor V1.4b ziehen.
+    Ruhephasen. Entwurf in design.md, Fragen F1–F5 offen; Vorschlag: als V1.4a4 vor V1.4b.
 
 ## Beobachtungen aus der echten Nutzung
 - 2026-11-28, Kevin: „Sitzung hat gut funktioniert“ (Watch-App V1.4a im Alltag).
