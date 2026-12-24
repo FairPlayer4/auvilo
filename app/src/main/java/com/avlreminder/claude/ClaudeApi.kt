@@ -5,6 +5,7 @@ import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.Stats
 import com.avlreminder.core.usecases.Entry
 import com.avlreminder.core.usecases.Overview
@@ -32,6 +33,8 @@ class ClaudeApi(private val access: Access) {
         suspend fun reminders(): List<Reminder>
         suspend fun openOccurrences(): List<Occurrence>
         suspend fun resolvedOccurrences(): List<Occurrence>
+        /** Shared with another person right now (design.md 18). */
+        suspend fun shared(reminderId: Long): Boolean
         fun now(): Instant
         val zone: ZoneId
     }
@@ -86,17 +89,22 @@ class ClaudeApi(private val access: Access) {
         val resolved = access.resolvedOccurrences().filter { it.reminderId == id }
         val stats = Stats.of(r, resolved, access.now(), access.zone)
         val (blockers, prep) = access.withEngine { it.blockers(id) to it.prep(id) }
+        val stock = access.withEngine { it.stock(id) }
         return ok().put("reminder", json.reminder(r))
             .put("next", access.openOccurrences().firstOrNull { it.reminderId == id }?.let(json::occurrence) ?: JSONObject.NULL)
             .put("recent", JSONArray(resolved.sortedByDescending { it.dueAt }.take(RECENT).map(json::occurrence)))
             .put("stats", JSONObject().put("week", json.counts(stats.week)).put("month", json.counts(stats.month)).put("total", json.counts(stats.total)))
             .put("streak", json.streak(stats.streak))
+            .put("stock", stock?.let(json::stock) ?: JSONObject.NULL)
             .put("blockers", JSONArray(blockers.map(json::blocker)))
             .put("prep", json.prep(prep))
     }
 
     private suspend fun today(): JSONObject {
         val today = Overview.today(all(), access.openOccurrences() + access.resolvedOccurrences(), access.now(), access.zone)
+        // The progress of the stocks (7.13 C10f), also of those that rest with an empty list.
+        val stocks = all().filter { it.isStock && it.active && it.archivedAt == null }
+            .mapNotNull { r -> access.withEngine { it.stock(r.id) }?.let { json.stock(it).put("reminderId", r.id).put("title", r.title) } }
         fun list(entries: List<Entry>) = JSONArray(entries.map { e -> json.occurrence(e.occurrence).put("title", e.reminder.title) })
         return ok()
             .put("dueNow", list(today.dueNow))
@@ -105,6 +113,7 @@ class ClaudeApi(private val access: Access) {
             .put("overdue", list(today.overdue))
             .put("waiting", list(today.waiting))
             .put("upcoming", list(today.upcoming))
+            .put("stocks", JSONArray(stocks))
     }
 
     private suspend fun history(days: Int): JSONObject {
@@ -133,6 +142,7 @@ class ClaudeApi(private val access: Access) {
                 all().firstOrNull { it.id == id } ?: throw Failure("Reminder $id nicht gefunden")
             }
             val reminder = json.reminder(data, base, isNew = id == 0L)
+            if (reminder.isStock && !base.isStock && id != 0L && access.shared(id)) throw Failure(Shared.STOCK)
             val prep = o.optJSONArray("prep")?.let { json.prep(it, id, access.now()) }.orEmpty()
             engine.save(reminder, prep)
         }

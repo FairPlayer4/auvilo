@@ -195,6 +195,8 @@ class MainActivity : ComponentActivity() {
             val introSeen by vm.introSeen.collectAsStateWithLifecycle()
             val dwell by vm.dwellMinutes.collectAsStateWithLifecycle()
             val itemsDone by vm.itemsDone.collectAsStateWithLifecycle()
+            val stocks by vm.stocks.collectAsStateWithLifecycle()
+            val work by vm.work.collectAsStateWithLifecycle()
             val reminderSort by vm.reminderSort.collectAsStateWithLifecycle()
             val overview by vm.overview.collectAsStateWithLifecycle()
             val suggestions by vm.suggestions.collectAsStateWithLifecycle()
@@ -226,6 +228,7 @@ class MainActivity : ComponentActivity() {
                             today, reminders.orEmpty(), openByReminder, history, proofs, theme, permissions, prep.orEmpty(), alert, dnd,
                             places = places.orEmpty(), formReady = reminders != null && prep != null && places != null,
                             appVersion = graph.appVersion, arrivalHint = !arrivalHintSeen, dwellMinutes = dwell, itemsDone = itemsDone,
+                            stocks = stocks, work = work,
                             reminderSort = reminderSort, suggestions = suggestions, shopping = shopping, overview = overview,
                             blockers = blockers, templates = templates, snoozeHints = snoozeHints,
                             claudeAccess = claudeAccess, cloud = cloud.takeIf { CloudConfig.configured() }, local = local,
@@ -318,6 +321,9 @@ class MainActivity : ComponentActivity() {
     private val actions = object : AppActions {
         override fun save(reminder: Reminder, prep: List<PrepAnswer>, onResult: (SaveResult) -> Unit) = vm.save(reminder, prep, onResult)
         override fun delete(reminderId: Long) = vm.delete(reminderId)
+        override fun addItem(reminderId: Long, title: String, onResult: (Boolean) -> Unit) = vm.addItem(reminderId, title, onResult)
+        override fun reopenItem(reminderId: Long, itemId: Long, onDone: () -> Unit) = vm.reopenItem(reminderId, itemId, onDone)
+        override fun keepWhole(reminderId: Long, itemId: Long) = vm.keepWhole(reminderId, itemId)
         override fun setActive(reminderId: Long, active: Boolean) = vm.setActive(reminderId, active)
         override fun setTheme(mode: ThemeMode) = vm.setTheme(mode)
         override fun setAlert(settings: AlertSettings) = vm.setAlert(settings)

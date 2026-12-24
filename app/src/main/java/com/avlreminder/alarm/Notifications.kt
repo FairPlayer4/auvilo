@@ -10,6 +10,7 @@ import android.app.PendingIntent
 import android.content.Context
 import com.avlreminder.R
 import com.avlreminder.graph
+import com.avlreminder.ui.StockTexts
 import com.avlreminder.core.model.ChecklistItem
 import com.avlreminder.core.usecases.AlarmView
 import com.avlreminder.core.usecases.Ring
@@ -31,6 +32,8 @@ data class AlarmInfo(
     val canStart: Boolean = false,
     /** A running session: the alarm is a check or its last reminder (D3, D5). */
     val session: SessionCheck? = null,
+    /** "Ich starte in … min" (7.13 C10c); then it takes the place of snoozing and "Erledigt" on the phone. */
+    val startLater: List<Int> = emptyList(),
 ) {
     /** KRITISCH: everything, for the intent of [AlarmService]; what is missing there is missing in its notifications. */
     fun toBundle(): Bundle = Bundle().apply {
@@ -41,11 +44,13 @@ data class AlarmInfo(
         putIntArray("snooze", snooze.toIntArray())
         nextItem?.let { putLong("itemId", it.id); putString("itemTitle", it.title) }
         putBoolean("canStart", canStart)
+        putIntArray("startLater", startLater.toIntArray())
         session?.let {
             putLong("sessionStart", it.startedAt.toEpochMilli())
             putBoolean("sessionFinal", it.final)
             putBoolean("sessionMinimum", it.minimum)
             putString("sessionSuggestion", it.suggestion.name)
+            putBoolean("sessionDone", it.done)
         }
     }
 
@@ -54,19 +59,21 @@ data class AlarmInfo(
 
         fun of(view: AlarmView, zone: ZoneId = ZoneId.systemDefault()): AlarmInfo {
             val reminder = view.reminder
-            val quick = view.quickDone
-            val session = view.session?.let { SessionCheck(it.startedAt, it.final, view.minimumAllowed, it.suggestion) }
+            val session = view.session?.let { SessionCheck(it.startedAt, it.final, view.minimumAllowed, it.suggestion, view.canComplete) }
+            // In a session whether "Fertig" is possible is said by SessionCheck.done; here only the proof counts.
+            val quick = if (session != null) view.withoutProof else view.quickDone
             // In a session the checklist is not ticked off from the notification; the answers come first.
             val nextItem = view.nextItem?.takeIf { session == null }
             return AlarmInfo(
                 occurrenceId = view.occurrence.id,
                 title = reminder.title,
-                text = session?.let { sessionText(it, zone) } ?: nextItem?.let { "Als Nächstes: ${it.title}" } ?: reminder.why ?: reminder.goal,
+                text = session?.let { sessionText(it, zone) } ?: StockTexts.start(view) ?: nextItem?.let { "Als Nächstes: ${it.title}" } ?: reminder.why ?: reminder.goal,
                 quickDone = quick,
                 snooze = if (session == null) view.snooze else emptyList(),
                 nextItem = nextItem?.takeIf { quick },
                 canStart = view.canStart,
                 session = session,
+                startLater = view.startLater,
             )
         }
 
@@ -78,12 +85,14 @@ data class AlarmInfo(
             snooze = bundle.getIntArray("snooze")?.toList().orEmpty(),
             nextItem = bundle.getString("itemTitle")?.let { ChecklistItem(bundle.getLong("itemId", -1), it) },
             canStart = bundle.getBoolean("canStart"),
+            startLater = bundle.getIntArray("startLater")?.toList().orEmpty(),
             session = if (bundle.containsKey("sessionStart")) {
                 SessionCheck(
                     Instant.ofEpochMilli(bundle.getLong("sessionStart")),
                     final = bundle.getBoolean("sessionFinal"),
                     minimum = bundle.getBoolean("sessionMinimum"),
                     suggestion = SessionAnswer.valueOf(bundle.getString("sessionSuggestion") ?: SessionAnswer.STILL_ON.name),
+                    done = bundle.getBoolean("sessionDone"),
                 )
             } else {
                 null
@@ -114,6 +123,8 @@ data class SessionCheck(
     /** "Teilschritt" is allowed. */
     val minimum: Boolean,
     val suggestion: SessionAnswer,
+    /** "Fertig" is possible; with a stock only from the goal duration on (7.13 C10i). */
+    val done: Boolean = true,
 )
 
 object Notifications {
@@ -242,6 +253,7 @@ object Notifications {
         data object Done : Button
         data class Item(val item: ChecklistItem) : Button
         data class Snooze(val minutes: Int) : Button
+        data class StartLater(val minutes: Int) : Button
         data object StillOn : Button
         data object SessionDone : Button
         data object Minimum : Button
@@ -253,13 +265,14 @@ object Notifications {
     /**
      * The buttons of [info]. A session check: *Noch dran* (not at the last reminder), the
      * suggested way to end it, *Abbruch* – on the watch all four. An alarm with a session:
-     * *Ich starte jetzt* first.
+     * *Ich starte jetzt* first, then *In 30 min* and *In 60 min* (7.13 C10c); the rest is in the
+     * alarm screen and on the watch.
      */
     fun buttons(info: AlarmInfo): Buttons {
         val session = info.session
         if (session != null) {
             // The answers and their order come from core (E18); without the screen none with a proof.
-            val answers = Sessions.quickAnswers(session.final, session.suggestion, session.minimum, info.quickDone)
+            val answers = Sessions.quickAnswers(session.final, session.suggestion, session.minimum, info.quickDone, session.done)
             val stillOn = Button.StillOn.takeIf { SessionAnswer.STILL_ON in answers }
             val ends = answers.mapNotNull {
                 when (it) {
@@ -275,7 +288,8 @@ object Notifications {
         }
         // A checklist is ticked off item by item; "Alles erledigt" is in the alarm screen.
         val done = info.nextItem?.let { Button.Item(it) } ?: Button.Done.takeIf { info.quickDone }
-        val all = listOfNotNull(Button.Start.takeIf { info.canStart }, done) + info.snooze.take(2).map { Button.Snooze(it) }
+        val later = info.startLater.takeIf { info.canStart }.orEmpty().map { Button.StartLater(it) }
+        val all = listOfNotNull(Button.Start.takeIf { info.canStart }) + later + listOfNotNull(done) + info.snooze.take(2).map { Button.Snooze(it) }
         return Buttons(phone = all.take(3), watch = all)
     }
 
@@ -284,6 +298,7 @@ object Notifications {
         Button.Done -> action(context, ActionReceiver.ACTION_DONE, "Erledigt", occurrenceId)
         is Button.Item -> Notification.Action.Builder(null, "✓ ${item.title}", ActionReceiver.check(context, occurrenceId, item.id)).build()
         is Button.Snooze -> Notification.Action.Builder(null, "+$minutes min", ActionReceiver.snooze(context, occurrenceId, minutes)).build()
+        is Button.StartLater -> Notification.Action.Builder(null, "In $minutes min", ActionReceiver.startLater(context, occurrenceId, minutes)).build()
         Button.StillOn -> action(context, ActionReceiver.ACTION_STILL_ON, "Noch dran", occurrenceId)
         Button.SessionDone -> action(context, ActionReceiver.ACTION_DONE, "Fertig", occurrenceId)
         Button.Minimum -> action(context, ActionReceiver.ACTION_MINIMUM, "Teilschritt", occurrenceId)

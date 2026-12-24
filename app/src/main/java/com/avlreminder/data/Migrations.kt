@@ -199,6 +199,28 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
     }
 }
 
+/**
+ * 15 → 16 (V1.4a3): a checklist as a stock for sessions with the work on its points (7.13 C10), and
+ * the promised start; as Room generates it (see schemas/…/16.json). Lists from before stay rounds.
+ */
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `reminder` ADD COLUMN `checklistKind` TEXT NOT NULL DEFAULT 'ROUND'")
+        db.execSQL("ALTER TABLE `reminder` ADD COLUMN `stockSince` INTEGER")
+        db.execSQL("ALTER TABLE `checklist_item` ADD COLUMN `keepWhole` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `occurrence` ADD COLUMN `picked` TEXT")
+        db.execSQL("ALTER TABLE `occurrence` ADD COLUMN `startPromised` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `item_work` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `occurrenceId` INTEGER NOT NULL, " +
+                "`itemId` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER, `note` TEXT, `noteAudio` TEXT, " +
+                "FOREIGN KEY(`occurrenceId`) REFERENCES `occurrence`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                "FOREIGN KEY(`itemId`) REFERENCES `checklist_item`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_item_work_occurrenceId` ON `item_work` (`occurrenceId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_item_work_itemId` ON `item_work` (`itemId`)")
+    }
+}
+
 /** The new tables of version 6, as Room generates them (see schemas/…/6.json). */
 private val CREATE_6 = listOf(
     "CREATE TABLE IF NOT EXISTS `blocker` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `reminderId` INTEGER NOT NULL, " +

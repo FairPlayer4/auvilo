@@ -279,6 +279,7 @@ class AppGraph(private val context: Context, watchLink: WatchLink) : ClaudeApi.A
     override suspend fun reminders(): List<Reminder> = repository.reminders()
     override suspend fun openOccurrences(): List<Occurrence> = repository.openOccurrences()
     override suspend fun resolvedOccurrences(): List<Occurrence> = repository.resolvedOccurrences()
+    override suspend fun shared(reminderId: Long): Boolean = shares.view.first().byReminder[reminderId]?.active == true
     override fun now(): Instant = clock.instant()
     override val zone: ZoneId get() = ZoneId.systemDefault()
 

@@ -12,6 +12,7 @@ import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.ports.AlarmPort
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.Evidence
+import com.avlreminder.core.rules.Stock
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.graph
 import com.avlreminder.system.Diag
@@ -103,9 +104,11 @@ class ActionReceiver : BroadcastReceiver() {
         val action = when (intent.action) {
             ACTION_DONE -> Action.Complete(minimumOnly = false)
             ACTION_MINIMUM -> Action.Complete(minimumOnly = true)
-            ACTION_START -> Action.Start
+            ACTION_START -> Action.Start()
             ACTION_STILL_ON -> Action.StillOn
             ACTION_ABORT -> Action.Abort
+            // The clock of the engine says when: like snoozing it counts from the tap.
+            ACTION_START_LATER -> Action.StartLater(Stock.startAt(context.graph.now(), intent.getIntExtra(EXTRA_MINUTES, Stock.START_LATER.first())))
             ACTION_SNOOZE -> Action.Snooze(Duration.ofMinutes(intent.getIntExtra(EXTRA_MINUTES, 10).toLong()))
             ACTION_CHECK -> Action.CheckItem(intent.getLongExtra(EXTRA_ITEM, -1), Evidence())
             else -> return
@@ -142,6 +145,8 @@ class ActionReceiver : BroadcastReceiver() {
         const val ACTION_REOPEN = "com.avlreminder.REOPEN"
         /** The session (Anf. 7.11): "Ich starte jetzt", "Noch dran", "Teilschritt", "Abbruch"; "Fertig" is [ACTION_DONE]. */
         const val ACTION_START = "com.avlreminder.START"
+        /** "Ich starte in 30 min" (7.13 C10c). */
+        const val ACTION_START_LATER = "com.avlreminder.START_LATER"
         const val ACTION_STILL_ON = "com.avlreminder.STILL_ON"
         const val ACTION_MINIMUM = "com.avlreminder.MINIMUM"
         const val ACTION_ABORT = "com.avlreminder.ABORT"
@@ -160,13 +165,19 @@ class ActionReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        /** One snooze button; the minutes are part of the data URI so two buttons stay apart. */
-        fun snooze(context: Context, occurrenceId: Long, minutes: Int): PendingIntent = PendingIntent.getBroadcast(
+        /** One snooze button. */
+        fun snooze(context: Context, occurrenceId: Long, minutes: Int) = inMinutes(context, ACTION_SNOOZE, "snooze", occurrenceId, minutes)
+
+        /** One button of the promised start. */
+        fun startLater(context: Context, occurrenceId: Long, minutes: Int) = inMinutes(context, ACTION_START_LATER, "start", occurrenceId, minutes)
+
+        /** The minutes are part of the data URI so two buttons stay apart. */
+        private fun inMinutes(context: Context, action: String, path: String, occurrenceId: Long, minutes: Int): PendingIntent = PendingIntent.getBroadcast(
             context,
             0,
             Intent(context, ActionReceiver::class.java)
-                .setAction(ACTION_SNOOZE)
-                .setData("avl://occurrence/$occurrenceId/snooze/$minutes".toUri())
+                .setAction(action)
+                .setData("avl://occurrence/$occurrenceId/$path/$minutes".toUri())
                 .putExtra(AndroidAlarmPort.EXTRA_OCCURRENCE, occurrenceId)
                 .putExtra(EXTRA_MINUTES, minutes),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

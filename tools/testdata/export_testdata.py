@@ -36,7 +36,7 @@ FILES = ["avlreminder.db", "avlreminder.db-wal", "avlreminder.db-shm"]
 
 # Texts with a meaning in the app (core: SkipReasons, Lifecycle, Proofs.READY_YES, Resolution).
 KEEP = {
-    "Wochenziel erreicht", "pausiert", "Zeitplan geändert", "verworfen", "Notaus",
+    "Wochenziel erreicht", "pausiert", "Zeitplan geändert", "verworfen", "Notaus", "Liste leer",
     "Blocker gelöst", "Ja, sofort", "Ankunft", "Zuhause",
     "GOAL", "MINIMUM", "NO_PROOF", "MISSED", "SKIPPED", "DROPPED",
 }
@@ -50,10 +50,11 @@ FREE = {
     "prep_answer": {"text": "Antwort"},
     "blocker": {"text": "Blocker"},
     "template": {"name": "Vorlage", "minimum": "Minimum"},
+    "item_work": {"note": "Notiz"},
     "place": {"name": "Ort"},
     "place_wifi": {"ssid": "WLAN"},
 }
-MEDIA = {"reminder": ["motivationAudio"], "proof": ["filePath"]}
+MEDIA = {"reminder": ["motivationAudio"], "proof": ["filePath"], "item_work": ["noteAudio"]}
 DROP_TABLES = {"suggestion", "shopping_item", "room_master_table", "android_metadata", "sqlite_sequence"}
 
 WORDS = ("lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor "
@@ -81,6 +82,9 @@ def is_system_detail(text):
     # A "Rest auf morgen" that counted as a postponement (Lifecycle.COUNTED, Z2b).
     if text.endswith(" counted"):
         text = text[: -len(" counted")]
+    # "Ich starte in 30 min" (Lifecycle.PROMISED, 7.13 C10c).
+    if text.startswith("Zusage "):
+        text = text[len("Zusage "):]
     # ISO instants like 2026-11-04T19:30:00Z
     return len(text) >= 20 and text[4] == "-" and text[10] == "T" and text.endswith("Z")
 

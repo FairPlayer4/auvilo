@@ -178,7 +178,7 @@ class WatchTest {
 
     @Test
     fun `die Knoepfe loesen die Aktionen der Engine aus`() {
-        assertEquals(Action.Start, WatchAction.START.toAction())
+        assertEquals(Action.Start(), WatchAction.START.toAction())
         assertEquals(Action.StillOn, WatchAction.STILL_ON.toAction())
         assertEquals(Action.Complete(minimumOnly = false), WatchAction.DONE.toAction())
         assertEquals(Action.Complete(minimumOnly = true), WatchAction.MINIMUM.toAction())

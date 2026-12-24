@@ -8,6 +8,14 @@ import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,21 +25,28 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.avlreminder.cloud.SharesView
 import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.rules.Action
+import com.avlreminder.core.rules.StockItem
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.core.usecases.AlarmView
+import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.graph
 import com.avlreminder.system.Diag
 import com.avlreminder.ui.screens.AlarmContent
 import com.avlreminder.ui.screens.AlarmDevices
+import com.avlreminder.ui.screens.NoteStep
+import com.avlreminder.ui.theme.Avl
 import com.avlreminder.ui.theme.AvlTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.Duration
 import java.time.ZoneId
 
@@ -40,6 +55,7 @@ class AlarmActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_ID = "occurrence"
         private const val EXTRA_EARLY = "early"
+        private const val STATE_NOTES = "notes"
 
         /** [early]: complete before the reminder is due ("vorab erledigen"). */
         fun intent(context: Context, occurrenceId: Long, early: Boolean = false): Intent =
@@ -59,6 +75,10 @@ class AlarmActivity : ComponentActivity() {
     private var proofRunning = false
     /** The proof was paused because the app went to the background; resumes on return. */
     private var proofLeft = false
+    /** The session of a stock that just ended here and may get its notes (7.13 C10g); -1: none. */
+    private var notesFor by mutableLongStateOf(-1L)
+    /** An answer that may end such a session is on its way: the screen waits for the notes instead of closing. */
+    private var ending = false
     /** Volume keys as shutter while the proof camera is on screen (N2a). */
     @VisibleForTesting
     internal val shutterKeys = ShutterKeys()
@@ -71,9 +91,15 @@ class AlarmActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         occurrenceId = intent.getLongExtra(EXTRA_ID, -1)
         early = intent.getBooleanExtra(EXTRA_EARLY, false)
+        notesFor = savedInstanceState?.getLong(STATE_NOTES, -1L) ?: -1L
         setContent {
-            AvlTheme(dark = true) { AlarmHost(occurrenceId) }
+            AvlTheme(dark = true) { if (notesFor != -1L) NoteHost(notesFor) else AlarmHost(occurrenceId) }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_NOTES, notesFor)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -91,6 +117,8 @@ class AlarmActivity : ComponentActivity() {
         if (id != occurrenceId) {
             if (proofRunning) abortProof(occurrenceId)
             proofLeft = false
+            // An alarm that rings comes before the notes of the last session.
+            notesFor = -1
         }
         occurrenceId = id
         early = intent.getBooleanExtra(EXTRA_EARLY, false)
@@ -126,7 +154,7 @@ class AlarmActivity : ComponentActivity() {
             graph.repository.observeOpenOccurrences().collect { open ->
                 val o = open.firstOrNull { it.id == id }
                 if (o == null || (o.state == OccurrenceState.PLANNED && !early)) {
-                    finish()
+                    if (!ending) finish()
                 } else if (o.state != last) {
                     // Started, or a check answered elsewhere: the screen shows the new state (Anf. 7.11).
                     if (last != null) version++
@@ -162,7 +190,10 @@ class AlarmActivity : ComponentActivity() {
                 onStartProof = { startProof(id) },
                 onAbortProof = { abortProof(id) },
                 // Started, the screen becomes the session screen; "Noch dran" goes back to the task.
-                onStart = { act(id, Action.Start, stay = true) },
+                onStart = { act(id, Action.Start(it), stay = true) },
+                onStartLater = { at, items -> act(id, Action.StartLater(at, items)) },
+                onFocus = { act(id, Action.Focus(it), stay = true) },
+                onAddItem = { title, done -> addItem(current.reminder.id, title, done) },
                 onStillOn = { act(id, Action.StillOn) },
                 onAbort = { act(id, Action.Abort) },
                 partner = shares.byReminder[current.reminder.id]?.name,
@@ -172,6 +203,45 @@ class AlarmActivity : ComponentActivity() {
                     play = { AudioPlayer.play(this, it) },
                 ),
             )
+        }
+    }
+
+    /** "Wo stehst du, was kommt als Nächstes?" after a session of a stock (7.13 C10g). */
+    @Composable
+    private fun NoteHost(id: Long) {
+        val items by produceState<List<StockItem>?>(null, id) { value = graph.withEngine { it.toNote(id) } }
+        val open = items ?: return
+        LaunchedEffect(open) { if (open.isEmpty()) finish() }
+        Box(Modifier.fillMaxSize().background(Avl.colors.background)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp)) {
+                NoteStep(
+                    title = "Für das nächste Mal", items = open,
+                    onSave = { notes, done ->
+                        lifecycleScope.launch {
+                            graph.withEngine { e -> notes.forEach { e.note(id, it.itemId, it.text, it.audio) } }
+                            done()
+                            finish()
+                        }
+                    },
+                    onSkip = { recorded ->
+                        recorded.forEach { File(it).delete() }
+                        finish()
+                    },
+                    recorder = { itemId, onRecorded -> AudioRecorder("note-$itemId", "● Lieber aufnehmen", onRecorded) },
+                    play = { AudioPlayer.play(this@AlarmActivity, it) },
+                )
+            }
+        }
+    }
+
+    private fun addItem(reminderId: Long, title: String, done: (Boolean) -> Unit) {
+        lifecycleScope.launch {
+            val result = graph.withEngine { it.addItems(reminderId, listOf(title)) }
+            if (result is SaveResult.Invalid) {
+                Toast.makeText(this@AlarmActivity, "Nicht möglich: ${result.problems.joinToString("; ")}", Toast.LENGTH_LONG).show()
+            }
+            done(result is SaveResult.Saved)
+            version++
         }
     }
 
@@ -207,14 +277,28 @@ class AlarmActivity : ComponentActivity() {
     /** [stay]: a checklist item; the screen stays for the next one unless that was the last. */
     private fun act(id: Long, action: Action, stay: Boolean = false) {
         proofRunning = false
+        ending = action is Action.Complete || action is Action.Abort || action is Action.CheckItem
         lifecycleScope.launch {
-            val result = graph.withEngine { it.act(id, action) }
+            val (result, notes) = graph.withEngine { e ->
+                val result = e.act(id, action)
+                result to (ending && result is TransitionResult.Ok && !result.occurrence.isOpen && e.toNote(id).isNotEmpty())
+            }
             Diag.log("alarm screen occ=$id ${action::class.simpleName} → ${if (result is TransitionResult.Ok) "${result.occurrence.state} ${result.occurrence.resolution ?: ""}" else result}")
             if (result !is TransitionResult.Ok) {
+                ending = false
                 Toast.makeText(this@AlarmActivity, "Nicht möglich: ${(result as TransitionResult.Rejected).reason}", Toast.LENGTH_LONG).show()
+                // Closed elsewhere meanwhile: the screen did not close by itself while the answer was on its way.
+                if (graph.repository.occurrence(id)?.isOpen != true) finish()
                 return@launch
             }
             if (stay && result.occurrence.state != OccurrenceState.DONE) {
+                ending = false
+                // The last point of a stock without a session closes the occurrence (7.13 C10a); the
+                // collector may have seen that while the answer was on its way and did not close then.
+                if (graph.repository.occurrence(id)?.isOpen != true) {
+                    finish()
+                    return@launch
+                }
                 early = false
                 version++
                 return@launch
@@ -222,7 +306,9 @@ class AlarmActivity : ComponentActivity() {
             AudioPlayer.stop()
             // A misclick happens: "Rückgängig" for a minute (Anf. 7.31).
             Undo.offer(applicationContext, result.occurrence)
-            finish()
+            // Another alarm may have taken the screen meanwhile.
+            if (notes && occurrenceId == id) notesFor = id else finish()
+            ending = false
         }
     }
 }

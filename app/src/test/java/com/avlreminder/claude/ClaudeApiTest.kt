@@ -17,6 +17,7 @@ import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.ports.AlarmKind
 import com.avlreminder.core.ports.AlarmPort
 import com.avlreminder.core.rules.Presets
+import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.usecases.ReminderEngine
 import com.avlreminder.data.AvlDatabase
 import com.avlreminder.data.RoomReminderRepository
@@ -53,12 +54,14 @@ class ClaudeApiTest {
         Clock.fixed(now, zone),
     )
     private var enabled = true
+    private val shared = mutableSetOf<Long>()
     private val api = ClaudeApi(object : ClaudeApi.Access {
         override suspend fun enabled() = enabled
         override suspend fun <T> withEngine(block: suspend (ReminderEngine) -> T): T = block(engine)
         override suspend fun reminders(): List<Reminder> = repo.reminders()
         override suspend fun openOccurrences(): List<Occurrence> = repo.openOccurrences()
         override suspend fun resolvedOccurrences(): List<Occurrence> = db.dao().observeResolved().first().map { it.toModel() }
+        override suspend fun shared(reminderId: Long) = reminderId in shared
         override fun now(): Instant = now
         override val zone: ZoneId = this@ClaudeApiTest.zone
     })
@@ -115,6 +118,40 @@ class ClaudeApiTest {
         val listed = call("reminders", "{}").getJSONArray("reminders").getJSONObject(0)
         assertEquals("WEEK", listed.getString("postponePeriod"))
         assertEquals(2, listed.getInt("postponeLimit"))
+    }
+
+    // V1.4a3 (Anf. 7.13 C10): der Vorrat geht hin und zurück, mit Fortschritt; geteilt gibt es ihn nicht (F6).
+    @Test
+    fun aStockGoesBothWaysWithItsProgress() = runTest {
+        val saved = call(
+            "save",
+            """{"reminder": {"title": "Doku", "schedule": {"type": "daily", "time": "19:00"}, "session": {"goalMinutes": 45},
+                "checklistKind": "STOCK", "checklist": [{"title": "A"}, {"title": "B"}]}}""",
+        )
+        assertTrue(saved.toString(), saved.getBoolean("ok"))
+        val id = saved.getLong("id")
+        assertTrue(repo.reminder(id)!!.isStock)
+        val stock = call("reminder", """{"id": $id}""").getJSONObject("stock")
+        assertEquals(listOf(0, 2), listOf(stock.getInt("done"), stock.getInt("total")))
+        assertEquals("A", stock.getJSONArray("items").getJSONObject(0).getString("title"))
+        assertEquals("Doku", call("today").getJSONArray("stocks").getJSONObject(0).getString("title"))
+        // Without a goal duration it is refused, like in the form (F1).
+        val noGoal = call("save", """{"reminder": {"id": $id, "session": {"goalMinutes": null}}}""")
+        assertFalse(noGoal.toString(), noGoal.getBoolean("ok"))
+    }
+
+    @Test
+    fun aSharedReminderDoesNotBecomeAStock() = runTest {
+        val id = call(
+            "save",
+            """{"reminder": {"title": "Putzen", "schedule": {"type": "daily", "time": "19:00"}, "session": {"goalMinutes": 45}, "checklist": [{"title": "A"}]}}""",
+        ).getLong("id")
+        assertTrue(call("reminder", """{"id": $id}""").isNull("stock"))
+        shared += id
+        assertEquals(Shared.STOCK, call("save", """{"reminder": {"id": $id, "checklistKind": "STOCK"}}""").getString("error"))
+        assertFalse(repo.reminder(id)!!.isStock)
+        shared.clear()
+        assertTrue(call("save", """{"reminder": {"id": $id, "checklistKind": "STOCK"}}""").getBoolean("ok"))
     }
 
     @Test

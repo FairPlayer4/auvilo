@@ -9,13 +9,20 @@ import com.avlreminder.TestClock
 import com.avlreminder.alarm.AlarmInfo
 import com.avlreminder.alarm.Notifications
 import com.avlreminder.core.model.Character
+import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.ChecklistKind
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.model.SessionSpec
+import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.SnoozeHintChoice
+import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.graph
 import com.avlreminder.settle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -135,6 +142,43 @@ class AppViewModelTest {
     fun `Pausieren eines unbekannten Reminders sagt nicht, dass er läuft`() {
         AppViewModel(app).setActive(999, false)
         assertEquals("Nicht möglich: Reminder nicht gefunden", latestToast())
+    }
+
+    // Checkliste als Vorrat (Anf. 7.13 C10a): neue Punkte, wieder öffnen, "Nein danke"; der Stand kommt live zurück.
+    @Test
+    fun `Punkte eines Vorrats kommen dazu, gehen wieder auf und bleiben ganz`() = runBlocking {
+        // Through the engine: it notes since when the list is a stock.
+        val saved = graph.withEngine {
+            it.save(Reminder(
+                title = "Doku", schedule = Schedule.Daily(LocalTime.of(18, 0)), createdAt = TestClock.now(), character = Character.DOCUMENT,
+                session = SessionSpec(goalMinutes = 45),
+                checklistKind = ChecklistKind.STOCK, checklist = listOf(ChecklistItem(title = "A")),
+            ))
+        }
+        val id = (saved as SaveResult.Saved).id
+        val vm = AppViewModel(app)
+        val collecting = launch(Dispatchers.Default) { vm.stocks.collect {} }
+        try {
+            val a = repo.reminder(id)!!.checklist.single().id
+            graph.withEngine { it.act(repo.openOccurrence(id)!!.id, Action.CheckItem(a)) }
+            waitFor { vm.stocks.value[id]?.isEmpty == true }
+            assertEquals("an empty list rests", null, repo.openOccurrence(id))
+
+            var added: Boolean? = null
+            vm.addItem(id, "B") { added = it }
+            waitFor { added != null }
+            assertEquals("${ShadowToast.getTextOfLatestToast()}", true, added)
+            waitFor { vm.stocks.value[id]?.open?.map { it.title } == listOf("B") }
+            assertNotNull(repo.openOccurrence(id))
+
+            var done = false
+            vm.reopenItem(id, a) { done = true }
+            waitFor { done && vm.stocks.value[id]?.doneCount == 0 }
+            vm.keepWhole(id, a)
+            waitFor { runBlocking { repo.reminder(id) }!!.checklist.first().keepWhole }
+        } finally {
+            collecting.cancel()
+        }
     }
 
     // The test alarm of the introduction (Anf. 7.28 PS15): one minute or two ahead, rings like any reminder.

@@ -40,6 +40,7 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
     private fun now() = c.now()
     private val arrivals = Arrivals(c, views, this)
     private val sessions = SessionTimer(c, views, this)
+    private val stock = StockWork(c)
 
     /** An alarm fired. Returns what rings, or null if nothing (stale alarm). */
     suspend fun onAlarm(occurrenceId: Long): Ring? {
@@ -110,6 +111,12 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
         var open = repo.openOccurrence(reminder.id)
         if (!reminder.active) {
             open?.let { cancel(it) }
+            return null
+        }
+        // A stock without open points rests (7.13 C10a): neutral, and new points plan it again. A running
+        // session ends on its own.
+        if (open != null && !open.isRunning && stock.isEmpty(reminder)) {
+            close(reminder, open, Action.Skip(SkipReasons.LIST_EMPTY))
             return null
         }
         if (open == null) {
@@ -214,7 +221,8 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
         }
         val day = missedAt.atZone(zone).toLocalDate()
         // Several a day: the next time takes over, the rest is not carried to tomorrow (VS1).
-        if (reminder.checklist.isNotEmpty() && !reminder.schedule.severalADay) {
+        // Nor of a stock: its points are not of this day (7.13 C10a).
+        if (reminder.checklist.isNotEmpty() && !reminder.isStock && !reminder.schedule.severalADay) {
             val limits = views.limits(reminder, occurrence, day)
             if (limits.itemDoneToday) {
                 val time = occurrence.dueAt.atZone(zone).toLocalTime()
@@ -288,6 +296,8 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
     }
 
     suspend fun createNext(reminder: Reminder): Occurrence? {
+        // KRITISCH: an empty stock plans nothing, wherever the next occurrence is asked for (7.13 C10a).
+        if (stock.isEmpty(reminder)) return null
         val due = nextDue(reminder, repo.lastResolved(reminder.id)) ?: return null
         val draft = Occurrence(reminderId = reminder.id, dueAt = due, termin = name(reminder, due))
         val id = repo.saveOccurrence(draft)
@@ -299,7 +309,9 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
     suspend fun name(reminder: Reminder, due: Instant, open: Termin? = null): Termin? =
         TerminNames.of(reminder.schedule, due, zone, open, repo.lastResolved(reminder.id))
 
-    suspend fun nextDue(reminder: Reminder, previous: Occurrence?): Instant? {
+    suspend fun nextDue(reminder: Reminder, last: Occurrence?): Instant? {
+        // Closed because the stock was empty: it goes on from now, also with the time it was planned for (7.13 C10a).
+        val previous = last?.takeUnless { it.resolution == Resolution.SKIPPED && it.note == SkipReasons.LIST_EMPTY && !it.hasFired }
         // A checklist counts from its first done item (C5b).
         val lastDoneAt = repo.lastDone(reminder.id)?.let { it.firstProgressAt ?: it.resolvedAt }
         fun next(after: Instant) = ScheduleRules.nextDue(
@@ -336,6 +348,7 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
     /** Closed, also by the system (missed, dropped, the end of a session): nothing of it rings any more (E17). */
     suspend fun close(reminder: Reminder, occurrence: Occurrence, action: Action) {
         apply(reminder, occurrence, action)
+        if (occurrence.isRunning) stock.end(reminder, occurrence)
         cancel(occurrence)
         c.end(occurrence.id)
     }

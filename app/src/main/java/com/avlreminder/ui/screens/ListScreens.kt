@@ -24,12 +24,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.avlreminder.core.model.ChecklistItem
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.ItemWork
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.Proof
 import com.avlreminder.core.model.ProofType
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.usecases.HistoryDay
 import com.avlreminder.core.usecases.ReminderList
 import com.avlreminder.core.usecases.ReminderSort
@@ -41,6 +43,7 @@ import com.avlreminder.ui.Format
 import com.avlreminder.ui.OTHER_PERSON
 import com.avlreminder.ui.ResultBadge
 import com.avlreminder.ui.SectionTitle
+import com.avlreminder.ui.StockTexts
 import com.avlreminder.ui.StrictnessTag
 import com.avlreminder.ui.theme.Avl
 import java.time.LocalDate
@@ -70,12 +73,14 @@ fun RemindersScreen(
     shareWarning: (SharedWith?) -> String? = { null },
     onAccept: (Long, (String?) -> Unit) -> Unit = { _, _ -> },
     onDecline: (Long, () -> Unit) -> Unit = { _, _ -> },
+    /** Stocks per reminder (7.13 C10f). */
+    stocks: Map<Long, StockView> = emptyMap(),
 ) {
     val c = Avl.colors
     var showClosed by rememberSaveable { mutableStateOf(false) }
     val groups = ReminderList.group(reminders, openByReminder, sort)
     val card: @Composable (Reminder) -> Unit = { r ->
-        ReminderCard(r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places, shares.byReminder[r.id], shareWarning)
+        ReminderCard(r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places, shares.byReminder[r.id], shareWarning, stocks[r.id])
     }
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
         item { ScreenTitle("Reminder") }
@@ -120,6 +125,7 @@ private fun ReminderCard(
     places: List<Place>,
     shared: SharedWith?,
     shareWarning: (SharedWith?) -> String?,
+    stock: StockView?,
 ) {
     val c = Avl.colors
     val next = open?.currentAt
@@ -138,7 +144,7 @@ private fun ReminderCard(
     }
     EntryCard(
         title = r.title, detail = detail, dimmed = !r.active || finished,
-        note = ShareTexts.with(shared), warning = shareWarning(shared), onClick = { onEdit(r) },
+        note = stock?.let { StockTexts.progress(it) + if (it.isEmpty) " · ${StockTexts.EMPTY}" else "" } ?: ShareTexts.with(shared), warning = shareWarning(shared), onClick = { onEdit(r) },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StrictnessTag(r.strictness)
@@ -164,6 +170,8 @@ fun HistoryScreen(
     itemsDone: Map<Long, List<ItemDone>> = emptyMap(),
     /** For "erledigt von Anna". */
     shares: SharesView = SharesView(),
+    /** The work on the points of a stock per occurrence (7.13 C10f). */
+    work: Map<Long, List<ItemWork>> = emptyMap(),
 ) {
     val c = Avl.colors
     var filter by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -195,8 +203,10 @@ fun HistoryScreen(
                 val audio = own.firstOrNull { it.type == ProofType.AUDIO }?.filePath
                 // A session (Anf. 7.11): its span and duration, e.g. "Sitzung 18:42–19:27 · 45 min".
                 val session = o.startedAt?.let { start -> "Sitzung ${Format.time(start, zone)}–$time · ${Format.duration(o.sessionDuration!!)}" }
+                val points = if (e.reminder.isStock) StockTexts.session(e.reminder, work[o.id].orEmpty(), itemsDone[o.id].orEmpty(), zone)
+                else itemLine(e.reminder.checklist, itemsDone[o.id].orEmpty(), zone, shares.byReminder[e.reminder.id]?.name)
                 val detail = when (o.resolution) {
-                    Resolution.MISSED -> "keine Reaktion bis $time" + (session?.let { " · $it" } ?: "")
+                    Resolution.MISSED -> listOfNotNull("keine Reaktion bis $time", session, points.takeIf { e.reminder.isStock }).joinToString(" · ")
                     Resolution.SKIPPED -> "$time · Grund: ${o.note ?: "–"}"
                     else -> listOfNotNull(
                         session ?: time,
@@ -204,7 +214,7 @@ fun HistoryScreen(
                         proofLine(own),
                         own.firstOrNull { it.type == ProofType.TEXT }?.text?.let { "„$it“" },
                         o.note,
-                        itemLine(e.reminder.checklist, itemsDone[o.id].orEmpty(), zone, shares.byReminder[e.reminder.id]?.name),
+                        points,
                     ).joinToString(" · ")
                 }
                 EntryCard(title = e.reminder.title, detail = detail, time = time) {

@@ -3,6 +3,7 @@ package com.avlreminder.core.usecases
 import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.BlockerOrigin
 import com.avlreminder.core.model.Character
+import com.avlreminder.core.model.ChecklistItem
 import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.EventType
 import com.avlreminder.core.model.ItemDone
@@ -34,6 +35,7 @@ import com.avlreminder.core.rules.SkipReasons
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.rules.Snoozing
+import com.avlreminder.core.rules.Stock
 import com.avlreminder.core.rules.TerminNames
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.core.rules.Validation
@@ -47,6 +49,7 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
     private val repo get() = c.repo
     private val zone get() = c.zone
     private fun now() = c.now()
+    private val stock = StockWork(c)
 
     // --- Reminders -------------------------------------------------------------------------
 
@@ -68,10 +71,12 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         // The form does not know the archive; moving a one-off brings it back. Nor the quiet time of
         // the card (NT2): it stays unless the answer to the card sets it (Review-Lauf 5).
         val quiet = edited.hintQuietUntil ?: stored?.hintQuietUntil
-        val reminder = if (moved && !shared) {
-            edited.copy(active = true, archivedAt = null, hintQuietUntil = quiet)
-        } else {
-            edited.copy(archivedAt = stored?.archivedAt, hintQuietUntil = quiet)
+        // Nor since when the list is a stock: points done in the rounds before are open again (7.13 C10a).
+        val since = if (!edited.isStock) null else stored?.takeIf { it.isStock }?.stockSince ?: now()
+        val known = edited.copy(hintQuietUntil = quiet, stockSince = since)
+        val reminder = if (moved && !shared) known.copy(active = true, archivedAt = null) else known.copy(archivedAt = stored?.archivedAt)
+        if (reminder.isStock) {
+            Stock.tooManyOpen(reminder, Stock.done(reminder, repo.itemsDoneOfReminder(reminder.id)).map { it.itemId }.toSet())?.let { problems += it }
         }
         if (schedule is Schedule.Once) {
             val past = when {
@@ -177,12 +182,43 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
     /** A session of the reminder is running (7.11 D7). */
     private suspend fun running(reminderId: Long): Boolean = repo.openOccurrence(reminderId)?.isRunning == true
 
-    /** Only title, why, goal or minimum differ – what the app may change during a session. */
-    private fun onlyTexts(stored: Reminder, edited: Reminder): Boolean =
-        edited.copy(
+    /**
+     * Only title, why, goal or minimum differ – what the app may change during a session. In a stock
+     * also the points, as long as none goes: new ones come at any time (7.13 C10a).
+     */
+    private fun onlyTexts(stored: Reminder, edited: Reminder): Boolean {
+        val kept = edited.checklist.map { it.id }.filter { it != 0L }.toSet() == stored.checklist.map { it.id }.toSet()
+        return edited.copy(
             title = stored.title, why = stored.why, goal = stored.goal, minimum = stored.minimum,
-            archivedAt = stored.archivedAt, hintQuietUntil = stored.hintQuietUntil,
+            archivedAt = stored.archivedAt, hintQuietUntil = stored.hintQuietUntil, stockSince = stored.stockSince,
+            checklist = if (stored.isStock && kept) stored.checklist else edited.checklist,
         ) == stored
+    }
+
+    // --- A checklist as a stock (7.13 C10) ---------------------------------------------------
+
+    /** New points at the end of the list; a resting reminder is planned again from now (C10a). */
+    suspend fun addItems(reminderId: Long, titles: List<String>): SaveResult {
+        val reminder = repo.reminder(reminderId) ?: return SaveResult.Invalid(listOf("Reminder nicht gefunden"))
+        val new = titles.map { it.trim() }.filter { it.isNotEmpty() }.map { ChecklistItem(title = it) }
+        if (new.isEmpty()) return SaveResult.Invalid(listOf("Punkt ohne Text"))
+        return save(reminder.copy(checklist = reminder.checklist + new), emptyList())
+    }
+
+    /** A point ticked by mistake is open again; a stock would never offer it any more. False: it was not done. */
+    suspend fun reopenItem(reminderId: Long, itemId: Long): Boolean {
+        val reminder = repo.reminder(reminderId)?.takeIf { it.isStock } ?: return false
+        val rows = Stock.done(reminder, repo.itemsDoneOfReminder(reminderId)).filter { it.itemId == itemId }
+        rows.forEach { repo.deleteItemDone(it.occurrenceId, itemId) }
+        if (rows.isNotEmpty()) scheduler.syncReminder(reminder)
+        return rows.isNotEmpty()
+    }
+
+    /** "Nein danke" to "Punkt teilen?" (C10h): never asked again for this point. */
+    suspend fun keepWhole(reminderId: Long, itemId: Long) {
+        val reminder = repo.reminder(reminderId) ?: return
+        repo.saveReminder(reminder.copy(checklist = reminder.checklist.map { if (it.id == itemId) it.copy(keepWhole = true) else it }))
+    }
 
     suspend fun delete(reminderId: Long) {
         val reminder = repo.reminder(reminderId)
@@ -268,12 +304,17 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
      * escalation goes on after a grace. An action on one that is closed or gone ends what is left
      * of it (an old notification); a rejected action on an open one leaves it ringing.
      */
-    suspend fun act(occurrenceId: Long, action: Action): TransitionResult {
+    suspend fun act(occurrenceId: Long, asked: Action): TransitionResult {
         val occurrence = repo.occurrence(occurrenceId) ?: return gone(occurrenceId, "unknown occurrence")
         val reminder = repo.reminder(occurrence.reminderId) ?: return gone(occurrenceId, "unknown reminder")
+        // Without a choice the session of a stock takes what was chosen before, or the suggested point (7.13 C10b).
+        val action = if (asked is Action.Start && reminder.isStock) Action.Start(toStart(reminder, occurrence, asked.items)) else asked
         // Only for an open one: a closed one of yesterday goes on to be ended below (Review-Lauf 6).
         if (action is Action.Snooze && occurrence.isOpen && now().plus(action.duration) >= views.missedAt(reminder, occurrence)) {
             return TransitionResult.Rejected("snooze would pass the end of the day")
+        }
+        if (action is Action.StartLater && occurrence.isOpen && action.at >= views.missedAt(reminder, occurrence)) {
+            return TransitionResult.Rejected("the start would pass the end of the day")
         }
         val limits = views.limits(reminder, occurrence)
         val result = Lifecycle.transition(reminder, occurrence, action, now(), limits)
@@ -286,7 +327,8 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
                 // "Alles erledigt" on a checklist: the open items are done now, with the block's proof.
                 // The minimum closes the block without doing them.
                 val withProof = result.occurrence.resolution != Resolution.NO_PROOF
-                if (!action.minimumOnly) reminder.checklist.filter { it.id !in limits.itemsDone }.forEach {
+                // Nor does the end of a session do the points of a stock.
+                if (!action.minimumOnly && !reminder.isStock) reminder.checklist.filter { it.id !in limits.itemsDone }.forEach {
                     repo.addItemDone(ItemDone(occurrenceId = occurrence.id, itemId = it.id, doneAt = now(), withProof = withProof))
                 }
             }
@@ -297,12 +339,19 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
             }
             else -> {}
         }
+        stock.changed(reminder, occurrence, result.occurrence, action)
         // Doing a preparation task solves its blocker (S5).
         if (result.occurrence.state == OccurrenceState.DONE) taskDone(reminder)
         scheduler.cancel(occurrence)
         if (action !is Action.AbortProof) c.end(occurrence.id)
         scheduler.syncReminder(reminder)
         return result
+    }
+
+    private suspend fun toStart(reminder: Reminder, occurrence: Occurrence, chosen: List<Long>): List<Long> {
+        val view = stock.view(reminder)
+        val done = view.items.filter { it.done }.map { it.id }.toSet()
+        return Stock.pick(reminder, chosen, done).ifEmpty { Stock.pick(reminder, occurrence.picked, done) }.ifEmpty { listOfNotNull(view.suggested?.id) }
     }
 
     /** Doing the preparation task [reminder] solves its blocker (S5). */
@@ -349,6 +398,7 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         }
         repo.saveOccurrence(result.occurrence)
         repo.addEvent(result.event)
+        if (result.occurrence.isRunning) stock.resume(occurrence)
         // KRITISCH: only the own points; what the other person ticked only they take back.
         if (!byOther) repo.deleteItemsDone(occurrence.id, resolvedAt)
         reminder.prepFor?.let { main ->

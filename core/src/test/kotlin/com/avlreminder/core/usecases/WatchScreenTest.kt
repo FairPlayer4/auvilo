@@ -77,6 +77,8 @@ class WatchScreenTest {
     fun `Starten, Naechstes, Notaus und Rueckgaengig`() {
         assertEquals("klingelt", WatchScreen.startDetail(WatchStart(1, "A", at(26, 9), true), ZONE))
         assertEquals("18:00", WatchScreen.startDetail(WatchStart(1, "A", at(26, 18), false), ZONE))
+        // With a stock the point it starts with (V1.4a3).
+        assertEquals("18:00 · Kapitel 2", WatchScreen.startDetail(WatchStart(1, "A", at(26, 18), false, step = "Kapitel 2"), ZONE))
         assertEquals("Als Nächstes: Katzenbrunnen · 08:00", WatchScreen.next(WatchState(next = WatchNext("Katzenbrunnen", at(27, 8))), ZONE))
         assertEquals(WatchScreen.NOTHING, WatchScreen.next(WatchState(), ZONE))
         assertEquals("Notaus bis 23:00", WatchScreen.paused(WatchState(pausedUntil = at(26, 23)), ZONE))

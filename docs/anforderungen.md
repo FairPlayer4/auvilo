@@ -525,7 +525,12 @@ schafft oder schaffen will. **[V1.1]**
     die App den nächsten offenen Punkt an. *Fertig* zählt als Ziel erst mit der
     Ziel-Dauer oder wenn die Liste leer ist, sonst nicht – kleine Punkte wählen und früh
     aufhören soll sich nicht lohnen.
-  - **[V1.4a3]**, vor den Abläufen (Kap. 9, 2026-12-08).
+  - **Festgelegt am 2026-12-24** (Kap. 9): Ziel-Dauer ist Pflicht; der verzögerte Start (C10c) gilt
+    für alle Reminder mit Sitzung; ein außerhalb der Sitzung abgehakter Punkt ist fertig, der
+    Termin bleibt offen; bei leerer Liste schließt ein offener Termin neutral als *ausgelassen*;
+    die Uhr startet mit dem Vorschlag und zeigt den aktuellen Punkt, Wechseln dort später (G7);
+    ein Vorrat lässt sich vorerst nicht teilen.
+  - **[V1.4a3]**, umgesetzt (design.md 8.1), vor den Abläufen (Kap. 9, 2026-12-08).
 
 ### 7.14 Galaxy Watch
 Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
@@ -1584,6 +1589,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-24 | **V1.4a3 Checkliste als Vorrat gebaut, Fragen F1–F6 wie empfohlen** (Kevin: „Ja, so bauen“): Ziel-Dauer Pflicht; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung; Punkt außerhalb einer Sitzung fertig, Termin bleibt offen; leere Liste schließt den Termin neutral und der Reminder ruht; auf der Uhr nur Vorschlag und aktueller Punkt; Vorrat noch nicht teilbar. Beim Bauen festgelegt (Claude): nur mit wiederkehrendem Takt; höchstens 20 offene und 200 Punkte insgesamt; Haken aus früheren Runden zählen nicht; *Später* an einer Zusage zählt als Verschieben; die Zusage klingelt auch bei erreichtem Wochenziel; Nachfrage genau zur Ziel-Dauer; Arbeitszeit höchstens bis zur maximalen Dauer; nach *Punkt fertig* geht es mit dem nächsten gewählten weiter; fertige Punkte lassen sich wieder öffnen (7.13 C10, design.md 8.1) |
 | 2026-12-24 | **Mutations-Suite schneller und schlanker** (Kevin: „Gehe das Thema offen an, einerseits werden wahrscheinlich nicht alle Fälle gebraucht und andererseits kann man eventuell die Ausführung beschleunigen.“; zur Streichliste: „Die offenen Punkte kannst du auch umsetzen.“): 4 bis 5 min statt gut 1 Stunde (design.md 14). Gestrichen: M11 (Test wiederholt nur die Zahl), M12 (wirkt nur exakt um 06:00:00,000), M15 (`DocQuoteTest` ist selbst der Textvergleich). Die Tests dazu bleiben. M31 war kurz mit gestrichen und ist wieder drin (Kevin: „M31 aufnehmen“): Er trifft dieselbe Zeile wie M30, aber die andere Hälfte der Bedingung (kein X-Wing unter Android 17). |
 | 2026-12-22 | **B3e bauen, vier Fragen wie empfohlen** (Kevin: „Ja, anfangen“): Einen Haken nimmt nur zurück, wer ihn gesetzt hat; holt die andere Person einen verschobenen Termin nach, während meiner schon fällig ist, schließt das auch meinen; beim ersten Teilen gehen keine früheren Erledigungen mit; hängt der Abgleich länger als einen Tag, steht das am Reminder, ohne Benachrichtigung (Backend `docs/b3e-entwurf.md`). |
 | 2026-12-22 | **Antworten auf Review-Lauf 8** (Kevin: „Alle Fragen nach Vorschlag“): Format des Teilens ändern, bevor es installiert wird, und die Vertrauensregeln nach `protokoll` (Entwurf: Backend `docs/b3e-entwurf.md`). Ein auf morgen verschobener geteilter Termin gilt als erledigt, wenn die andere Person morgen erledigt. *Rückgängig* auf der Uhr auch nach *Fertig* und *Teilschritt* (7.31 ZR1, umgesetzt). `tools/mutate.py --check` läuft in der CI (umgesetzt). Format der Sicherungsdatei mit festem Testvektor (E29): zusammen mit Schema 15 aus B3e. |
@@ -1714,6 +1720,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.4a1 | – | Logo ohne „AVL“: Glocke mit Haken, auf Handy und Uhr (7.28 PS11) |
 | V1.4a2 | 2026-11-28 | Einfache Einkaufsliste: Tab *Einkauf*, abhaken statt löschen, kein Artikel doppelt (7.23 E0, design.md 11.7); Schema 12. Dazu: Der Vergleich vor dem Wiederherstellen zählt auch die WLANs der Orte (`place_wifi`, fehlte seit Schema 9) |
 | V1.4a2-teilen1 | 2026-12-23 | Teilen mit einer zweiten Person: Kontakte per QR, Einladung, geteilter Reminder mit Erledigen für beide (Backend B3d und B3e, design.md 18); Schema 13 bis 15 |
+| V1.4a3 | – | Checkliste als Vorrat für Sitzungen (7.13 C10): Auswahl beim Start, Zeit und Notiz je Punkt, Fortschritt, „Punkt teilen?“; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung (design.md 8.1, 3.1); Schema 16 |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
@@ -1727,10 +1734,9 @@ Was schon umgesetzt ist, steht in 10.1.
 2. **V1.4a Watch-App für die Sitzung** ist umgesetzt (10.1, design.md 17), Gerätetests
    K44–K48 stehen aus. Dazwischen **V1.4a2 einfache Einkaufsliste** (7.23 E0, Kap. 9,
    2026-11-28).
-3. **Jetzt: V1.4a3 Checkliste als Vorrat für Sitzungen** (7.13 C10), vorgezogen vor die
-   Abläufe (Kap. 9, 2026-12-08; Entwurf am Ende von design.md). Die Sitzung bekommt dabei
-   eine Liste von Punkten, auf der die Abläufe aufbauen.
-4. **Danach: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
+3. **V1.4a3 Checkliste als Vorrat für Sitzungen** (7.13 C10) ist gebaut (10.1, design.md 8.1),
+   Installation und Gerätetests K56–K60 stehen aus.
+4. **Als Nächstes: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
    dazu ein Vollbild zur Zeit mit *+1 wartet* (7.3) und Knöpfe je Art mit *Rest später*
    (7.4). Bisher als V1.3c geplant; die Sitzung hat sich im Training bewährt (Skizze am
    Ende von design.md). Dann die übrigen Punkte der Uhr (G7 Checklisten-Punkte, G8b Audio).
@@ -1740,8 +1746,6 @@ Was schon umgesetzt ist, steht in 10.1.
      für fremde Orte (7.30); dazu Geschäftstyp pro Artikel und Abhaken auf der Uhr (E3).
      Nicht festgelegt.
 5. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
-   - Unabhängig davon: **Repo veröffentlichen** (7.34), in den nächsten Wochen oder
-     Monaten; OV1–OV3 schon vorher.
    - Kandidat zum Vorziehen: **Schnellerinnerung** (7.35 SR1–SR6), klein und rein
      lokal; die Cloud-KI (SR7) erst mit Backend-Etappe B5.
 6. **V2** (Kap. 4), vorher Testsession und Nutzung zählen (NT4); danach erst der

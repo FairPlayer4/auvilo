@@ -26,6 +26,8 @@ data class SessionNote(
     val minimum: Boolean,
     /** The reminder has a minimum, but its weekly limit is used up: the notification says so. */
     val minimumUsedUp: Boolean = false,
+    /** The point of a stock worked on (7.13 C10b). */
+    val step: String? = null,
 ) {
     companion object {
         /** Null if [view] is not a running session. */
@@ -34,6 +36,7 @@ data class SessionNote(
             return SessionNote(
                 occurrenceId = view.occurrence.id, title = view.reminder.title, startedAt = session.startedAt,
                 quickDone = view.quickDone, minimum = view.quickMinimum, minimumUsedUp = view.minimumUsedUp,
+                step = session.current?.let { view.stock?.item(it) }?.title,
             )
         }
     }
@@ -103,7 +106,7 @@ class SessionService : Service() {
             val builder = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_bell)
                 .setContentTitle(note.title)
-                .setContentText("läuft seit $since" + if (note.minimumUsedUp) " · Teilschritt diese Woche aufgebraucht" else "")
+                .setContentText(note.step?.let { "$it · " }.orEmpty() + "läuft seit $since" + if (note.minimumUsedUp) " · Teilschritt diese Woche aufgebraucht" else "")
                 // The chronometer counts up from the start (D2).
                 .setWhen(note.startedAt.toEpochMilli())
                 .setShowWhen(true)

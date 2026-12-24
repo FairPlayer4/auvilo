@@ -55,6 +55,21 @@ class WatchRouteTest {
         assertEquals(WatchAction.DONE to training.occurrenceId, link.commands().single().let { it.action to it.occurrenceId })
     }
 
+    // V1.4a3: der Punkt des Vorrats, an dem gearbeitet wird bzw. mit dem die Uhr startet (design.md 8.1).
+    @Test
+    fun `Vorrat – die Sitzung nennt den aktuellen Punkt`() {
+        receive(running.copy(sessions = listOf(training.copy(step = "Kapitel 2"))))
+        show()
+        compose.onNodeWithText("Kapitel 2", substring = true).assertExists()
+    }
+
+    @Test
+    fun `Vorrat – der Start nennt den vorgeschlagenen Punkt`() {
+        receive(Fixtures.startable.let { s -> s.copy(startable = s.startable.map { it.copy(step = "Keller") }) })
+        show()
+        compose.onNodeWithText("klingelt · Keller").assertExists()
+    }
+
     @Test
     fun `ein Doppeltipp schickt den Befehl einmal`() {
         receive(running)

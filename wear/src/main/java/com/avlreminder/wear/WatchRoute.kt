@@ -147,7 +147,7 @@ fun WatchRoute(
 @Composable
 private fun SessionInfo(session: WatchSession, now: Instant, zone: ZoneId) {
     Text(
-        listOfNotNull(WatchScreen.timer(session, now), WatchScreen.detail(session, now, zone), WatchScreen.marks(session)).joinToString("\n"),
+        listOfNotNull(WatchScreen.timer(session, now), session.step, WatchScreen.detail(session, now, zone), WatchScreen.marks(session)).joinToString("\n"),
         Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
     )
 }

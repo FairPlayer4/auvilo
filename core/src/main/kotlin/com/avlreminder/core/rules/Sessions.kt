@@ -39,23 +39,39 @@ object Sessions {
      * The answers a running session offers, in this order (Review-Lauf 5, E18): the suggested one
      * first (D4), "Noch dran" not at the last reminder (D5), "Teilschritt" only with [minimum].
      * "Abbruch" is always there and not part of it. Screen, notification and watch show these.
+     * [done]: "Fertig" is possible; with a stock only once the goal duration is reached (7.13 C10i).
      */
-    fun answers(final: Boolean, suggestion: SessionAnswer, minimum: Boolean): List<SessionAnswer> =
+    fun answers(final: Boolean, suggestion: SessionAnswer, minimum: Boolean, done: Boolean = true): List<SessionAnswer> =
         (listOf(suggestion) + ORDER).distinct().filter {
-            it != SessionAnswer.ABORT && (it != SessionAnswer.STILL_ON || !final) && (it != SessionAnswer.MINIMUM || minimum)
+            it != SessionAnswer.ABORT && (it != SessionAnswer.STILL_ON || !final) && (it != SessionAnswer.MINIMUM || minimum) &&
+                (it != SessionAnswer.DONE || done)
         }
 
     /**
      * [answers] without the alarm screen (notification, watch): photo, text or audio cannot be given
      * there, so without [quick] neither "Fertig" nor "Teilschritt" (Review-Lauf 6, Antwort 2).
      */
-    fun quickAnswers(final: Boolean, suggestion: SessionAnswer, minimum: Boolean, quick: Boolean): List<SessionAnswer> =
-        answers(final, suggestion, minimum).filter { quick || it == SessionAnswer.STILL_ON }
+    fun quickAnswers(final: Boolean, suggestion: SessionAnswer, minimum: Boolean, quick: Boolean, done: Boolean = true): List<SessionAnswer> =
+        answers(final, suggestion, minimum, done).filter { quick || it == SessionAnswer.STILL_ON }
 
     private val ORDER = listOf(SessionAnswer.STILL_ON, SessionAnswer.DONE, SessionAnswer.MINIMUM)
 
     /** When the maximum duration is reached (D5). */
     fun maxAt(spec: SessionSpec, startedAt: Instant): Instant = startedAt.plus(minutes(spec.maxMinutes))
+
+    /**
+     * When the next check comes after [interval], never after the maximum (the last reminder comes
+     * there, D5). With a stock also when the goal duration is reached: only then "Fertig" is possible.
+     */
+    fun nextCheck(reminder: Reminder, spec: SessionSpec, startedAt: Instant, now: Instant, interval: Int = spec.checkMinutes): Instant {
+        val goalAt = spec.goalMinutes?.takeIf { reminder.isStock }?.let { startedAt.plus(minutes(it)) }
+            ?.takeIf { it > now.plus(EARLY) }
+        return listOfNotNull(now.plus(minutes(interval)), goalAt, maxAt(spec, startedAt)).min()
+    }
+
+    /** The goal duration of a stock's session is reached (C10i); an alarm a little early counts already. */
+    fun goalReached(spec: SessionSpec, startedAt: Instant, now: Instant): Boolean =
+        spec.goalMinutes?.let { now.plus(EARLY) >= startedAt.plus(minutes(it)) } ?: true
 
     /**
      * When the alarm of the running [occurrence] comes: the end of the time to react after the last
@@ -84,7 +100,7 @@ object Sessions {
         val max = maxAt(spec, started)
         val target = occurrence.nextCheckAt ?: max
         // A check found after the maximum (phone off) is the last reminder.
-        if (target < max && now < max) return SessionStep.Check(minOf(now.plus(minutes(minOf(spec.checkMinutes, REPEAT_MINUTES))), max))
+        if (target < max && now < max) return SessionStep.Check(nextCheck(reminder, spec, started, now, minOf(spec.checkMinutes, REPEAT_MINUTES)))
         // D7: paused by hand the session ends at its maximum without a last alarm.
         if (paused) return SessionStep.TimeOut
         return SessionStep.FinalCall(audible = !quiet, again = now.plus(minutes(spec.finalMinutes)))
@@ -119,6 +135,9 @@ object Sessions {
     }
 
     private fun minutes(m: Int): Duration = Duration.ofMinutes(m.toLong())
+
+    /** Android may fire an alarm up to this much early. */
+    private val EARLY: Duration = Duration.ofMinutes(1)
 
     /** An unanswered check asks again after this at the latest, like the rounds of an alarm. */
     private val REPEAT_MINUTES = Escalation.REPEAT.toMinutes().toInt()

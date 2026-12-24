@@ -1,7 +1,15 @@
 # Stand und nächste Schritte
 
-Stand: 2026-12-23. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
+Stand: 2026-12-24. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
+
+## Gebaut, noch nicht installiert
+- **V1.4a3** (`versionCode` 39): Checkliste als Vorrat für Sitzungen und *Ich starte in 30 / 60 min*
+  (Anf. 7.13 C10, design.md 8.1 und 3.1). **Migration auf Schema 16** (nur neue Spalten und eine
+  Tabelle, Sicherung davor). Enthält das Lesen schwieriger QR-Codes (18.4) und das Logo für die
+  Uhr. **Handy und Uhr aus demselben Stand:** Das Nachrichtenformat hat Version 2; bis die Uhr
+  nachgezogen ist, zeigt die Watch-App keinen neuen Stand und nimmt keine Befehle an. Gerätetests
+  K56–K60.
 
 ## Auf dem Gerät (S24)
 - **V1.4a2-teilen1** (`versionCode` 38), am Handy installiert am 2026-12-23 über V1.4a2 (USB):
@@ -36,23 +44,10 @@ anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht 
   nur etwas, wenn die Watch-App auf der Uhr ist: Dann kommt die Sitzung nicht mehr
   zusätzlich als gespiegelte Benachrichtigung auf die Uhr. Erst die Handy-App installieren,
   dann die Uhr (adb über WLAN, design.md 17 „Uhr als Gerät“). Gerätetests K44–K48.
-- **V1.3c14** (`versionCode` 34) gebaut, noch nicht installiert: Umbau-Etappe gegen die
-  Trends aus den Review-Läufen, ohne neues Verhalten (anforderungen.md Kap. 9, 2026-11-19):
-  Zeitregeln im Core, Stolperdrähte, Knöpfe gegen Doppeltipp, Mutations-Suite
-  `tools/mutate.py`. Keine Migration. Enthält V1.3c13. Dazu (2026-11-19, Backend-Review
-  Lauf 11): *Konto löschen* fragt nach einer verlorenen Antwort per Erneuern nach
-  (`ConnectCloudServerTest`, Mutant M16); `gradle/backend-commit.txt` steht auf dem
-  Backend-Stand dafür.
-  Am Gerät zusätzlich prüfen: *Verschieben* im Alarm zeigt dieselben Ziele wie vorher,
-  Notaus „bis morgen früh“.
-- **V1.3c13** (`versionCode` 33) gebaut, noch nicht installiert: Fixes und Antworten aus
-  Review-Lauf 7 (anforderungen.md Kap. 9, 2026-11-19). Keine Migration. Vor dem Installieren
-  `gradle/backend-commit.txt` auf den Backend-Stand nachziehen (der Build warnt sonst).
-  Am Gerät prüfen: Sicherungsdatei exportieren (erst Datei, dann Passwort; *Abbrechen*
-  lässt keine Datei liegen), Probealarm im Notaus, Foto-Nachweis mit weggescrollter Kamera.
-- **V1.3c12** (`versionCode` 32) gebaut, noch nicht installiert: Cloud-Backup nur auf
-  Einladung, Text und *Einladung per E-Mail anfragen* mit Kennung (7.28 PS16, playstore.md
-  S2). Keine Migration. Auf dem S24 ändert sich nur der Text unter dem Schalter.
+- **V1.3c12 bis V1.3c14** (`versionCode` 32–34), installiert mit V1.4a (Inhalt: anforderungen.md
+  10.1). Am Gerät noch prüfen: *Verschieben* im Alarm zeigt dieselben Ziele wie vorher, Notaus
+  „bis morgen früh“; Sicherungsdatei exportieren (erst Datei, dann Passwort; *Abbrechen* lässt
+  keine Datei liegen), Probealarm im Notaus, Foto-Nachweis mit weggescrollter Kamera.
 - **V1.3c11** (`versionCode` 31), installiert am 2026-11-16 über V1.3c10: Schnellerinnerung
   per Sprache, einfachste Fassung (Anf. 7.35, design.md 11.2). Keine Migration. Start ohne
   Fehler, Alarme neu geplant, Mikrofon schon erlaubt. Auf dem S24 gibt es zwei
@@ -119,9 +114,8 @@ für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapsho
    „app start“ kommt und die erste Prüfung eines Zeitraums pünktlich ist (`late=`).
 2. **V1.4a Watch-App** umgesetzt (design.md 17), installiert am 2026-11-21; Gerätetests K44–K48.
    Dazwischen V1.4a2 Einkaufsliste (7.23 E0, gebaut). Als Nächstes V1.4b Abläufe (7.12, bisher
-   V1.3c; die Sitzung hat sich im Training bewährt). **Davor jetzt V1.4a3 Checkliste als
-   Vorrat für Sitzungen** (7.13 C10, Kap. 9 2026-12-08): Entwurf am Ende von design.md,
-   wartet auf Kevins Antworten zu F1–F5. Offen aus V1.3c: Vorlagen mit Sitzung.
+   V1.3c; die Sitzung hat sich im Training bewährt); V1.4a3 davor ist gebaut.
+   Offen aus V1.3c: Vorlagen mit Sitzung.
 3. **Nutzung beobachten und trimmen** (7.27): Reminder werden manchmal zu streng angelegt
    und mehrfach um 10 min geschoben; Cheats bekommen später Rückfragen. Zählen erst vor V2
    mit einer neuen Testsession (NT4).
@@ -141,11 +135,8 @@ für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapsho
 8. **Vor der Sicherheitsphase** (Backend-Prüfung 2026-11-12; Liste „Vorher fertig“ in
    Backend `docs/b2b-entwurf.md`): Format v2 kommt über `client/`. *Konto löschen* und
    die Displaysperre (SE5) sind in V1.3c2 umgesetzt, A-15 neu in V1.3c3.
-9. **Repo veröffentlichen** (in Wochen bis Monaten, 7.34): keine Secrets gefunden.
-   App und Backend sollen in den nächsten Wochen öffentlich werden. Erledigt: Zugang nur
-   nach Freigabe, Kostengrenzen und konfigurierbarer Server (OV1), echte Testdaten nur
-   lokal (OV2), Lizenz Apache-2.0 (OV3), Doku bereinigt (OV8). Offen: für die App eine bereinigte Historie in einem neuen Repo (OV5: Arbeits-Adresse,
-   Testdaten), kurz vorher OV6 und OV7.
+9. **Repo veröffentlicht** seit 2026-11-23 als `FairPlayer4/auvilo` (7.34), mit bereinigter
+   Historie.
 10. **Rückmeldung senden** (Anf. 7.36, 2026-11-18): Diagnose und Vorschläge auf Einladung,
     aktive Wahl, Vorschau, ehrlicher Hinweis (nicht Ende-zu-Ende, teilweise von KI
     ausgewertet), später verschlüsselt. Nur festgehalten; Stufe 1 (Vorschläge per E-Mail

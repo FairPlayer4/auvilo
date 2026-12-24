@@ -6,6 +6,7 @@ import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.EventType
 import com.avlreminder.core.rules.Lifecycle
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.ItemWork
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.Place
 import com.avlreminder.core.model.OccurrenceState
@@ -124,6 +125,7 @@ class FakeRepository : ReminderRepository {
     val prep = mutableListOf<PrepAnswer>()
     val places = linkedMapOf<Long, Place>()
     val done = mutableListOf<ItemDone>()
+    val work = mutableListOf<ItemWork>()
     val blockers = linkedMapOf<Long, Blocker>()
     private var nextId = 1L
 
@@ -134,7 +136,7 @@ class FakeRepository : ReminderRepository {
         fun <E> MutableList<E>.snapshot(): () -> Unit = toList().let { copy -> { clear(); addAll(copy) } }
         val restore = listOf(
             reminders.snapshot(), occurrences.snapshot(), places.snapshot(), blockers.snapshot(),
-            events.snapshot(), proofs.snapshot(), prep.snapshot(), done.snapshot(),
+            events.snapshot(), proofs.snapshot(), prep.snapshot(), done.snapshot(), work.snapshot(),
         )
         val id = nextId
         try {
@@ -157,9 +159,13 @@ class FakeRepository : ReminderRepository {
         val id = if (reminder.id == 0L) nextId++ else reminder.id
         val known = reminders[id]?.checklist.orEmpty().associateBy { it.id }
         val own = known.keys
-        val items = reminder.checklist.map { if (it.id in own) it.copy(sharedId = it.sharedId ?: known.getValue(it.id).sharedId) else it.copy(id = nextId++) }
+        val items = reminder.checklist.map {
+            val old = known[it.id] ?: return@map it.copy(id = nextId++)
+            it.copy(sharedId = it.sharedId ?: old.sharedId, keepWhole = it.keepWhole || old.keepWhole)
+        }
         val removed = own - items.map { it.id }.toSet()
         done.removeAll { it.itemId in removed }
+        work.removeAll { it.itemId in removed }
         reminders[id] = reminder.copy(id = id, checklist = items)
         return id
     }
@@ -170,6 +176,7 @@ class FakeRepository : ReminderRepository {
         events.removeAll { it.occurrenceId in ids }
         proofs.removeAll { it.occurrenceId in ids }
         done.removeAll { it.occurrenceId in ids }
+        work.removeAll { it.occurrenceId in ids }
         prep.removeAll { it.reminderId == id }
         blockers.values.removeAll { it.reminderId == id }
     }
@@ -203,6 +210,7 @@ class FakeRepository : ReminderRepository {
         events.removeAll { it.occurrenceId == id }
         proofs.removeAll { it.occurrenceId == id }
         done.removeAll { it.occurrenceId == id }
+        work.removeAll { it.occurrenceId == id }
     }
 
     override suspend fun addEvent(event: Event) {
@@ -215,6 +223,15 @@ class FakeRepository : ReminderRepository {
     override suspend fun lastProofText(reminderId: Long): String? {
         val ids = occurrences.values.filter { it.reminderId == reminderId }.map { it.id }.toSet()
         return proofs.lastOrNull { it.occurrenceId in ids && it.type == ProofType.TEXT }?.text
+    }
+
+    override suspend fun work(occurrenceId: Long) = work.filter { it.occurrenceId == occurrenceId }.sortedWith(compareBy({ it.startedAt }, { it.id }))
+    override suspend fun workOfReminder(reminderId: Long) =
+        work.filter { occurrences[it.occurrenceId]?.reminderId == reminderId }.sortedWith(compareBy({ it.startedAt }, { it.id }))
+    override suspend fun saveWork(work: ItemWork): Long {
+        if (work.id == 0L) return nextId++.also { this.work += work.copy(id = it) }
+        this.work.replaceAll { if (it.id == work.id) work else it }
+        return work.id
     }
 
     override suspend fun prepAnswers(reminderId: Long) = prep.filter { it.reminderId == reminderId }

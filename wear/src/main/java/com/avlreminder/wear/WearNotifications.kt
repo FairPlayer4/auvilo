@@ -60,7 +60,7 @@ object WearNotifications {
         val builder = NotificationCompat.Builder(context, CHANNEL_SESSION)
             .setSmallIcon(R.drawable.ic_bell)
             .setContentTitle(session.title)
-            .setContentText(WatchScreen.detail(session, now, java.time.ZoneId.systemDefault()))
+            .setContentText(listOfNotNull(session.step, WatchScreen.detail(session, now, java.time.ZoneId.systemDefault())).joinToString(" · "))
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setOngoing(true)

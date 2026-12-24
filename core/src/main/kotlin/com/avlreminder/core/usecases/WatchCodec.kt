@@ -15,7 +15,7 @@ import java.time.Instant
  */
 object WatchCodec {
     /** Phone and watch are installed from the same build; a new field means a new version. */
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun encode(state: WatchState): ByteArray = write {
         writeInstant(state.pausedUntil)
@@ -32,6 +32,7 @@ object WatchCodec {
             writeBoolean(s.final)
             writeBoolean(s.proofOnPhone)
             writeBoolean(s.minimumUsedUp)
+            writeText(s.step)
         }
         writeInt(state.startable.size)
         state.startable.forEach { s ->
@@ -39,6 +40,7 @@ object WatchCodec {
             writeUTF(s.title)
             writeInstant(s.at)
             writeBoolean(s.ringing)
+            writeText(s.step)
         }
         writeBoolean(state.next != null)
         state.next?.let { writeUTF(it.title); writeInstant(it.at) }
@@ -58,9 +60,10 @@ object WatchCodec {
                 final = readBoolean(),
                 proofOnPhone = readBoolean(),
                 minimumUsedUp = readBoolean(),
+                step = readText(),
             )
         }
-        val startable = List(readCount()) { WatchStart(readLong(), readUTF(), readTime(), readBoolean()) }
+        val startable = List(readCount()) { WatchStart(readLong(), readUTF(), readTime(), readBoolean(), readText()) }
         val next = if (readBoolean()) WatchNext(readUTF(), readTime()) else null
         WatchState(sessions, startable, next, pausedUntil)
     }
@@ -124,6 +127,10 @@ object WatchCodec {
     private fun DataInputStream.readInstant(): Instant? = readLong().takeIf { it != NONE }?.let(Instant::ofEpochMilli)
 
     private fun DataInputStream.readTime(): Instant = requireNotNull(readInstant())
+
+    private fun DataOutputStream.writeText(text: String?) = writeUTF(text.orEmpty())
+
+    private fun DataInputStream.readText(): String? = readUTF().ifEmpty { null }
 
     private fun DataOutputStream.writeMinutes(minutes: Int?) = writeInt(minutes ?: -1)
 

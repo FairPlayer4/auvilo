@@ -4,7 +4,10 @@ import com.avlreminder.core.model.PostponePeriod
 import com.avlreminder.core.model.SessionSpec
 import com.avlreminder.core.model.Arrival
 import com.avlreminder.core.model.Place
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -59,6 +62,7 @@ import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.model.WhenAway
 import com.avlreminder.core.rules.Prep
+import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.Validation
 import com.avlreminder.ui.AvlIcons
 import com.avlreminder.ui.AvlSwitch
@@ -68,7 +72,9 @@ import com.avlreminder.ui.NumberDialog
 import com.avlreminder.ui.Format
 import com.avlreminder.ui.SectionTitle
 import com.avlreminder.ui.TextKeyboard
+import com.avlreminder.ui.StockTexts
 import com.avlreminder.ui.TimeDialog
+import com.avlreminder.ui.rememberBusy
 import com.avlreminder.ui.theme.Avl
 import java.time.DayOfWeek
 import java.time.Instant
@@ -119,6 +125,12 @@ fun EditScreen(
     onCheckItems: (() -> Unit)? = null,
     /** "Teilen" (design.md 18); null for a new reminder or without the cloud. */
     share: ShareForm? = null,
+    /** The stored points of a stock with their time (7.13 C10f). */
+    stock: StockView? = null,
+    /** Opens a point done by mistake again. */
+    onReopenItem: ((itemId: Long, done: () -> Unit) -> Unit)? = null,
+    /** "Punkt teilen?" (C10h): the checklist is open with this point marked. */
+    splitItem: Long? = null,
 ) {
     val c = Avl.colors
     // The draft survives dark mode, font size and process death (Review-Lauf 5, 6a).
@@ -214,7 +226,10 @@ fun EditScreen(
                 BlockerSection(form, blockers, blockerActions) { form = it }
             }
             Fold("Sitzung mit Timer", sessionSummary(form), "foldSession") { SessionSection(form) { form = it } }
-            Fold("Checkliste", checklistSummary(form), "foldChecklist") { ChecklistSection(form.checklist) { form = form.copy(checklist = it) } }
+            Fold("Checkliste", checklistSummary(form), "foldChecklist", initiallyOpen = splitItem != null) {
+                StockSwitch(form, sharedNow) { form = it }
+                ChecklistSection(form, stock, splitItem, onReopenItem) { form = form.copy(checklist = it) }
+            }
             Fold("Nachweis", proofSummary(form), "foldProof") { ProofSection(form) { form = it } }
             Fold("Warum und Botschaft", whySummary(form), "foldWhy") {
                 Text("Warum ist mir das wichtig?", color = c.text, fontSize = 14.sp)
@@ -529,12 +544,50 @@ private fun WeeklyGoalSection(form: ReminderForm, onChange: (ReminderForm) -> Un
     )
 }
 
-/** Up to 20 items; each is done on its own in the alarm, the last one completes the reminder. */
+/** "Vorrat" (7.13 C10a): only with a session; a shared list stays as it is (F6). */
 @Composable
-private fun ChecklistSection(items: List<ChecklistItem>, onChange: (List<ChecklistItem>) -> Unit) {
+private fun StockSwitch(form: ReminderForm, shared: Boolean, onChange: (ReminderForm) -> Unit) {
+    if ((!form.session || shared) && !form.stock) return
+    Column(Modifier.testTag("stock")) {
+        SwitchLine(
+            "Vorrat – erledigte Punkte kommen nicht wieder",
+            "zum Weiterarbeiten in Sitzungen: Du wählst beim Start, woran; braucht eine Ziel-Dauer",
+            form.stock,
+        ) { onChange(form.copy(stock = it)) }
+    }
+}
+
+/**
+ * Up to 20 items; each is done on its own in the alarm, the last one completes the reminder. In a
+ * [stock] those done stay below their time and do not count for the limit.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChecklistSection(
+    form: ReminderForm,
+    stock: StockView?,
+    split: Long?,
+    onReopen: ((itemId: Long, done: () -> Unit) -> Unit)?,
+    onChange: (List<ChecklistItem>) -> Unit,
+) {
     val c = Avl.colors
-    if (items.isEmpty()) Text("Keine – der Reminder ist eine Aufgabe.", color = c.muted, fontSize = 13.sp)
+    val items = form.checklist
+    val known = stock?.takeIf { form.stock }
+    val busy = rememberBusy()
+    if (items.isEmpty()) {
+        Text(if (form.stock) "Noch keine – ohne Punkte ruht der Reminder." else "Keine – der Reminder ist eine Aufgabe.", color = c.muted, fontSize = 13.sp)
+    }
     items.forEachIndexed { i, item ->
+        val state = item.id.takeIf { it != 0L }?.let { known?.item(it) }
+        val asked = split != null && item.id == split
+        val view = remember { BringIntoViewRequester() }
+        if (asked) {
+            LaunchedEffect(Unit) { view.bringIntoView() }
+            Text(
+                "Dieser Punkt läuft schon lange. Teile ihn in Punkte, die du an einem Tag schaffst.",
+                Modifier.bringIntoViewRequester(view).padding(top = 8.dp).testTag("splitHint"), color = c.accent, fontSize = 13.sp,
+            )
+        }
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             GrowingField(
                 item.title, { t -> onChange(items.toMutableList().also { it[i] = item.copy(title = t) }) },
@@ -542,8 +595,24 @@ private fun ChecklistSection(items: List<ChecklistItem>, onChange: (List<Checkli
             )
             IconButton(onClick = { onChange(items.toMutableList().also { it.removeAt(i) }) }) { Text("✕", color = c.muted) }
         }
+        if (asked) {
+            TextButton(onClick = { onChange(items.toMutableList().also { it.add(i + 1, ChecklistItem(title = "")) }) }, Modifier.testTag("splitAdd")) {
+                Text("+ Punkt danach", color = c.accent)
+            }
+        }
+        if (state != null) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                val line = listOfNotNull("✓ fertig".takeIf { state.done }, StockTexts.effort(state)).joinToString(" · ")
+                if (line.isNotEmpty()) Text(line, Modifier.weight(1f).padding(start = 4.dp, bottom = 4.dp).testTag("effort${item.id}"), color = c.muted, fontSize = 13.sp)
+                if (state.done && onReopen != null) {
+                    TextButton(onClick = { busy.run { done -> onReopen(item.id, done) } }, Modifier.testTag("reopen${item.id}"), enabled = !busy.busy) {
+                        Text("Wieder öffnen", fontSize = 13.sp)
+                    }
+                }
+            }
+        }
     }
-    if (items.size < 20) {
+    if (items.count { known?.item(it.id)?.done != true } < Validation.MAX_ITEMS) {
         TextButton(onClick = { onChange(items + ChecklistItem(title = "")) }) { Text("+ Punkt", color = c.accent) }
     }
 }
@@ -622,7 +691,7 @@ private fun checklistSummary(form: ReminderForm) = when (val n = form.checklist.
     0 -> "keine"
     1 -> "1 Punkt"
     else -> "$n Punkte"
-}
+} + if (form.stock) " · Vorrat" else ""
 
 private fun proofSummary(form: ReminderForm): String {
     val p = form.proof

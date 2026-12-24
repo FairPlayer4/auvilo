@@ -179,6 +179,27 @@ interface AvlDao {
     @Insert
     suspend fun insert(done: ItemDoneEntity)
 
+    @Query("SELECT * FROM item_work WHERE occurrenceId = :occurrenceId ORDER BY startedAt, id")
+    suspend fun work(occurrenceId: Long): List<ItemWorkEntity>
+
+    @Query(
+        "SELECT item_work.* FROM item_work JOIN occurrence ON occurrence.id = item_work.occurrenceId " +
+            "WHERE occurrence.reminderId = :reminderId ORDER BY item_work.startedAt, item_work.id",
+    )
+    suspend fun workOfReminder(reminderId: Long): List<ItemWorkEntity>
+
+    @Query("SELECT * FROM item_work ORDER BY startedAt, id")
+    fun observeWork(): Flow<List<ItemWorkEntity>>
+
+    @Query("SELECT noteAudio FROM item_work WHERE id = :id")
+    suspend fun noteAudio(id: Long): String?
+
+    @Insert
+    suspend fun insert(work: ItemWorkEntity): Long
+
+    @Update
+    suspend fun update(work: ItemWorkEntity)
+
     @Query("SELECT * FROM blocker WHERE reminderId = :reminderId ORDER BY createdAt, id")
     suspend fun blockers(reminderId: Long): List<BlockerEntity>
 

@@ -76,8 +76,18 @@ sealed interface Action {
      */
     data class ListDone(val resolvedAt: Instant, val withProof: Boolean) : Action
 
-    /** "Ich starte jetzt" (Anf. 7.11 D1): the session runs, the alarm ends; also before it is due (7.20 V2). */
-    data object Start : Action
+    /**
+     * "Ich starte jetzt" (Anf. 7.11 D1): the session runs, the alarm ends; also before it is due (7.20 V2).
+     * [items]: the points of a stock chosen for it (C10b), the first one is worked on; empty: the one suggested.
+     */
+    data class Start(val items: List<Long> = emptyList()) : Action
+    /**
+     * "Ich starte in 30 min" (C10c): quiet until [at], then it rings for the promised start with the
+     * chosen [items]. The first time like snoozing, from then on a postponement.
+     */
+    data class StartLater(val at: Instant, val items: List<Long> = emptyList()) : Action
+    /** The running session goes on with this point of the stock; one not chosen before is added (C10b). */
+    data class Focus(val itemId: Long) : Action
     /** "Noch dran" (D3): the next check after the interval. */
     data object StillOn : Action
     /** "Abbruch ohne Minimalziel" (D3): not successful, honest in the statistics. */
@@ -100,9 +110,12 @@ data class Limits(
     val minimumToday: Boolean = false,
     /** The previous text proof of this reminder; the same text again does not count. */
     val lastProofText: String? = null,
-    /** Checklist items already done in this occurrence (several a day: in the list's round) → whether their proof was complete. */
+    /**
+     * Checklist items already done in this occurrence (several a day: in the list's round; a stock:
+     * ever) → whether their proof was complete.
+     */
     val itemsDone: Map<Long, Boolean> = emptyMap(),
-    /** At least one of them is this person's own, not only the other's of a shared reminder. */
+    /** At least one of them is this person's own (not only the other's of a shared reminder); with a stock done in this occurrence. */
     val ownItemDone: Boolean = itemsDone.isNotEmpty(),
     /** An item was done today: deferring the rest then does not count as postponing (C5c). */
     val itemDoneToday: Boolean = false,
@@ -156,6 +169,32 @@ object Lifecycle {
     private fun postponesUsed(reminder: Reminder, occurrence: Occurrence, limits: Limits): Int =
         if (reminder.postponePeriod == PostponePeriod.OCCURRENCE) occurrence.postponeCount else limits.postponesInPeriod
 
+    /** Marks the detail of the snoozing that promised a start (C10c). */
+    const val PROMISED = "Zusage "
+
+    /**
+     * May the start be put off to later today (C10c)? Something must ring; the first promise is
+     * free like snoozing, a further one is a postponement.
+     */
+    fun canStartLater(reminder: Reminder, occurrence: Occurrence, limits: Limits): Boolean =
+        reminder.session != null && (occurrence.state == DUE || occurrence.state == ESCALATING) &&
+            (!occurrence.startPromised || canPostpone(reminder, occurrence, limits))
+
+    /** "Später": free, but at a promised start a postponement; otherwise it would be the way around it (C10c). */
+    fun canSnooze(reminder: Reminder, occurrence: Occurrence, limits: Limits): Boolean =
+        !occurrence.startPromised || canPostpone(reminder, occurrence, limits)
+
+    /**
+     * "Fertig" counts as the goal. With a stock only a running session of the goal duration does
+     * (C10i): small points and an early end are no goal.
+     */
+    fun canComplete(reminder: Reminder, occurrence: Occurrence, now: Instant): Boolean {
+        if (!reminder.isStock) return true
+        val spec = reminder.session ?: return true
+        val started = occurrence.startedAt?.takeIf { occurrence.state == RUNNING } ?: return false
+        return Sessions.goalReached(spec, started, now)
+    }
+
     /** Marks the detail of a "Rest auf morgen" that counted as a postponement (Z2b). */
     const val COUNTED = " counted"
 
@@ -200,7 +239,7 @@ object Lifecycle {
                 return ok(
                     occurrence.copy(
                         state = RUNNING, resolution = null, resolvedAt = null, note = null, pausedUntil = null, finalCallAt = null,
-                        nextCheckAt = minOf(now.plusMinutes(spec.checkMinutes), Sessions.maxAt(spec, started)),
+                        nextCheckAt = Sessions.nextCheck(reminder, spec, started, now),
                     ),
                     EventType.REOPENED, Resolution.ABORTED.name,
                 )
@@ -260,12 +299,33 @@ object Lifecycle {
                 if (occurrence.state == PLANNED) TransitionResult.Rejected("a planned occurrence cannot escalate")
                 else ok(occurrence.copy(state = ESCALATING, pausedUntil = null), EventType.ESCALATED)
 
-            is Action.Snooze ->
-                if (occurrence.state == PLANNED) TransitionResult.Rejected("nothing to snooze yet")
-                else ok(
-                    occurrence.copy(state = PLANNED, currentAt = now.plus(action.duration), pausedUntil = null, awaitsArrival = false, arrivedAt = null),
-                    EventType.SNOOZED, "${action.duration.toMinutes()} min",
-                )
+            is Action.Snooze -> when {
+                occurrence.state == PLANNED -> TransitionResult.Rejected("nothing to snooze yet")
+                !canSnooze(reminder, occurrence, limits) -> TransitionResult.Rejected("postpone limit reached")
+                else -> now.plus(action.duration).let { at ->
+                    val snoozed = occurrence.copy(state = PLANNED, currentAt = at, pausedUntil = null, awaitsArrival = false, arrivedAt = null)
+                    if (occurrence.startPromised) ok(snoozed.copy(postponeCount = occurrence.postponeCount + 1), EventType.POSTPONED, at.toString())
+                    else ok(snoozed, EventType.SNOOZED, "${action.duration.toMinutes()} min")
+                }
+            }
+
+            is Action.StartLater -> when {
+                spec == null -> TransitionResult.Rejected("no session for this reminder")
+                occurrence.state == PLANNED -> TransitionResult.Rejected("nothing rings yet")
+                !canStartLater(reminder, occurrence, limits) -> TransitionResult.Rejected("postpone limit reached")
+                action.at <= now -> TransitionResult.Rejected("the start must lie in the future")
+                limits.deadline != null && action.at >= limits.deadline -> TransitionResult.Rejected("start after the deadline")
+                limits.nextTime != null && action.at >= limits.nextTime -> TransitionResult.Rejected("start after the next time")
+                else -> {
+                    val promised = occurrence.copy(
+                        state = PLANNED, currentAt = action.at, pausedUntil = null, awaitsArrival = false, arrivedAt = null,
+                        startPromised = true, picked = Stock.pick(reminder, action.items, limits.itemsDone.keys).ifEmpty { occurrence.picked },
+                    )
+                    // KRITISCH: only the first promise is free; a further one counts like "Verschieben".
+                    if (occurrence.startPromised) ok(promised.copy(postponeCount = occurrence.postponeCount + 1), EventType.POSTPONED, action.at.toString())
+                    else ok(promised, EventType.SNOOZED, PROMISED + action.at)
+                }
+            }
 
             is Action.Postpone -> when {
                 !canPostpone(reminder, occurrence, limits) -> TransitionResult.Rejected("postpone limit reached")
@@ -304,13 +364,15 @@ object Lifecycle {
                 if (action.minimumOnly && !canUseMinimum(reminder, limits)) {
                     return TransitionResult.Rejected("minimum not available")
                 }
+                if (!action.minimumOnly && !canComplete(reminder, occurrence, now)) return TransitionResult.Rejected(Stock.GOAL_OPEN)
                 val proofMissing = !limits.proofCarried && ProofCheck.problems(reminder.proof, action.evidence, limits.lastProofText).isNotEmpty()
                 val resolution = when {
                     proofMissing -> Resolution.NO_PROOF
                     action.minimumOnly -> Resolution.MINIMUM
                     else -> Resolution.GOAL
                 }
-                val progress = if (reminder.checklist.isEmpty()) occurrence.firstProgressAt else occurrence.firstProgressAt ?: now
+                // A stock goes on over many sessions: the next one counts from the end of this one.
+                val progress = if (reminder.checklist.isEmpty() || reminder.isStock) occurrence.firstProgressAt else occurrence.firstProgressAt ?: now
                 ok(
                     occurrence.copy(state = DONE, resolution = resolution, resolvedAt = now, note = action.note, firstProgressAt = progress),
                     EventType.COMPLETED, resolution.name,
@@ -339,6 +401,13 @@ object Lifecycle {
                 if (item.id in limits.itemsDone) return TransitionResult.Rejected("item already done")
                 val withProof = limits.proofCarried || ProofCheck.problems(reminder.proof, action.evidence, limits.lastProofText).isEmpty()
                 val done = limits.itemsDone + (item.id to withProof)
+                // A point of a stock never completes the occurrence (F3), except the last one in a session (C10i).
+                if (reminder.isStock) {
+                    val quiet = occurrence.copy(pausedUntil = null)
+                    if (occurrence.state != RUNNING || !Stock.isEmpty(reminder, done.keys)) return ok(quiet, EventType.ITEM_DONE, item.title)
+                    val resolution = if (withProof) Resolution.GOAL else Resolution.NO_PROOF
+                    return ok(quiet.copy(state = DONE, resolution = resolution, resolvedAt = now), EventType.COMPLETED, resolution.name)
+                }
                 val progressed = occurrence.copy(firstProgressAt = occurrence.firstProgressAt ?: now, pausedUntil = null)
                 // Several times a day one item is the part of this time; the rest comes at the next (VS1).
                 val several = reminder.schedule.severalADay
@@ -354,7 +423,7 @@ object Lifecycle {
             is Action.DeferRest -> {
                 val counts = !limits.itemDoneToday
                 when {
-                    reminder.checklist.isEmpty() -> TransitionResult.Rejected("no checklist")
+                    reminder.checklist.isEmpty() || reminder.isStock -> TransitionResult.Rejected("no checklist")
                     limits.nextTime != null -> TransitionResult.Rejected("no rest for tomorrow several times a day")
                     action.to <= now -> TransitionResult.Rejected("defer target must lie in the future")
                     counts && !canPostpone(reminder, occurrence, limits) -> TransitionResult.Rejected("postpone limit reached")
@@ -370,7 +439,13 @@ object Lifecycle {
 
             is Action.CloseWindow ->
                 if (action.to <= now) TransitionResult.Rejected("next window must lie in the future")
-                else ok(occurrence.copy(state = PLANNED, currentAt = action.to, pausedUntil = null, awaitsArrival = false, arrivedAt = null), EventType.WINDOW_CLOSED, action.to.toString())
+                else ok(
+                    // A new window is a new day: a start promised in the old one is over.
+                    occurrence.copy(
+                        state = PLANNED, currentAt = action.to, pausedUntil = null, awaitsArrival = false, arrivedAt = null, startPromised = false,
+                    ),
+                    EventType.WINDOW_CLOSED, action.to.toString(),
+                )
 
             is Action.Skip -> ok(
                 occurrence.copy(state = CLOSED, resolution = Resolution.SKIPPED, resolvedAt = now, note = action.reason),
@@ -382,16 +457,30 @@ object Lifecycle {
                 EventType.MISSED,
             )
 
-            Action.Start -> when {
-                spec == null -> TransitionResult.Rejected("no session for this reminder")
-                !Sessions.canStart(reminder, occurrence) -> TransitionResult.Rejected("already running")
-                else -> ok(
-                    occurrence.copy(
-                        state = RUNNING, startedAt = now, nextCheckAt = minOf(now.plusMinutes(spec.checkMinutes), Sessions.maxAt(spec, now)),
-                        pausedUntil = null, awaitsArrival = false, finalCallAt = null,
-                    ),
-                    EventType.STARTED,
-                )
+            is Action.Start -> {
+                val picked = Stock.pick(reminder, action.items, limits.itemsDone.keys)
+                when {
+                    spec == null -> TransitionResult.Rejected("no session for this reminder")
+                    !Sessions.canStart(reminder, occurrence) -> TransitionResult.Rejected("already running")
+                    reminder.isStock && picked.isEmpty() -> TransitionResult.Rejected("no open point")
+                    else -> ok(
+                        occurrence.copy(
+                            state = RUNNING, startedAt = now, nextCheckAt = Sessions.nextCheck(reminder, spec, now, now),
+                            pausedUntil = null, awaitsArrival = false, finalCallAt = null, picked = picked,
+                        ),
+                        EventType.STARTED,
+                    )
+                }
+            }
+
+            is Action.Focus -> {
+                val item = reminder.checklist.firstOrNull { it.id == action.itemId }
+                when {
+                    !reminder.isStock || occurrence.state != RUNNING -> TransitionResult.Rejected("no session running")
+                    item == null -> TransitionResult.Rejected("unknown checklist item")
+                    item.id in limits.itemsDone -> TransitionResult.Rejected("item already done")
+                    else -> ok(occurrence.copy(picked = (occurrence.picked + item.id).distinct()), EventType.ITEM_STARTED, item.title)
+                }
             }
 
             Action.StillOn -> when {
@@ -400,7 +489,7 @@ object Lifecycle {
                 occurrence.finalCallAt != null || now >= Sessions.maxAt(spec, started) -> TransitionResult.Rejected("maximum duration reached")
                 // KRITISCH: no check after the maximum – the last reminder comes there (D5).
                 else -> ok(
-                    occurrence.copy(nextCheckAt = minOf(now.plusMinutes(spec.checkMinutes), Sessions.maxAt(spec, started)), pausedUntil = null),
+                    occurrence.copy(nextCheckAt = Sessions.nextCheck(reminder, spec, started, now), pausedUntil = null),
                     EventType.CHECK_ANSWERED,
                 )
             }
@@ -440,12 +529,10 @@ object Lifecycle {
         }
     }
 
-    private fun Instant.plusMinutes(m: Int): Instant = plus(Duration.ofMinutes(m.toLong()))
-
     /** What a running session does not allow (7.11 D7); completing, checklist items and the proof screen stay. */
     private fun Action.notWhileRunning(): Boolean = when (this) {
         Action.Escalate, is Action.Snooze, is Action.Postpone, is Action.Skip, Action.Miss,
-        is Action.DeferRest, is Action.CloseWindow, is Action.DoneByOther, is Action.ListDone,
+        is Action.DeferRest, is Action.CloseWindow, is Action.DoneByOther, is Action.ListDone, is Action.StartLater,
         -> true
         else -> false
     }

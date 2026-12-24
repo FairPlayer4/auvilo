@@ -95,6 +95,8 @@ enum class EventType {
     FINAL_CALL,
     /** "Abbruch" or the session ended without an answer (D3, D5); detail = the resolution. */
     ABORTED,
+    /** The running session goes on with another point of the stock (7.13 C10b); detail = its title. */
+    ITEM_STARTED,
 }
 
 /** When a reminder is due. */
@@ -291,9 +293,22 @@ data class SessionSpec(
 /**
  * One point of a checklist; the list order is the order of the points. Serializable for the form
  * draft (Review-Lauf 5). [sharedId]: the same point on the phone of the other person of a shared
- * reminder (design.md 18); null = not shared.
+ * reminder (design.md 18); null = not shared. [keepWhole]: "Nein danke" to "Punkt teilen?" (7.13 C10h).
  */
-data class ChecklistItem(val id: Long = 0, val title: String, val sharedId: String? = null) : java.io.Serializable
+data class ChecklistItem(
+    val id: Long = 0,
+    val title: String,
+    val sharedId: String? = null,
+    val keepWhole: Boolean = false,
+) : java.io.Serializable
+
+/** How a checklist runs. */
+enum class ChecklistKind {
+    /** Each occurrence begins the list anew (C5b). */
+    ROUND,
+    /** A stock for sessions (C10a): a point done does not come back, new ones are added any time. */
+    STOCK,
+}
 
 data class Reminder(
     val id: Long = 0,
@@ -324,6 +339,9 @@ data class Reminder(
     val arrival: Arrival? = null,
     /** Empty = a single task. */
     val checklist: List<ChecklistItem> = emptyList(),
+    val checklistKind: ChecklistKind = ChecklistKind.ROUND,
+    /** Since when the checklist is a stock; a point done in a round before is open again. Set by the engine. */
+    val stockSince: Instant? = null,
     /** Put away by hand; an archived reminder is paused. null = not archived. */
     val archivedAt: Instant? = null,
     /** null = every offer counts on its own. */
@@ -340,6 +358,9 @@ data class Reminder(
 ) {
     /** A minimum as text or as a duration of the session (7.11 D4); its weekly limit is a rule apart. */
     val hasMinimum: Boolean get() = minimum != null || session?.minimumMinutes != null
+
+    /** The checklist is a stock for sessions (7.13 C10). */
+    val isStock: Boolean get() = checklistKind == ChecklistKind.STOCK
 
     companion object {
         /** Longest snooze button. */
@@ -388,6 +409,10 @@ data class Occurrence(
      * also if the schedule changes later. Null: waits for a place, or from before schema 15.
      */
     val termin: Termin? = null,
+    /** The points of a stock chosen for the session, in the order chosen (7.13 C10b). */
+    val picked: List<Long> = emptyList(),
+    /** "Ich starte in 30 min" (C10c): it rings again for the promised start; putting it off further counts. */
+    val startPromised: Boolean = false,
 ) {
     val isOpen: Boolean get() = state != OccurrenceState.DONE && state != OccurrenceState.CLOSED
 
@@ -441,6 +466,20 @@ data class ItemDone(
     val withProof: Boolean = true,
     /** Ticked by the other person of a shared reminder; only they can take it back. */
     val byOther: Boolean = false,
+)
+
+/**
+ * A piece of work on one point of a stock within a session (7.13 C10d). Without [endedAt] it is the
+ * point being worked on. [note], [noteAudio]: "Wo stehst du, was kommt als Nächstes?" (C10g).
+ */
+data class ItemWork(
+    val id: Long = 0,
+    val occurrenceId: Long,
+    val itemId: Long,
+    val startedAt: Instant,
+    val endedAt: Instant? = null,
+    val note: String? = null,
+    val noteAudio: String? = null,
 )
 
 /**

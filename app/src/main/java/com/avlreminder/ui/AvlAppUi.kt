@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.ItemWork
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.Place
 import com.avlreminder.core.model.PrepAnswer
@@ -56,6 +57,7 @@ import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.Stats
+import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.WeeklyGoals
 import com.avlreminder.core.usecases.HistoryDay
 import com.avlreminder.core.usecases.ReminderSort
@@ -114,6 +116,9 @@ data class AppState(
     val dwellMinutes: Int = Settings.DEFAULT_DWELL,
     /** Done checklist items per occurrence. */
     val itemsDone: Map<Long, List<ItemDone>> = emptyMap(),
+    /** The stock per reminder that has one, and the work on its points per occurrence (7.13 C10). */
+    val stocks: Map<Long, StockView> = emptyMap(),
+    val work: Map<Long, List<ItemWork>> = emptyMap(),
     val reminderSort: ReminderSort = ReminderSort.NEXT_DUE,
     /** Open ones first (Anf. 7.24). */
     val suggestions: List<SuggestionEntity> = emptyList(),
@@ -179,6 +184,11 @@ interface AppActions {
     fun discard(occurrenceId: Long) {}
     /** "Zurücknehmen" after a misclick (Anf. 7.31). */
     fun reopen(occurrenceId: Long) {}
+    /** A new point for a stock (7.13 C10a); [onResult] says whether it was taken. */
+    fun addItem(reminderId: Long, title: String, onResult: (Boolean) -> Unit) {}
+    fun reopenItem(reminderId: Long, itemId: Long, onDone: () -> Unit) {}
+    /** "Nein danke" to "Punkt teilen?". */
+    fun keepWhole(reminderId: Long, itemId: Long) {}
     fun addBlocker(reminderId: Long, text: String) {}
     fun solveBlocker(blockerId: Long) {}
     /** "Als Aufgabe planen": a relaxed one-off for the blocker. */
@@ -224,6 +234,8 @@ object Routes {
     /** "Neuer Reminder": pick a template or start empty. */
     const val CHOOSE = "choose"
     fun edit(id: Long) = "edit:$id"
+    /** Editing with a point of the checklist marked ("Punkt teilen?"). */
+    fun split(id: Long, itemId: Long) = "edit:$id/$itemId"
     fun fromTemplate(id: Long) = "template:$id"
     fun stats(id: Long) = "stats:$id"
 }
@@ -328,13 +340,17 @@ fun AvlAppUi(
                             onHint = { h, choice -> actions.answerSnoozeHint(h.reminder.id, choice) },
                             onReopen = { actions.reopen(it.occurrence.id) },
                             shares = state.shares, onAccept = actions::acceptShare, onDecline = actions::declineShare,
+                            stocks = state.reminders.filter { it.active && it.archivedAt == null }.mapNotNull { r -> state.stocks[r.id]?.let { r to it } },
+                            onAddItem = { r, text, done -> actions.addItem(r.id, text, done) },
+                            onSplit = { r, item -> go(Routes.split(r.id, item)) },
+                            onKeepWhole = { r, item -> actions.keepWhole(r.id, item) },
                         )
                     }
                 }
                 TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Heute") }) { go(Routes.SETTINGS) }
             }
             route == Routes.HISTORY -> Box(m) {
-                HistoryScreen(state.history, state.proofs, date, zone, onPlay = actions::play, itemsDone = state.itemsDone, shares = state.shares)
+                HistoryScreen(state.history, state.proofs, date, zone, onPlay = actions::play, itemsDone = state.itemsDone, shares = state.shares, work = state.work)
                 TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Verlauf") }) { go(Routes.SETTINGS) }
             }
             route == Routes.REMINDERS -> Box(m) {
@@ -346,6 +362,7 @@ fun AvlAppUi(
                     onRestore = { actions.setArchived(it.id, false) },
                     places = state.places,
                     shares = state.shares, shareWarning = shareWarning, onAccept = actions::acceptShare, onDecline = actions::declineShare,
+                    stocks = state.stocks,
                 )
                 TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Reminder") }) { go(Routes.SETTINGS) }
             }
@@ -436,7 +453,7 @@ fun AvlAppUi(
                 Box(m)
             } else {
                     val fromTemplate = route.startsWith("template:")
-                    val id = if (fromTemplate) 0L else route.removePrefix("edit:").toLong()
+                    val id = if (fromTemplate) 0L else route.removePrefix("edit:").substringBefore('/').toLong()
                     val existing = state.reminders.firstOrNull { it.id == id }
                     val shared = existing?.let { state.shares.byReminder[it.id] }?.takeIf { it.active }
                     // What the other person changes; the form takes it over unless it is being edited.
@@ -482,6 +499,9 @@ fun AvlAppUi(
                                 ?.let { state.openByReminder[it.id] }?.let { o -> { actions.completeEarly(o.id) } },
                             onSaveTemplate = { name, form -> actions.saveTemplate(form.toTemplate(name, now)) },
                             blockers = blockers,
+                            stock = existing?.let { state.stocks[it.id] },
+                            onReopenItem = existing?.let { r -> { item, done -> actions.reopenItem(r.id, item, done) } },
+                            splitItem = route.takeIf { it.startsWith("edit:") }?.substringAfter('/', "")?.toLongOrNull(),
                             share = existing?.takeIf { state.cloud != null }?.let { r ->
                                 ShareForm(
                                     contacts = state.contacts, shared = state.shares.byReminder[r.id],

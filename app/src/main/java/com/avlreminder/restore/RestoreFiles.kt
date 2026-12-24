@@ -320,6 +320,7 @@ enum class BackupTable(val sql: String) {
     PLACE_WIFI("place_wifi"),
     CHECKLIST_ITEM("checklist_item"),
     ITEM_DONE("item_done"),
+    ITEM_WORK("item_work"),
     SUGGESTION("suggestion"),
     BLOCKER("blocker"),
     TEMPLATE("template"),

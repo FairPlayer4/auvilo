@@ -4,6 +4,7 @@ import com.avlreminder.core.model.SessionSpec
 import com.avlreminder.core.model.Arrival
 import com.avlreminder.core.model.Character
 import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.ChecklistKind
 import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.PreNotice
 import com.avlreminder.core.model.ProofSpec
@@ -74,6 +75,8 @@ data class ReminderForm(
     val check: Int = Arrival.DEFAULT_CHECK,
     /** Items keep their id while editing; empty ones are dropped on save. */
     val checklist: List<ChecklistItem> = emptyList(),
+    /** "Vorrat": points done do not come back (7.13 C10a); only with a session. */
+    val stock: Boolean = false,
     /** Weekly goal (only daily or on weekdays); the numbers are kept when it is switched off. */
     val weekly: Boolean = false,
     val weekTarget: Int = 3,
@@ -172,6 +175,9 @@ data class ReminderForm(
             // Without a place the engine says what is missing instead of dropping it (Review-Lauf 5).
             arrival = arrival,
             checklist = checklist.map { it.copy(title = it.title.trim()) }.filter { it.title.isNotEmpty() },
+            // Kept when the session is switched off: the engine says what is missing. Silently a round again,
+            // the points done would all be open.
+            checklistKind = if (stock) ChecklistKind.STOCK else ChecklistKind.ROUND,
             weeklyGoal = if (weekly && weeklyPossible) WeeklyGoal(weekTarget, weekMax, weekMinimum) else null,
             preNotice = when (preNotice) {
                 PreNoticeKind.NONE -> null
@@ -217,6 +223,7 @@ data class ReminderForm(
                 buffer = r.arrival?.bufferMinutes ?: Arrival.DEFAULT_BUFFER,
                 check = r.arrival?.checkMinutes ?: Arrival.DEFAULT_CHECK,
                 checklist = r.checklist,
+                stock = r.isStock,
                 weekly = r.weeklyGoal != null,
                 weekTarget = r.weeklyGoal?.target ?: 3,
                 weekMax = r.weeklyGoal?.max ?: 4,

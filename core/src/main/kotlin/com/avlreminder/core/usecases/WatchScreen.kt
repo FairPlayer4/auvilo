@@ -76,8 +76,9 @@ object WatchScreen {
         session.minimumMinutes?.let { if (session.minimumUsedUp) "Teilschritt diese Woche aufgebraucht" else "Minimum $it min" },
     ).joinToString(" · ").ifEmpty { null }
 
-    /** A reminder to start: "klingelt" or its time. */
-    fun startDetail(start: WatchStart, zone: ZoneId): String = if (start.ringing) "klingelt" else time(start.at, zone)
+    /** A reminder to start: "klingelt" or its time, with the point of a stock it starts with (7.13 C10b). */
+    fun startDetail(start: WatchStart, zone: ZoneId): String =
+        listOfNotNull(if (start.ringing) "klingelt" else time(start.at, zone), start.step).joinToString(" · ")
 
     /** "Als Nächstes: Katzenbrunnen · 08:00", or [NOTHING]. */
     fun next(state: WatchState, zone: ZoneId): String =

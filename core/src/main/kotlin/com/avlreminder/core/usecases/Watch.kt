@@ -38,10 +38,19 @@ data class WatchSession(
     val proofOnPhone: Boolean,
     /** The reminder has a minimum, but its weekly limit is used up. */
     val minimumUsedUp: Boolean,
+    /** The point of a stock worked on (G5, 7.13 C10); switching is on the phone. */
+    val step: String? = null,
 )
 
 /** A reminder with a session that "Ich starte jetzt" starts (G7). */
-data class WatchStart(val occurrenceId: Long, val title: String, val at: Instant, val ringing: Boolean)
+data class WatchStart(
+    val occurrenceId: Long,
+    val title: String,
+    val at: Instant,
+    val ringing: Boolean,
+    /** The point of a stock it starts with. */
+    val step: String? = null,
+)
 
 /** The next reminder, shown only (G8). */
 data class WatchNext(val title: String, val at: Instant)
@@ -58,7 +67,7 @@ enum class WatchAction {
 
     /** The engine's action for the button; null for [REOPEN]. */
     fun toAction(): Action? = when (this) {
-        START -> Action.Start
+        START -> Action.Start()
         STILL_ON -> Action.StillOn
         DONE -> Action.Complete(minimumOnly = false)
         MINIMUM -> Action.Complete(minimumOnly = true)
@@ -121,15 +130,16 @@ object Watch {
                 maxAt = session.maxAt,
                 goalMinutes = spec?.goalMinutes,
                 minimumMinutes = spec?.minimumMinutes,
-                answers = Sessions.quickAnswers(session.final, session.suggestion, view.quickMinimum, view.quickDone),
+                answers = Sessions.quickAnswers(session.final, session.suggestion, view.quickMinimum, view.withoutProof, view.canComplete),
                 final = session.final,
-                proofOnPhone = !view.quickDone,
+                proofOnPhone = !view.withoutProof,
                 minimumUsedUp = view.minimumUsedUp,
+                step = session.current?.let { view.stock?.item(it) }?.title,
             )
         }
         fun startable(entries: List<Entry>, ringing: Boolean) = entries.mapNotNull { byId[it.occurrence.id] }
             .filter { it.canStart && it.session == null }
-            .map { WatchStart(it.occurrence.id, it.reminder.title, it.occurrence.currentAt, ringing) }
+            .map { WatchStart(it.occurrence.id, it.reminder.title, it.occurrence.currentAt, ringing, it.chosen.firstOrNull()?.title) }
         val startable = (startable(today.dueNow, ringing = true) + startable(today.laterToday, ringing = false)).take(STARTABLE)
         val next = Overview.next(today)?.takeIf { sessions.isEmpty() && startable.isEmpty() }
             ?.let { WatchNext(it.reminder.title, it.occurrence.currentAt) }

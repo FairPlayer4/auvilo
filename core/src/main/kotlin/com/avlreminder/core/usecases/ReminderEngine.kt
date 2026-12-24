@@ -27,6 +27,9 @@ import com.avlreminder.core.rules.SharedReminder
 import com.avlreminder.core.rules.SharedRemote
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
+import com.avlreminder.core.rules.Stock
+import com.avlreminder.core.rules.StockItem
+import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.core.rules.WeekStatus
 import java.time.Clock
@@ -70,6 +73,7 @@ class ReminderEngine(
     private val views = AlarmViews(c)
     private val scheduler = Scheduler(c, views)
     private val changes = Changes(c, views, scheduler)
+    private val stock = StockWork(c)
     private val sharedChanges = SharedChanges(c, scheduler, changes)
     private var depth = 0
 
@@ -224,7 +228,35 @@ class ReminderEngine(
      * (7.20 V2). The checks come through the alarm port; "Noch dran", "Fertig", "Teilschritt" and
      * "Abbruch" are [Action.StillOn], [Action.Complete] and [Action.Abort] through [act].
      */
-    suspend fun start(occurrenceId: Long): TransitionResult = act(occurrenceId, Action.Start)
+    suspend fun start(occurrenceId: Long, items: List<Long> = emptyList()): TransitionResult = act(occurrenceId, Action.Start(items))
+
+    /** "Ich starte in [minutes] min" (7.13 C10c) with the chosen points of a stock. */
+    suspend fun startLater(occurrenceId: Long, minutes: Int, items: List<Long> = emptyList()): TransitionResult =
+        act(occurrenceId, Action.StartLater(c.now().plus(Duration.ofMinutes(minutes.toLong())), items))
+
+    // --- A checklist as a stock (7.13 C10, design.md 8.1) -------------------------------------
+
+    /** The points of the reminder's stock; null if it has none. */
+    suspend fun stock(reminderId: Long): StockView? = repo.reminder(reminderId)?.takeIf { it.isStock }?.let { stock.view(it) }
+
+    /** New points at the end of the stock; one that rests goes on from now. */
+    suspend fun addItems(reminderId: Long, titles: List<String>): SaveResult = command { changes.addItems(reminderId, titles) }
+
+    /** A point of a stock ticked by mistake is open again. False: it was not done. */
+    suspend fun reopenItem(reminderId: Long, itemId: Long): Boolean = command { changes.reopenItem(reminderId, itemId) }
+
+    /** "Nein danke" to "Punkt teilen?" (C10h). */
+    suspend fun keepWhole(reminderId: Long, itemId: Long) = command { changes.keepWhole(reminderId, itemId) }
+
+    /** The points worked on in the session that are not done: "Wo stehst du?" (C10g). Empty without a stock. */
+    suspend fun toNote(occurrenceId: Long): List<StockItem> {
+        val view = repo.occurrence(occurrenceId)?.let { stock(it.reminderId) } ?: return emptyList()
+        return Stock.toNote(view, repo.work(occurrenceId))
+    }
+
+    /** The answer for one point; shown at its next session. False: it was not worked on. */
+    suspend fun note(occurrenceId: Long, itemId: Long, text: String?, audio: String? = null): Boolean =
+        command { stock.note(occurrenceId, itemId, text, audio) }
 
     /** The average duration of the last sessions done (D6); null without any. */
     suspend fun sessionAverage(reminderId: Long): Duration? = views.average(reminderId)

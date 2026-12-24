@@ -116,10 +116,15 @@ object Shared {
     fun problem(reminder: Reminder, hasOpen: Boolean): String? = when {
         reminder.arrival != null || reminder.schedule == Schedule.OnArrival -> "Reminder mit Ort lassen sich nicht teilen, denn Orte bleiben privat."
         reminder.prepFor != null -> "Aufgaben zur Vorbereitung lassen sich nicht teilen."
+        // Ticks are compared per termin; those of a stock stay for good (F6).
+        reminder.isStock -> STOCK
         !reminder.active -> "Pausierte Reminder lassen sich nicht teilen."
         !hasOpen -> "Dieser Reminder hat keinen Termin mehr."
         else -> null
     }
+
+    /** A stock is not shared yet, and a shared reminder cannot become one (F6, 2026-12-24). */
+    const val STOCK = "Checklisten als Vorrat lassen sich noch nicht teilen."
 
     /** The point's id for the other phone; a new one has none yet and gets it before it is sent. */
     fun idOf(item: ChecklistItem): String = item.sharedId ?: "neu-${item.id}"

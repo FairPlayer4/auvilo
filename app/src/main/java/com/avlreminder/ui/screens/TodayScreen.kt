@@ -33,6 +33,8 @@ import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.rules.Lifecycle
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
+import com.avlreminder.core.rules.Stock
+import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.WeekStatus
 import com.avlreminder.core.usecases.Digests
 import com.avlreminder.core.usecases.Entry
@@ -42,6 +44,7 @@ import com.avlreminder.ui.EntryCard
 import com.avlreminder.ui.Format
 import com.avlreminder.ui.ResultBadge
 import com.avlreminder.ui.SectionTitle
+import com.avlreminder.ui.StockTexts
 import com.avlreminder.ui.StrictnessTag
 import com.avlreminder.ui.theme.Avl
 import java.time.Instant
@@ -82,9 +85,18 @@ fun TodayScreen(
     shares: SharesView = SharesView(),
     onAccept: (Long, (String?) -> Unit) -> Unit = { _, _ -> },
     onDecline: (Long, () -> Unit) -> Unit = { _, _ -> },
+    /** The stocks of the active reminders with their id and title (7.13 C10). */
+    stocks: List<Pair<Reminder, StockView>> = emptyList(),
+    onAddItem: (Reminder, String, (Boolean) -> Unit) -> Unit = { _, _, done -> done(false) },
+    /** "Punkt teilen?" (C10h). */
+    onSplit: (Reminder, itemId: Long) -> Unit = { _, _ -> },
+    onKeepWhole: (Reminder, itemId: Long) -> Unit = { _, _ -> },
 ) {
+    fun stock(e: Entry): StockView? = stocks.firstOrNull { it.first.id == e.reminder.id }?.second
+
     fun progress(e: Entry): String {
         val items = e.reminder.checklist
+        stock(e)?.let { return " · " + StockTexts.progress(it) }
         return if (items.isEmpty()) "" else " · ${itemsDone[e.occurrence.id].orEmpty().size} von ${items.size}"
     }
 
@@ -116,6 +128,13 @@ fun TodayScreen(
             }
         }
         items(hints, key = { "hint${it.reminder.id}" }) { SnoozeHintCard(it, onHint) }
+        // A list without open points rests until new ones come (C10a); not while its last session runs.
+        items(stocks.filter { (r, s) -> s.isEmpty && today.running.none { it.reminder.id == r.id } }, key = { "empty${it.first.id}" }) { (r, _) ->
+            EmptyStockCard(r.title, { text, done -> onAddItem(r, text, done) }, Modifier.testTag("empty${r.id}"))
+        }
+        items(stocks.flatMap { (r, s) -> s.items.filter(Stock::askSplit).map { r to it } }, key = { "split${it.second.id}" }) { (r, item) ->
+            SplitCard(r.title, item, onSplit = { onSplit(r, item.id) }, onKeep = { onKeepWhole(r, item.id) })
+        }
         if (waiting > 0) {
             item {
                 Text(
@@ -140,7 +159,9 @@ fun TodayScreen(
             items(today.running, key = { "run" + it.occurrence.id }) { e ->
                 EntryCard(
                     title = e.reminder.title,
-                    detail = e.occurrence.startedAt?.let { "läuft seit ${Format.time(it, zone)}" },
+                    detail = e.occurrence.startedAt?.let { start ->
+                        listOfNotNull("läuft seit ${Format.time(start, zone)}", stock(e)?.items?.firstOrNull { it.running }?.title).joinToString(" · ")
+                    },
                     highlight = c.accent,
                     onClick = { onOpenDue(e) },
                     modifier = Modifier.testTag("running${e.occurrence.id}"),

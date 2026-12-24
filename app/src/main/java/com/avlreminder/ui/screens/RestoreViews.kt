@@ -41,6 +41,7 @@ fun BackupTable.label(): String = when (this) {
     BackupTable.PLACE_WIFI -> "WLANs der Orte"
     BackupTable.CHECKLIST_ITEM -> "Checklisten"
     BackupTable.ITEM_DONE -> "Abgehakte Punkte"
+    BackupTable.ITEM_WORK -> "Zeiten und Notizen je Punkt"
     BackupTable.SUGGESTION -> "Verbesserungen"
     BackupTable.BLOCKER -> "Hindernisse"
     BackupTable.TEMPLATE -> "Vorlagen"

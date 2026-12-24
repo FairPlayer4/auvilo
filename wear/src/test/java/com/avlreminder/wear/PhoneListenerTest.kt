@@ -86,6 +86,12 @@ class PhoneListenerTest {
         assertEquals(WearNotifications.CHANNEL_SESSION, ongoing.channelId)
         assertTrue(ongoing.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
 
+        // With a stock the point worked on comes first (V1.4a3).
+        val step = running.copy(sessions = running.sessions.map { it.copy(step = "Kapitel 2") })
+        service.onMessageReceived(message(Watch.PATH_STATE, WatchCodec.encode(step)))
+        val text = shadowOf(notifications).getNotification(WearNotifications.SESSION_ID).extras.getString("android.text")!!
+        assertTrue(text, text.startsWith("Kapitel 2 · "))
+
         service.onMessageReceived(message(Watch.PATH_STATE, WatchCodec.encode(Fixtures.nextOnly)))
         assertNull(shadowOf(notifications).getNotification(WearNotifications.SESSION_ID))
     }

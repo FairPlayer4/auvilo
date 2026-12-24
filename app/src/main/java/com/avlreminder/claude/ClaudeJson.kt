@@ -5,6 +5,7 @@ import com.avlreminder.core.model.Arrival
 import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.Character
 import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.ChecklistKind
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.PreNotice
@@ -18,6 +19,7 @@ import com.avlreminder.core.model.WeeklyGoal
 import com.avlreminder.core.model.WhenAway
 import com.avlreminder.core.rules.Counts
 import com.avlreminder.core.rules.Presets
+import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.Streak
 import org.json.JSONArray
 import org.json.JSONObject
@@ -66,11 +68,27 @@ internal class ClaudeJson(private val zone: ZoneId) {
             } ?: JSONObject.NULL,
         )
         .put("checklist", JSONArray(r.checklist.map { JSONObject().put("id", it.id).put("title", it.title) }))
+        .put("checklistKind", r.checklistKind.name)
         .put("weeklyGoal", r.weeklyGoal?.let { JSONObject().put("target", it.target).put("max", it.max).put("minimum", it.minimum) } ?: JSONObject.NULL)
         .put("preNotice", preNotice(r.preNotice))
         .put("prepFor", r.prepFor ?: JSONObject.NULL)
         .put("solvedBlockerIsMinimum", r.solvedBlockerIsMinimum)
         .put("session", r.session?.let(::session) ?: JSONObject.NULL)
+
+    /** The points of a stock (7.13 C10f): which are done, the time so far and the note for next time. */
+    fun stock(s: StockView): JSONObject = JSONObject()
+        .put("done", s.doneCount)
+        .put("total", s.total)
+        .put("minutes", s.worked.toMinutes())
+        .put(
+            "items",
+            JSONArray(
+                s.items.map {
+                    JSONObject().put("id", it.id).put("title", it.title).put("done", it.done).put("minutes", it.worked.toMinutes())
+                        .put("sessions", it.sessions).put("note", it.note ?: JSONObject.NULL)
+                },
+            ),
+        )
 
     /** The session with timer (Anf. 7.11). */
     private fun session(s: SessionSpec): JSONObject = JSONObject()
@@ -180,6 +198,7 @@ internal class ClaudeJson(private val zone: ZoneId) {
             )
         }
         if (o.has("checklist")) r = r.copy(checklist = checklist(o.getJSONArray("checklist")))
+        if (o.has("checklistKind")) r = r.copy(checklistKind = ChecklistKind.valueOf(o.getString("checklistKind")))
         if (o.has("weeklyGoal")) {
             r = r.copy(
                 weeklyGoal = o.optJSONObject("weeklyGoal")?.let {

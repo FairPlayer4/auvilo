@@ -7,6 +7,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.avlreminder.core.model.BlockerOrigin
 import com.avlreminder.core.model.Character
+import com.avlreminder.core.model.ChecklistKind
 import com.avlreminder.core.model.EventType
 import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.ProofKind
@@ -88,6 +89,9 @@ data class ReminderEntity(
     val sessionFinal: Int? = null,
     /** What [postponeLimit] counts over (Z2b); existing reminders per occurrence. */
     @ColumnInfo(defaultValue = "OCCURRENCE") val postponePeriod: PostponePeriod = PostponePeriod.OCCURRENCE,
+    /** Rounds, or a stock for sessions (7.13 C10) and since when it is one. */
+    @ColumnInfo(defaultValue = "ROUND") val checklistKind: ChecklistKind = ChecklistKind.ROUND,
+    val stockSince: Instant? = null,
 )
 
 @Entity(
@@ -175,6 +179,8 @@ data class ChecklistItemEntity(
     val title: String,
     /** The point's id on both phones of a shared reminder (design.md 18). */
     val sharedId: String? = null,
+    /** "Nein danke" to "Punkt teilen?" (7.13 C10h). */
+    @ColumnInfo(defaultValue = "0") val keepWhole: Boolean = false,
 )
 
 @Entity(
@@ -193,6 +199,25 @@ data class ItemDoneEntity(
     val withProof: Boolean,
     /** Ticked by the other person of a shared reminder. */
     @ColumnInfo(defaultValue = "0") val byOther: Boolean = false,
+)
+
+/** A piece of work on a point of a stock (7.13 C10d); without [endedAt] it is being worked on. */
+@Entity(
+    tableName = "item_work",
+    foreignKeys = [
+        ForeignKey(OccurrenceEntity::class, ["id"], ["occurrenceId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(ChecklistItemEntity::class, ["id"], ["itemId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("occurrenceId"), Index("itemId")],
+)
+data class ItemWorkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val occurrenceId: Long,
+    val itemId: Long,
+    val startedAt: Instant,
+    val endedAt: Instant? = null,
+    val note: String? = null,
+    val noteAudio: String? = null,
 )
 
 @Entity(
@@ -221,6 +246,9 @@ data class OccurrenceEntity(
     val finalCallAt: Instant? = null,
     /** Its name on both phones of a shared reminder, e.g. "2026-12-22/1" or "runde/3". */
     val termin: String? = null,
+    /** The points of a stock chosen for the session, e.g. "7,3"; null = none (7.13 C10b). */
+    val picked: String? = null,
+    @ColumnInfo(defaultValue = "0") val startPromised: Boolean = false,
 )
 
 @Entity(

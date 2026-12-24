@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewModelScope
 import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.ItemWork
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.Place
 import com.avlreminder.core.model.PrepAnswer
@@ -25,7 +26,10 @@ import com.avlreminder.core.rules.Prep
 import com.avlreminder.core.rules.SkipReasons
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.system.Diag
+import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.SnoozeHint
+import com.avlreminder.core.rules.Stock
+import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.usecases.HistoryDay
 import com.avlreminder.core.usecases.Overview
@@ -48,6 +52,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
@@ -122,6 +127,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         emptyMap(),
         combine(repo.observeItemsDone(), reminders.filterNotNull(), open, resolved) { l, r, o, d ->
             Checklists.doneByOccurrence(r, o, d, l)
+        },
+    )
+
+    private val allWork = repo.observeWork()
+
+    /** The work on the points of stocks per occurrence, for the history (7.13 C10f). */
+    val work: StateFlow<Map<Long, List<ItemWork>>> = state(emptyMap(), allWork.map { l -> l.groupBy { it.occurrenceId } })
+
+    /** The stock per reminder that has one (7.13 C10); the time of a running point goes on with [ticks]. */
+    val stocks: StateFlow<Map<Long, StockView>> = state(
+        emptyMap(),
+        combine(reminders.filterNotNull(), repo.observeItemsDone(), allWork, ticks) { r, done, work, now ->
+            r.filter { it.isStock }.associate { it.id to Stock.view(it, done, work, now) }
         },
     )
 
@@ -225,9 +243,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save(reminder: Reminder, prep: List<PrepAnswer>, onResult: (SaveResult) -> Unit) {
         viewModelScope.launch {
-            val result = graph.withEngine { it.save(reminder, prep) }
-            onResult(result)
+            // The form offers no stock for a shared list (F6); this holds when it was shared meanwhile.
+            val sharedStock = reminder.isStock && graph.shares.view.first().byReminder[reminder.id]?.active == true
+            onResult(if (sharedStock) SaveResult.Invalid(listOf(Shared.STOCK)) else graph.withEngine { it.save(reminder, prep) })
         }
+    }
+
+    /** A new point for a stock (7.13 C10a); [onResult] says whether it was taken. */
+    fun addItem(reminderId: Long, title: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val result = graph.withEngine { it.addItems(reminderId, listOf(title)) }
+            if (result is SaveResult.Invalid) rejected(result.problems)
+            onResult(result is SaveResult.Saved)
+        }
+    }
+
+    /** A point of a stock ticked by mistake is open again. */
+    fun reopenItem(reminderId: Long, itemId: Long, onDone: () -> Unit) {
+        viewModelScope.launch {
+            graph.withEngine { it.reopenItem(reminderId, itemId) }
+            onDone()
+        }
+    }
+
+    /** "Nein danke" to "Punkt teilen?" (7.13 C10h). */
+    fun keepWhole(reminderId: Long, itemId: Long) {
+        viewModelScope.launch { graph.withEngine { it.keepWhole(reminderId, itemId) } }
     }
 
     fun setPlaceHere(placeId: Long?, name: String, onResult: (PlaceSetResult) -> Unit) {

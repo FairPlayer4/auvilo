@@ -6,9 +6,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avlreminder.core.model.Arrival
 import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.ChecklistKind
 import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.EventType
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.ItemWork
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.PostponePeriod
 import com.avlreminder.core.model.OccurrenceState
@@ -240,6 +242,23 @@ class RoomReminderRepositoryTest {
 
         repo.deleteReminder(id)
         assertTrue(repo.prepAnswers(id).isEmpty())
+    }
+
+    // V1.4a3: Eine Notiz als Aufnahme geht mit ihrem Punkt und mit dem Reminder, wie die Nachweise.
+    @Test
+    fun theRecordedNotesOfAStockGoWithItemAndReminder() = runTest {
+        val id = repo.saveReminder(
+            reminder(Schedule.Daily(LocalTime.NOON)).copy(checklistKind = ChecklistKind.STOCK, checklist = listOf(ChecklistItem(title = "A"), ChecklistItem(title = "B"))),
+        )
+        val (a, b) = repo.reminder(id)!!.checklist
+        val o = repo.saveOccurrence(Occurrence(reminderId = id, dueAt = t0))
+        val files = listOf(a, b).map { item ->
+            File.createTempFile("note", ".m4a").also { repo.saveWork(ItemWork(occurrenceId = o, itemId = item.id, startedAt = t0, noteAudio = it.path)) }
+        }
+        repo.saveReminder(repo.reminder(id)!!.copy(checklist = listOf(b)))
+        assertEquals(listOf(false, true), files.map { it.exists() })
+        repo.deleteReminder(id)
+        assertFalse(files[1].exists())
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.avlreminder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.robolectric.shadows.ShadowLooper
 import java.time.Duration
 import java.time.Instant
@@ -37,13 +38,17 @@ object TestClock {
 /**
  * Waits until the work the receivers started in [AppGraph.scope] is done, instead of sleeping:
  * a negative test then knows that nothing happened, not that nothing happened yet.
+ *
+ * KRITISCH: The main thread must go on meanwhile. A screen may hold the engine and need the main
+ * thread to let go of it, while the work waited for here needs the engine.
  */
 fun AppGraph.settle() = runBlocking {
-    repeat(50) {
+    val deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos()
+    while (System.nanoTime() < deadline) {
         ShadowLooper.idleMainLooper()
         val jobs = scope.coroutineContext[Job]!!.children.filter { it.isActive }.toList()
         if (jobs.isEmpty()) return@runBlocking
-        jobs.joinAll()
+        withTimeoutOrNull(20) { jobs.joinAll() }
     }
     error("receivers still busy")
 }

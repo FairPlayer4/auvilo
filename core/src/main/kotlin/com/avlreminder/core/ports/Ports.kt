@@ -3,6 +3,7 @@ package com.avlreminder.core.ports
 import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.ItemWork
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.Place
 import com.avlreminder.core.model.PrepAnswer
@@ -23,7 +24,7 @@ interface ReminderRepository {
      * Inserts when id is 0, otherwise updates; an unknown id changes nothing. Also stores the
      * checklist: items of this reminder keep their id, others get a new one, a removed item takes
      * its progress along. A kept item also keeps its [com.avlreminder.core.model.ChecklistItem.sharedId]
-     * when it comes without one. Returns the id.
+     * and [com.avlreminder.core.model.ChecklistItem.keepWhole] when it comes without them. Returns the id.
      */
     suspend fun saveReminder(reminder: Reminder): Long
     /** Deletes the reminder with its occurrences, events, proofs, prep answers and blockers. */
@@ -73,6 +74,13 @@ interface ReminderRepository {
     suspend fun deleteItemsDone(occurrenceId: Long, from: Instant)
     /** Removes one checklist item done in the occurrence. */
     suspend fun deleteItemDone(occurrenceId: Long, itemId: Long)
+
+    /** The pieces of work on the points of a stock in the occurrence, oldest first (7.13 C10d). */
+    suspend fun work(occurrenceId: Long): List<ItemWork>
+    /** As [work], in all occurrences of the reminder. */
+    suspend fun workOfReminder(reminderId: Long): List<ItemWork>
+    /** Inserts when id is 0, otherwise updates. Returns the id. */
+    suspend fun saveWork(work: ItemWork): Long
 
     /** Blockers of the reminder, oldest first. */
     suspend fun blockers(reminderId: Long): List<Blocker>

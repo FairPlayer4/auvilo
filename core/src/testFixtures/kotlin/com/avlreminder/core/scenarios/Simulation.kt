@@ -175,7 +175,8 @@ class Simulation<R : ReminderRepository>(start: Instant, val repo: R, var settin
 
     /**
      * Rules that hold after every step, whatever the scenario:
-     * - each active reminder has exactly one open occurrence, a paused one none with an alarm;
+     * - each active reminder has exactly one open occurrence, a paused one none with an alarm, a
+     *   stock without open points none at all (7.13 C10a);
      * - an open occurrence has an alarm, except one that only waits for an arrival;
      * - closed occurrences have no alarm and no notice before;
      * - nothing rings loud before [AlertSettings.loudFrom] of its day (weekend times included),
@@ -188,6 +189,10 @@ class Simulation<R : ReminderRepository>(start: Instant, val repo: R, var settin
             check(mine.size <= 1) { "${r.title}: ${mine.size} open occurrences" }
             if (!r.active) {
                 mine.forEach { check(it.id !in alarms.set) { "${r.title} is paused but has an alarm" } }
+                continue
+            }
+            if (r.isStock && engine.stock(r.id)?.isEmpty == true) {
+                check(mine.none { !it.isRunning }) { "${r.title}: the stock is empty but an occurrence is open" }
                 continue
             }
             check(mine.size == 1 || r.schedule is Schedule.Once || r.schedule is Schedule.Deadline) { "${r.title}: no open occurrence" }

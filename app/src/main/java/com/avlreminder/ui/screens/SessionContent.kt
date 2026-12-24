@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.avlreminder.core.rules.SessionAnswer
+import com.avlreminder.core.rules.StockItem
 import com.avlreminder.core.usecases.AlarmView
 import com.avlreminder.core.usecases.SessionView
 import com.avlreminder.ui.Format
@@ -48,6 +49,11 @@ fun SessionMain(
     onComplete: (minimumOnly: Boolean) -> Unit,
     onAbort: () -> Unit,
     clock: @Composable () -> Instant = { ticking() },
+    /** The points of a stock (7.13 C10): switch, tick off, add. */
+    onFocus: (itemId: Long) -> Unit = {},
+    onCheck: (StockItem) -> Unit = {},
+    onAddItem: (String, done: (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
+    play: (String) -> Unit = {},
 ) {
     val c = Avl.colors
     val r = ui.reminder
@@ -71,6 +77,7 @@ fun SessionMain(
         Text(r.title, color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         r.why?.let { Text("„$it“", Modifier.padding(top = 8.dp), color = c.muted, fontSize = 16.sp, fontStyle = FontStyle.Italic) }
         Spacer(Modifier.height(16.dp))
+        ui.stock?.let { SessionStock(ui, it, session.current, now, onFocus, onCheck, onAddItem, play) }
         val durations = listOfNotNull(
             spec?.goalMinutes?.let { "Ziel ${Format.minutes(it)}" },
             spec?.minimumMinutes?.let { "Minimum ${Format.minutes(it)}" },
@@ -83,7 +90,14 @@ fun SessionMain(
         Spacer(Modifier.height(24.dp))
         // The suggested answer is the big button (D4); the others stay one tap away, nothing is locked.
         // Which answers and in what order comes from core, as in the notification (E18).
-        ui.sessionAnswers.forEachIndexed { i, answer ->
+        val answers = ui.sessionAnswers(now)
+        if (ui.stock != null && SessionAnswer.DONE !in answers) {
+            // Why there is no "Fertig" yet (C10i).
+            spec?.goalMinutes?.let {
+                Text("„Fertig“ gibt es ab ${Format.minutes(it)} oder wenn die Liste leer ist.", Modifier.padding(bottom = 8.dp), color = c.muted, fontSize = 13.sp)
+            }
+        }
+        answers.forEachIndexed { i, answer ->
             val (text, tag, action) = when (answer) {
                 SessionAnswer.STILL_ON -> Triple("Noch dran", "stillOn", onStillOn)
                 SessionAnswer.DONE -> Triple("Fertig", "sessionDone") { onComplete(false) }

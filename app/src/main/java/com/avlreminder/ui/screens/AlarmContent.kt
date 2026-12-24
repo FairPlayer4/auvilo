@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,9 +100,15 @@ fun AlarmContent(
     /** Leaves "Vorab erledigen" with the items checked so far; the reminder stays as planned. */
     onLeave: () -> Unit = {},
     /** The session (Anf. 7.11): "Ich starte jetzt", "Noch dran", "Abbruch". */
-    onStart: () -> Unit = {},
+    onStart: (items: List<Long>) -> Unit = {},
     onStillOn: () -> Unit = {},
     onAbort: () -> Unit = {},
+    /** "Ich starte in 30 min" (7.13 C10c) with the points chosen. */
+    onStartLater: (at: Instant, items: List<Long>) -> Unit = { _, _ -> },
+    /** The session goes on with this point of the stock (C10b). */
+    onFocus: (itemId: Long) -> Unit = {},
+    /** A new point for the stock (C10a); done says whether it was taken. */
+    onAddItem: (title: String, done: (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
     /** With whom the reminder is shared, for "von Anna abgehakt". */
     partner: String? = null,
 ) {
@@ -113,7 +120,14 @@ fun AlarmContent(
     /** The checklist item the proof is for; null = the whole reminder. */
     var proofItem by remember { mutableStateOf<ChecklistItem?>(null) }
     val r = ui.reminder
-    val checklist = r.checklist.isNotEmpty()
+    val stock = ui.stock
+    // What a start takes: the points tapped or promised, without any the one suggested (C10b). The
+    // suggestion is no choice yet: tapping another point takes that one instead of both.
+    var tapped by rememberSaveable { mutableStateOf(ui.occurrence.picked) }
+    val chosen = tapped.filter { id -> stock?.item(id)?.done == false }
+    val picked = chosen.ifEmpty { listOfNotNull(stock?.suggested?.id) }
+    // A stock is worked on in sessions; what follows is about ticking off a list.
+    val checklist = r.checklist.isNotEmpty() && stock == null
     // Several times a day a checklist is done one item per time; the rest comes at the next (VS1).
     val oneItem = checklist && r.schedule.severalADay
 
@@ -156,6 +170,7 @@ fun AlarmContent(
             when {
                 view == View.MAIN && session != null -> SessionMain(
                     ui, session, zone, onStillOn = onStillOn, onComplete = ::complete, onAbort = onAbort,
+                    onFocus = onFocus, onCheck = { check(it.item) }, onAddItem = onAddItem, play = devices.play,
                 )
                 view == View.MAIN -> {
                     val head = if (ui.early) "Vorab · fällig um ${Format.time(ui.occurrence.currentAt, zone)}"
@@ -178,15 +193,28 @@ fun AlarmContent(
                         InfoCard("Minimum$left", min)
                     }
                     if (checklist) Checklist(r.checklist, ui.done, ui.doneByOther, partner, ::check)
+                    if (stock != null) {
+                        StockPicker(stock, picked, onToggle = { tapped = if (it in chosen) chosen - it else chosen + it }, onTick = { check(it.item) })
+                    }
+                    if (ui.occurrence.startPromised && ui.canStart) {
+                        val what = picked.mapNotNull { stock?.item(it)?.title }.joinToString(", ").ifEmpty { r.title }
+                        Text("Jetzt: $what", Modifier.padding(top = 16.dp).testTag("promised"), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     Spacer(Modifier.height(24.dp))
                     // Into the session right away (D1), also before it is due (7.20 V2).
                     if (ui.canStart) {
-                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp).padding(bottom = 8.dp).testTag("start")) {
-                            Text("Ich starte jetzt", fontSize = 18.sp)
+                        Button(
+                            onClick = { onStart(picked) },
+                            modifier = Modifier.fillMaxWidth().height(56.dp).padding(bottom = 8.dp).testTag("start"),
+                        ) {
+                            Text(if (ui.occurrence.startPromised) "Starten" else "Ich starte jetzt", fontSize = 18.sp)
                         }
+                        StartLater(ui, now, zone) { onStartLater(it, picked) }
                     }
                     val nextItem = r.checklist.firstOrNull { it.id !in ui.done }
-                    if (oneItem && nextItem != null) {
+                    if (stock != null) {
+                        // Only the time in a session counts (C10e): no "Erledigt" without one.
+                    } else if (oneItem && nextItem != null) {
                         Button(onClick = { check(nextItem) }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("doItem")) {
                             Text("Erledigt: ${nextItem.title}", fontSize = 18.sp)
                         }

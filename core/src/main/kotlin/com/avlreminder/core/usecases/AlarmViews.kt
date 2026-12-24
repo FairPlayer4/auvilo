@@ -21,7 +21,9 @@ import com.avlreminder.core.rules.PostponePeriods
 import com.avlreminder.core.rules.Limits
 import com.avlreminder.core.rules.Prep
 import com.avlreminder.core.rules.ScheduleRules
+import com.avlreminder.core.rules.SessionAnswer
 import com.avlreminder.core.rules.Sessions
+import com.avlreminder.core.rules.Stock
 import com.avlreminder.core.rules.WeekStatus
 import com.avlreminder.core.rules.WeeklyGoals
 import com.avlreminder.core.rules.Weeks
@@ -33,6 +35,7 @@ internal class AlarmViews(private val c: EngineContext) {
     private val repo get() = c.repo
     private val zone get() = c.zone
     private fun now() = c.now()
+    private val stock = StockWork(c)
 
     /** Limits that apply to [reminder] right now; with [occurrence] also its checklist progress on [day]. */
     suspend fun limits(reminder: Reminder, occurrence: Occurrence?, day: LocalDate): Limits {
@@ -54,7 +57,8 @@ internal class AlarmViews(private val c: EngineContext) {
             minimumToday = minimumDays?.contains(counted.atZone(zone).toLocalDate()) == true,
             lastProofText = repo.lastProofText(reminder.id),
             itemsDone = done.associate { it.itemId to it.withProof },
-            ownItemDone = done.any { !it.byOther },
+            // A stock keeps its points for good: only those of this session are its achievement.
+            ownItemDone = done.any { !it.byOther && (!reminder.isStock || it.occurrenceId == occurrence?.id) },
             itemDoneToday = done.any { it.doneAt.atZone(zone).toLocalDate() == day },
             deadline = deadline,
             blockerSolved = reminder.solvedBlockerIsMinimum && Blockers.solvedSince(repo.blockers(reminder.id), since),
@@ -82,10 +86,11 @@ internal class AlarmViews(private val c: EngineContext) {
 
     /**
      * The items of [occurrence]'s list that are done: in the occurrence; several times a day
-     * since the list was last complete, over all times (VS1).
+     * since the list was last complete, over all times (VS1); of a stock ever (C10a).
      */
     private suspend fun checklistDone(reminder: Reminder, occurrence: Occurrence): List<ItemDone> = when {
         reminder.checklist.isEmpty() -> emptyList()
+        reminder.isStock -> Stock.done(reminder, repo.itemsDoneOfReminder(reminder.id))
         reminder.schedule.severalADay -> Checklists.round(reminder.checklist, repo.itemsDoneOfReminder(reminder.id))
         else -> repo.itemsDone(occurrence.id)
     }
@@ -114,7 +119,9 @@ internal class AlarmViews(private val c: EngineContext) {
             return if (last) stricter(reminder.strictness) else reminder.strictness
         }
         val week = weekStatus(reminder, occurrence.dueAt.atZone(zone).toLocalDate()) ?: return reminder.strictness
+        // A promised start rings at least as strict as the reminder, also in a week already reached (7.13 C10c).
         return WeeklyGoals.strictness(reminder.strictness, week, isRescue(reminder, occurrence))
+            ?: reminder.strictness.takeIf { occurrence.startPromised }
     }
 
     private fun stricter(s: Strictness) = when (s) {
@@ -159,6 +166,7 @@ internal class AlarmViews(private val c: EngineContext) {
     /** What the alarm shows and allows; [early] = opened before it is due ("vorab erledigen"). */
     suspend fun alarmView(reminder: Reminder, occurrence: Occurrence, early: Boolean = false): AlarmView {
         val limits = limits(reminder, occurrence)
+        val missedAt = missedAt(reminder, occurrence)
         return AlarmView(
             reminder = reminder,
             occurrence = occurrence,
@@ -169,14 +177,15 @@ internal class AlarmViews(private val c: EngineContext) {
             postponeAgainAt = PostponePeriods.range(reminder.postponePeriod, now(), zone)
                 // With a limit of 0 a new period brings nothing back (Review 2026-11-18).
                 ?.takeIf { reminder.postponeLimit != 0 && !Lifecycle.canPostpone(reminder, occurrence, limits) }?.second,
-            snooze = snoozeOptions(reminder, occurrence),
+            // At a promised start "Später" is a postponement and needs one left (7.13 C10c).
+            snooze = if (Lifecycle.canSnooze(reminder, occurrence, limits)) snoozeOptions(reminder, occurrence) else emptyList(),
             prep = prep(reminder.id),
             lastProofText = limits.lastProofText,
             early = early,
             done = limits.itemsDone.keys,
             doneByOther = checklistDone(reminder, occurrence).filter { it.byOther }.map { it.itemId }.toSet(),
             // Doing an item today makes "Rest auf morgen" free; otherwise it is a postponement.
-            canDeferRest = reminder.checklist.isNotEmpty() && limits.nextTime == null &&
+            canDeferRest = reminder.checklist.isNotEmpty() && !reminder.isStock && limits.nextTime == null &&
                 (limits.itemDoneToday || Lifecycle.canPostpone(reminder, occurrence, limits)),
             week = weekStatus(reminder, occurrence.dueAt.atZone(zone).toLocalDate()),
             blockerSolved = Lifecycle.canUseSolvedBlocker(reminder, limits),
@@ -186,9 +195,16 @@ internal class AlarmViews(private val c: EngineContext) {
             nextTime = limits.nextTime,
             blockers = repo.blockers(reminder.id).filter { it.isOpen },
             proofCarried = limits.proofCarried,
-            missedAt = missedAt(reminder, occurrence),
+            missedAt = missedAt,
             canStart = Sessions.canStart(reminder, occurrence),
             session = sessionView(reminder, occurrence),
+            canComplete = Lifecycle.canComplete(reminder, occurrence, now()),
+            stock = if (reminder.isStock) stock.view(reminder) else null,
+            startLater = if (!early && Lifecycle.canStartLater(reminder, occurrence, limits)) {
+                Escalation.snoozeOptions(Stock.START_LATER, now(), missedAt)
+            } else {
+                emptyList()
+            },
         )
     }
 
@@ -203,9 +219,10 @@ internal class AlarmViews(private val c: EngineContext) {
             maxAt = maxAt,
             // The last alarm may come a little early; its view is the last reminder all the same.
             final = occurrence.finalCallAt != null || now >= maxAt.minus(ReminderEngine.EARLY_TOLERANCE),
-            suggestion = Sessions.suggestion(spec, started, now),
+            suggestion = if (reminder.isStock && Sessions.goalReached(spec, started, now)) SessionAnswer.DONE else Sessions.suggestion(spec, started, now),
             average = average(reminder.id),
             checkMinutes = spec.checkMinutes,
+            current = if (reminder.isStock) stock.current(occurrence) else null,
         )
     }
 

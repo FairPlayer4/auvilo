@@ -93,5 +93,21 @@
  "M95": "core:com.avlreminder.core.rules.SharedTest#a comparison that fails is mentioned after a day()",
  "M96": "core:com.avlreminder.core.usecases.SharedEngineTest#taken back and moved to a time already past, the other phone learns it()",
  "M97": "app:com.avlreminder.cloud.ShareVectorsTest#theVectorsAreReadAsWhatTheyMean",
- "M98": "app:com.avlreminder.cloud.CloudSharesTest#aPhoneWithoutXwingSaysThatItCannotOpenTheShare"
+ "M98": "app:com.avlreminder.cloud.CloudSharesTest#aPhoneWithoutXwingSaysThatItCannotOpenTheShare",
+ "M99": "core:com.avlreminder.core.rules.StockTest#Haken aus den Runden vor dem Vorrat zaehlen nicht()",
+ "M100": "core:com.avlreminder.core.rules.StockTest#ein Stueck Arbeit endet spaetestens mit der maximalen Dauer()",
+ "M101": "core:com.avlreminder.core.rules.StockTest#Uebergaenge(String, Reminder, Occurrence, Action, Instant, Limits, Expected) \"Fertig vor der Ziel-Dauer: abgelehnt (C10i)\"",
+ "M102": "core:com.avlreminder.core.rules.StockTest#Uebergaenge(String, Reminder, Occurrence, Action, Instant, Limits, Expected) \"zweite Zusage: Verschieben, die Auswahl bleibt\"",
+ "M103": "core:com.avlreminder.core.rules.StockTest#Uebergaenge(String, Reminder, Occurrence, Action, Instant, Limits, Expected) \"Später an der Zusage ohne Verschiebung übrig: abgelehnt\"",
+ "M104": "core:com.avlreminder.core.rules.StockTest#Uebergaenge(String, Reminder, Occurrence, Action, Instant, Limits, Expected) \"letzter Punkt außerhalb der Sitzung: beendet nicht\"",
+ "M105": "core:com.avlreminder.core.usecases.StockEngineTest#Liste in der Sitzung leer – Ziel, danach ruht der Reminder, neue Punkte planen wieder()",
+ "M106": "core:com.avlreminder.core.usecases.StockEngineTest#Abbruch zurueckgenommen – der Punkt laeuft weiter()",
+ "M107": "app:com.avlreminder.alarm.StockGlueTest#In 30 min und Ich starte jetzt aus der Benachrichtigung",
+ "M108": "app:com.avlreminder.alarm.StockGlueTest#In 30 min und Ich starte jetzt aus der Benachrichtigung",
+ "M109": "app:com.avlreminder.alarm.StockGlueTest#Auswahl, Wechsel, Ende mit Notiz auch nach einem Neuaufbau",
+ "M110": "app:com.avlreminder.ui.StockUiTest#der Alarm zeigt angefangene oben mit Zeit und Notiz, ohne Auswahl startet der Vorschlag",
+ "M111": "app:com.avlreminder.ui.StockUiTest#das Formular bildet den Vorrat ab und behält ihn ohne Sitzung",
+ "M112": "app:com.avlreminder.claude.ClaudeApiTest#aSharedReminderDoesNotBecomeAStock",
+ "M113": "app:com.avlreminder.data.RoomReminderRepositoryTest#theRecordedNotesOfAStockGoWithItemAndReminder",
+ "M114": "app:com.avlreminder.ui.StockUiTest#die Sitzung zeigt den Punkt mit der letzten Notiz, wechselt und nimmt dazu"
 }

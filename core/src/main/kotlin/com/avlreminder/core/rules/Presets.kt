@@ -115,7 +115,9 @@ object Validation {
             if (s.severalADay && reminder.arrival != null) add("Ankunft nur mit einer Uhrzeit am Tag")
         }
         if (reminder.checklist.any { it.title.isBlank() }) add("Checklisten-Punkt ohne Text")
-        if (reminder.checklist.size > MAX_ITEMS) add("Höchstens $MAX_ITEMS Checklisten-Punkte")
+        // Of a stock only the open points count (Changes.save knows them); the done ones stay for the history.
+        if (reminder.isStock) addAll(Stock.problems(reminder))
+        else if (reminder.checklist.size > MAX_ITEMS) add("Höchstens $MAX_ITEMS Checklisten-Punkte")
         reminder.weeklyGoal?.let { g ->
             val days = WeeklyGoals.offerDays(reminder.schedule)
             when {

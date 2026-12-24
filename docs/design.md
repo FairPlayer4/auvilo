@@ -126,7 +126,7 @@ Paket `com.avlreminder`.
 | Sitzung | `session: SessionSpec?` (Nachfrage-Intervall und -Strenge, Ziel- und Minimum-Dauer, maximale Dauer, Reaktionszeit; 3.1) |
 | Nachweis | `proof: ProofSpec` (5.) |
 | Alarm | `postponeLimit` mit `postponePeriod` (`OCCURRENCE` / `WEEK` / `MONTH`, 4.), `snoozeMinutes` (1–2 Werte), `ignoreDnd` |
-| Inhalt | `checklist`, `motivationAudio` |
+| Inhalt | `checklist`, `checklistKind` (`ROUND` / `STOCK` Vorrat, 8.1), `stockSince` (seit wann Vorrat), `motivationAudio` |
 | Vorab und Blocker | `preNotice` (`Evening(time)` / `Before(minutes)`), `prepFor` (Vorbereitungsaufgabe für Reminder x), `solvedBlockerIsMinimum` |
 
 ### 2.2 Takt (`Schedule`)
@@ -157,7 +157,7 @@ blendet beides aus). Vorab erledigen betrifft nur den nächsten Termin.
 | Zustand | `state` (`PLANNED`, `DUE`, `ESCALATING`, `RUNNING`, `DONE`, `CLOSED`), `resolvedAt`, `resolution` (`GOAL`, `MINIMUM`, `NO_PROOF`, `SKIPPED`, `MISSED`, `DROPPED`, `ABORTED`, `BY_OTHER` von der anderen Person, 18.2), `note` |
 | Verlauf | `firedAt` (erstes Klingeln, `hasFired`; `PLANNED` allein sagt nicht, ob ein Termin schon geklungen hat), `pausedUntil` (Nachweis läuft), `firstProgressAt` (erster Checklistenpunkt) |
 | Ort | `awaitsArrival` (wartet nach Später/Verschieben auf die Ankunft), `arrivedAt` (erkannte Ankunft im Zeitraum, 6.) |
-| Sitzung | `startedAt` (bleibt nach dem Ende, für die Dauer), `nextCheckAt`, `finalCallAt` (wann der letzte Reminder hörbar kam; 3.1) |
+| Sitzung | `startedAt` (bleibt nach dem Ende, für die Dauer), `nextCheckAt`, `finalCallAt` (wann der letzte Reminder hörbar kam; 3.1), `startPromised` (*Ich starte in 30 min*, 3.1), `picked` (gewählte Punkte eines Vorrats, 8.1) |
 
 Pro Reminder gibt es höchstens **eine offene** Fälligkeit; nach dem Abschluss legt die
 Engine die nächste an. **Gezählt** (Wochenziel, Minimum-Limit, Statistik, Verlauf) wird
@@ -166,9 +166,10 @@ eine Fälligkeit an `countedAt`: eine Sitzung an ihrem Start, sonst an `resolved
 ### 2.4 Weitere Tabellen
 | Tabelle | Inhalt |
 |---|---|
-| `event` | unveränderliches Protokoll pro Fälligkeit: `CREATED`, `DUE`, `ESCALATED`, `SNOOZED`, `POSTPONED`, `COMPLETED`, `SKIPPED`, `MISSED`, `MISSED_DETECTED`, `PROOF_STARTED`, `PROOF_ABORTED`, `DROPPED`, `ITEM_DONE`, `DEFERRED`, `WINDOW_CLOSED`, `BLOCKER_ASKED`, `AWAITING_ARRIVAL`, `REOPENED` (Detail: die zurückgenommene Auflösung), `ARRIVED` (Detail: wann es klingelt), `STARTED`, `CHECK_ASKED`, `CHECK_ANSWERED`, `FINAL_CALL` (Detail `still`: nicht hörbar), `ABORTED` (Detail: die Auflösung) |
+| `event` | unveränderliches Protokoll pro Fälligkeit: `CREATED`, `DUE`, `ESCALATED`, `SNOOZED`, `POSTPONED`, `COMPLETED`, `SKIPPED`, `MISSED`, `MISSED_DETECTED`, `PROOF_STARTED`, `PROOF_ABORTED`, `DROPPED`, `ITEM_DONE`, `DEFERRED`, `WINDOW_CLOSED`, `BLOCKER_ASKED`, `AWAITING_ARRIVAL`, `REOPENED` (Detail: die zurückgenommene Auflösung), `ARRIVED` (Detail: wann es klingelt), `STARTED`, `CHECK_ASKED`, `CHECK_ANSWERED`, `FINAL_CALL` (Detail `still`: nicht hörbar), `ITEM_STARTED` (Wechsel zu einem Punkt des Vorrats), `ABORTED` (Detail: die Auflösung) |
 | `proof` | Foto, Text oder Audio pro Fälligkeit, optional pro Checklistenpunkt (`itemId`) |
 | `checklist_item`, `item_done` | Punkte eines Reminders; erledigte Punkte pro Fälligkeit mit `withProof` |
+| `item_work` | je Stück Arbeit an einem Punkt des Vorrats eine Zeile: Termin, Punkt, Anfang, Ende (leer = daran wird gerade gearbeitet), Notiz als Text oder Audio (8.1) |
 | `prep_answer` | Startklar-Antworten, nur anhängen; aktuell ist die neueste pro Frage |
 | `blocker` | Text, angelegt, gelöst am, Herkunft (`STARTKLAR` / `ASKED`), Vorbereitungsaufgabe |
 | `place` | Orte (*Zuhause* und ein weiterer), Radius Standard 150 m |
@@ -265,6 +266,14 @@ PLANNED/DUE/ESCALATING ─Ich starte jetzt─► RUNNING ─Fertig────�
   `Abort`, `FinalCall`, `EndSession`).
 - **Start:** *Ich starte jetzt* beendet die Eskalation sofort; auch **vorab**, dann
   entfällt der Alarm wie beim Vorab-Erledigen.
+- **Verzögerter Start** (Anf. 7.13 C10c, alle Reminder mit Sitzung): Klingelt es, beendet *In
+  30 min*, *In 60 min* (`Stock.START_LATER`) oder *Um …* die Eskalation; der Termin ist bis zur
+  Startzeit wieder `PLANNED`, mit `startPromised` und der Auswahl. Dann klingelt er mit der
+  Strenge des Reminders, auch bei erreichtem Wochenziel, und nennt „Jetzt: …“ mit *Starten*
+  als großem Knopf. Die erste Zusage ist frei wie *Später* (Ereignis `SNOOZED`, Detail beginnt mit
+  *Zusage*). Jeder weitere Aufschub an der Zusage zählt als Verschieben, auch *Später*,
+  sonst wäre es der Weg um das Limit herum. Höchstens bis zur Tagesgrenze bzw. vor den nächsten
+  Termin; vorab gibt es keine Zusage (`Lifecycle.canStartLater`, `canSnooze`).
 - **Nachfragen** sind Alarme mit eigener Strenge; unbeantwortet fragen sie nach
   min(Intervall, 10 min) erneut, wie die Runden eines Alarms. Nie nach der maximalen
   Dauer; eine danach gefundene (Handy aus) ist der letzte Reminder. Vorschlag (D4):
@@ -506,6 +515,52 @@ um …*, Fenstertage, *von / bis*, Intervall (Standard Mo–Fr 9–17, 60 min).
   unbekannte Reminder-Id speichert nichts (`ReminderRepository.saveReminder`, für Fake und
   Room mit denselben `RepositoryCases` geprüft, 14.).
 
+### 8.1 Checkliste als Vorrat für Sitzungen (Anf. 7.13 C10)
+
+Für Arbeitsaufgaben, bei denen man beim Auslösen nichts fertig hat, sondern anfängt: Fertige
+Punkte kommen nicht wieder, bewertet wird die Zeit in Sitzungen. Regeln in `Stock` (`:core`),
+Zeiten je Punkt in `StockWork`. Runde Listen (oben) ändern sich nicht.
+
+- **Einschalten:** Schalter *Vorrat* in der Checkliste des Formulars, nur mit Sitzung. Pflicht
+  sind eine Ziel-Dauer (sonst gäbe es kein Ziel außer der leeren Liste) und ein
+  wiederkehrender Takt (*täglich*, *Wochentage*, *nach Erledigung*); `Stock.problems` nennt den
+  Grund. Wird die Sitzung ausgeschaltet, bleibt der Vorrat an und das Speichern sagt, was fehlt:
+  Still zur Runde geworden, wären alle fertigen Punkte wieder offen. Höchstens
+  `Validation.MAX_ITEMS` offene Punkte, mit den fertigen `Stock.MAX_ITEMS`.
+- **Fertig** ist ein Punkt, sobald es ein `ItemDone` gibt, egal in welchem Termin, aber erst ab
+  `stockSince`: Haken aus den Runden davor zählen nicht. **Angefangen** ist er mit Arbeitszeit.
+  Ein aus Versehen fertiger Punkt lässt sich im Formular wieder öffnen (`reopenItem`).
+- **Vorschlag:** angefangene zuerst, der zuletzt bearbeitete oben, dann die Reihenfolge der
+  Liste. Ohne Auswahl startet der oberste, auch aus Benachrichtigung und Uhr.
+- **Arbeitszeit** (`item_work`): `Start` öffnet ein Stück für den ersten gewählten Punkt, `Focus`
+  schließt es und öffnet eins für den anderen (nicht gewählte werden dazugenommen). *Punkt
+  fertig* geht mit dem nächsten gewählten weiter; ist keiner mehr da, fragt die Sitzung,
+  womit weiter. Höchstens ein Stück ist offen, und nur in einer laufenden Sitzung; es endet
+  spätestens mit der maximalen Dauer (`Stock.workEnd`), damit ein ausgeschaltetes Handy keine
+  Nacht gutschreibt. Wird ein Abbruch zurückgenommen, läuft das Stück weiter.
+- **Antworten:** *Fertig* erst mit der Ziel-Dauer (`Lifecycle.canComplete`); genau dann kommt
+  auch eine Nachfrage (`Sessions.nextCheck`). *Teilschritt* und *Abbruch* wie in 3.1. Wird die
+  Liste in der Sitzung leer, endet sie als *Ziel*. Ende ohne Antwort: *Minimum* nur mit einem
+  fertigen Punkt aus dieser Sitzung.
+- **Ohne Sitzung** gibt es kein *Erledigt*. Ein dort abgehakter Punkt ist fertig, der Termin
+  bleibt offen; so zählt nur Zeit in Sitzungen fürs Wochenziel.
+- **Leere Liste:** Der Reminder ruht ohne Termin; ein offener Termin ohne Sitzung schließt
+  neutral als *ausgelassen* (`SkipReasons.LIST_EMPTY`). Neue Punkte planen ab jetzt, auch noch
+  für heute.
+- **Notiz** nach dem Ende am Handy: für jeden bearbeiteten, nicht fertigen Punkt „Wo stehst
+  du, was kommt als Nächstes?“, Text oder Audio, überspringbar. Die neueste steht beim nächsten
+  Mal am Punkt. Beenden aus Benachrichtigung oder Uhr fragt nicht.
+- **„Punkt teilen?“** auf *Heute* nach `Stock.SPLIT_AFTER` Sitzungen (z. B. 3) ohne *fertig*:
+  *Teilen* öffnet das Formular am Punkt, *Nein danke* gilt für diesen Punkt (`keepWhole`).
+- **Fortschritt** („4 von 9 erledigt · 6 h 20 min“, `StockTexts`) auf *Heute* und in der
+  Reminder-Liste; Zeit und Sitzungen je Punkt im Formular, Zeit je Punkt im Verlauf.
+- **Teilen** (18.) geht mit einem Vorrat noch nicht (`Shared.STOCK`): Fertig hieße dort für
+  beide fertig, die Arbeitszeit bliebe aber bei jedem. Umgekehrt wird ein geteilter Reminder kein
+  Vorrat (Formular, `AppViewModel.save`, Schnittstelle).
+- **Tests:** `StockTest`, `StockEngineTest`, `RepositoryCases.stockKeepsItsWork` (Fake und Room),
+  `StockUiTest`, `StockGlueTest` (echte Alarm-Activity mit Neuaufbau, Knöpfe durch den Receiver),
+  `MigrationTest`; Mutanten M99–M114. Gerätetests K56–K60.
+
 ## 9. Startklar, Blocker und Nachfragen
 
 ### 9.1 Startklar-Fragen
@@ -597,7 +652,10 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   Woche, Ziel/Minimum, Checkliste; Ich starte jetzt, Erledigt, Minimum, Blocker gelöst,
   Rest auf morgen, Auf morgen, Später, Verschieben, Auslassen; Nachweis als eigener
   Schritt. Als *Nachfrage* einer Sitzung die Antworten statt Erledigt/Später.
-- **Sitzung:** großer Timer, die vier Antworten, die vorgeschlagene hervorgehoben (3.1).
+  Mit Vorrat (8.1) die offenen Punkte zum Antippen statt *Erledigt*; mit Sitzung *In 30 min*,
+  *In 60 min*, *Um …* unter *Ich starte jetzt*.
+- **Sitzung:** großer Timer, die vier Antworten, die vorgeschlagene hervorgehoben (3.1). Mit
+  Vorrat der aktuelle Punkt mit der letzten Notiz, *Punkt fertig*, Wechseln und Dazunehmen.
 - **Einkauf:** Einkaufsliste (11.7).
 - **Einstellungen:** Vorschläge, Darstellung, Alarmzeiten, Nachfragen, Vorlagen,
   Übersicht, Zuhause, Berechtigungen. Zahnrad auf allen vier Tabs.
@@ -608,7 +666,8 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
 ### 11.2 Benachrichtigungen, Uhr, Widget
 - **Alarm-Kanäle:** Vollbild über Foreground-Service; zusätzlich eine normale
   Benachrichtigung mit denselben Aktionen für die Uhr (Kanal *Alarm auf der Uhr*, ohne
-  Ton), die laufende ist `setLocalOnly`.
+  Ton), die laufende ist `setLocalOnly`. Mit Sitzung am Handy *Ich starte jetzt*, *In 30 min*,
+  *In 60 min* (Android zeigt höchstens drei); die Uhr hat dahinter auch *Erledigt* und *Später*.
 - **Übersicht:** stille Benachrichtigung morgens (heute) und abends (Rückblick,
   Wochenziele, morgen; jede Uhrzeit eines Reminders einzeln, Anf. O1),
   Standard 7:30 und 20:30, einzeln *aus*, Sa–So mit eigenen
@@ -723,12 +782,12 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
 
 ## 13. Daten, Migration, Diagnose
 
-- **Room** mit exportierten Schemas (`app/schemas/`), aktuell Version 14. Jede Version hat
+- **Room** mit exportierten Schemas (`app/schemas/`), aktuell Version 16. Jede Version hat
   eine explizite Migration (`AvlDatabase.MIGRATIONS`), kein destruktiver Fallback;
   Migrationen möglichst nur mit `ADD COLUMN` und neuen Tabellen.
 - **Fremdschlüssel mit `ON DELETE CASCADE`:** `occurrence`, `blocker`, `checklist_item`,
-  `prep_answer` → `reminder`; `event`, `proof`, `item_done` → `occurrence`; `item_done` →
-  `checklist_item`. Wer eine Tabelle neu aufbaut (kopieren, löschen, umbenennen), schaltet
+  `prep_answer` → `reminder`; `event`, `proof`, `item_done`, `item_work` → `occurrence`; `item_done`,
+  `item_work` → `checklist_item`. Wer eine Tabelle neu aufbaut (kopieren, löschen, umbenennen), schaltet
   vorher `PRAGMA foreign_keys=OFF`, prüft danach `PRAGMA foreign_key_check` und schaltet
   wieder ein – sonst löscht das `DROP TABLE` alle abhängigen Zeilen. Migration 5→6 übernimmt
   die neueste Antwort auf Frage 3 als Blocker. Migration 6→7: `reminder.moreTimes` und
@@ -742,7 +801,9 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
   `occurrence.startedAt`/`nextCheckAt`/`finalCallAt`. Migration 10→11:
   `reminder.postponePeriod` und `template.postponePeriod` (Standard `OCCURRENCE`, Z2b).
   Migration 11→12: neue Tabelle `shopping_item` (11.7). Migration 12→13: `contact`,
-  13→14: `share` und `checklist_item.sharedId` (18.).
+  13→14: `share` und `checklist_item.sharedId`, 14→15: Abgleich der geteilten Reminder (18.).
+  Migration 15→16 (Vorrat, 8.1): Tabelle `item_work`, `reminder.checklistKind` (Standard `ROUND`)
+  und `stockSince`, `checklist_item.keepWhole`, `occurrence.picked` und `startPromised`.
   Ereignistypen und Auflösungen stehen
   als Name in der Datenbank; neue brauchen keine Migration.
 - **Einstellungen** (DataStore): Wochenend-Zeiten als eigene Schlüssel (fehlen = wie
@@ -842,7 +903,7 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
   Prüfung und Alarmplanung wie die Oberfläche.
 - **Methoden:** `status`, `methods`, `reminders` (`{"archived":true}`), `reminder`
   (`{"id"}`: Reminder, nächste Fälligkeit, letzte 10, Statistik, Serie, Blocker,
-  Startklar), `today`, `history` (`{"days":14}`), `save` (`{"reminder":{…},"prep":[…]}`;
+  Startklar, Vorrat mit Zeit und Notiz je Punkt), `today` (mit dem Fortschritt der Vorräte), `history` (`{"days":14}`), `save` (`{"reminder":{…},"prep":[…]}`;
   ohne `id` neu mit `title` und `schedule`, Strenge-Voreinstellung wie im Formular; mit
   `id` ändern sich nur die angegebenen Felder), `setActive`, `archive`, `addBlocker`.
   Kein Erledigen, Auslassen, Alarm beenden, Nachweis, Löschen (AG5). Klingelt der
@@ -986,6 +1047,9 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
   Nachfragen kommen dort.
 - ***Abbruch*** ohne Rückfrage. Danach, ebenso nach *Fertig* und *Teilschritt*
   (7.31 ZR1), *Rückgängig* auf der Uhr für `Watch.UNDO_MS` (z. B. 60 s), so lange wie am Handy (`Undo.TIMEOUT_MS` ist dieselbe Konstante).
+- **Vorrat** (8.1, V1.4a3): *Ich starte jetzt* startet mit dem vorgeschlagenen Punkt, die Sitzung
+  zeigt den aktuellen (`WatchSession.step`, `WatchStart.step`; `WatchCodec.VERSION` 2, deshalb Handy
+  und Uhr aus demselben Stand). Wechseln und *Punkt fertig* auf der Uhr kommen mit G7.
 - **Nicht in V1.4a:** Schritte und Signale je Schritt (V1.4b), Checklisten-Punkte (nach
   7.13 C9), Audio-Nachweis auf der Uhr (G8b), Bewegungsdaten (7.16), Aufsteh-Wecker (7.22).
 
@@ -1089,7 +1153,7 @@ Das erste Teilen mit einer anderen Person (auch Familie) beginnt die Sicherheits
 - Geteilt ist, *was* wann zu tun ist und ob es getan ist; *wie stark* die App drängt,
   entscheidet jede Person selbst.
 - **Nicht teilbar** (`Shared.problem`, das Formular nennt den Grund): Reminder mit Ort, weil
-  Orte privat sind (6.), Vorbereitungsaufgaben, pausierte und Reminder ohne offenen Termin.
+  Orte privat sind (6.), Vorräte (8.1), Vorbereitungsaufgaben, pausierte und Reminder ohne offenen Termin.
   Solange geteilt ist, bietet das Formular keinen Ort an.
 - **Name eines Termins** auf beiden Handys (`Termin`, `TerminNames`; Backend E-B3e-2): der
   geplante Tag und die wievielte Uhrzeit (`2026-12-22/1`), bei Einmal und Frist die Runde
@@ -1265,86 +1329,6 @@ derselbe Vertragstest prüft wie den Server), `TrustRuleTest`, `ShareCodecTest`,
 `ShareUiTest`, `CloudWorkerTest`, `SharingStoresTest`, `SharingUiTest`, `QrCodesTest`,
 `MigrationTest`; Mutanten M34–M67, M73–M98. Gerätetests: geraetetest.md K50–K55. Offen **[P]**: Abgleich im
 Tiefschlaf, Teilen mit X-Wing zwischen zwei Handys.
-
-## Entwurf V1.4a3 – Checkliste als Vorrat für Sitzungen
-
-> Grundlage: anforderungen.md 7.13 C10a–C10i, Sitzung 7.11 (3.1), Checklisten (8.); vorgezogen
-> vor die Abläufe (Kap. 9, 2026-12-08). **[F]** = Frage an Kevin mit Empfehlung, **[P]** = auf
-> dem Gerät prüfen. Bestehende Checklisten (Katzenbrunnen) ändern sich nicht.
-
-**Modell und Daten (Schema 13)**
-- `Reminder.checklistKind`: `ROUND` (bisher, C5b) oder `STOCK` (Vorrat, C10a). `STOCK` gibt es
-  nur mit Sitzung und Ziel-Dauer; sonst lehnt das Speichern ab (Problem in `Changes.save`, Formular
-  zeigt den Grund). **[F1]** Ziel-Dauer als Pflicht: ohne sie gäbe es nach C10i kein Ziel
-  außer der leeren Liste.
-- Ein Vorrats-Punkt ist *fertig*, sobald es ein `ItemDone` gibt, egal in welchem Termin;
-  *angefangen*, wenn er Arbeitszeit hat. Fertige Punkte bleiben in der Liste (Verlauf, C7),
-  werden aber nicht mehr angeboten.
-- Neue Tabelle `item_work` (`occurrenceId`, `itemId`, `startedAt`, `endedAt`, `note`,
-  `noteAudio`): je Stück Arbeit an einem Punkt eine Zeile. Zeit eines Punkts = Summe der
-  Stücke, Sitzungen = verschiedene `occurrenceId`. Ein offenes Stück (`endedAt` leer) ist
-  der Punkt, an dem man gerade arbeitet.
-- `Occurrence.picked` (gewählte Punkte, Reihenfolge der Auswahl) und
-  `Occurrence.startPromised` (Zusage aus C10c).
-- Migration 12→13 mit `MigrationTest`; `item_work` im Vergleich vor dem Wiederherstellen
-  (Stolperdraht aus V1.4a2); `export_testdata.py` ersetzt die Notizen und lässt Audio weg.
-
-**Regeln in `:core` (`Stock`, `Lifecycle`, `Sessions`)**
-- **Vorschlag** (C10b, C10d): angefangene Punkte zuerst, die zuletzt bearbeiteten oben,
-  dann offene in Listenreihenfolge. Ohne Auswahl startet der oberste.
-- **`Start(items)`**: wie bisher, dazu `picked` und ein offenes Stück für den ersten Punkt.
-  **`Focus(itemId)`** schließt das offene Stück und öffnet eins für den anderen Punkt;
-  ein Punkt außerhalb der Auswahl wird dabei dazugenommen.
-- **`StartLater(at, items)`** (C10c): Eskalation endet, Termin `PLANNED` zu `at` mit
-  `startPromised` und `picked`. Ohne Zusage zählt es wie *Später* (ohne Limit, Ereignis mit
-  Detail *Zusage*), mit Zusage als Verschieben (Limit, `postponeCount`). Ziele 30 und 60 min
-  als Konstante `Stock.START_LATER` (Beispiel: 30 → Start um 14:30 bei Klingeln um 14:00) und
-  eine Uhrzeit; nur bis zur Tagesgrenze, wie `Escalation.snoozeOptions`. **[F2]** Für alle
-  Reminder mit Sitzung, nicht nur Vorrat (Training: „in 30 min“ ist dort genauso echt).
-- **Punkt fertig** in der Sitzung (`CheckItem` bei `STOCK`): schließt das Stück, beendet den
-  Termin aber nicht. Ist die Auswahl erledigt und die Ziel-Dauer nicht erreicht, schlägt die
-  Sitzung den nächsten Punkt vor (C10i). Wird die Liste dabei leer, endet der Termin als
-  *Ziel*.
-- **Antworten** (C10i): Bei `STOCK` gibt `Sessions.answers` *Fertig* nur mit erreichter
-  Ziel-Dauer oder leerer Liste; *Teilschritt* und *Abbruch* wie bisher. Ende ohne Antwort
-  wie bisher: fertige Punkte in diesem Termin → *Minimum*, sonst *verpasst*.
-- **Punkt außerhalb einer Sitzung abhaken** (C8) bei `STOCK`: Punkt ist fertig, der Termin
-  bleibt offen. **[F3]** So zählt nur die Zeit in Sitzungen fürs Wochenziel (C10e).
-- **Leere Liste** (C10a): keine neuen Termine (wie pausiert, `Scheduler`); ein offener Termin
-  ohne Sitzung schließt neutral als *ausgelassen* mit Grund „Liste leer“
-  (`SkipReasons.SYSTEM`). Neue Punkte planen wieder ab jetzt. **[F4]**
-- **„Punkt teilen?“** (C10h): ein Punkt ohne *fertig* mit Stücken in
-  `Stock.SPLIT_AFTER` Sitzungen (Beispiel: 3). Der Hinweis öffnet das Bearbeiten mit dem
-  Punkt markiert; *Nein danke* für diesen Punkt.
-
-**Bedienung**
-- **Formular:** in der Checkliste ein Schalter *Vorrat – erledigte Punkte kommen nicht
-  wieder*, nur sichtbar mit Durchführung.
-- **Alarm und Benachrichtigung:** die offenen Punkte zum Antippen (angefangene mit
-  „bisher 35 min“ und dem Anfang der Notiz), darunter *Ich starte jetzt*, *In 30 min*,
-  *In 60 min*, *Um …*. Die Benachrichtigung startet mit dem Vorschlag: *Ich starte jetzt* ·
-  *In 30 min* · *In 60 min* (ersetzt dort *Später* und *Erledigt*; im Vollbild bleiben alle
-  Aktionen, 7.4). Der Alarm der Zusage zeigt „Jetzt: ‹Auswahl›“ mit *Starten* groß und
-  eskaliert mit der Strenge des Reminders.
-- **Sitzung:** aktueller Punkt groß mit Notiz vom letzten Mal (C10g), die anderen gewählten
-  darunter zum Wechseln, *Punkt fertig*, *Punkt dazunehmen*.
-- **Ende der Sitzung** am Handy: für jeden bearbeiteten, nicht fertigen Punkt „Wo stehst du,
-  was kommt als Nächstes?“, Text oder Audio, überspringbar. Aus Benachrichtigung oder Uhr
-  beendet keine Notiz.
-- **Heute und Reminder:** „4 von 9 erledigt · 6 h 20 min“ (C10f); bei leerer Liste die Karte
-  „Liste leer – neue Punkte?“ mit Eingabe. **Verlauf:** Zeit und Sitzungen je Punkt.
-- **Uhr:** *Ich starte jetzt* startet mit dem Vorschlag; die Sitzungsansicht zeigt den
-  aktuellen Punkt als Schritt (G5). Wechseln und *Punkt fertig* auf der Uhr kommen mit G7.
-  **[F5]**
-- **Schnittstelle (15.):** `save` kennt `checklistKind`, `today` den Fortschritt.
-
-**Tests und Abnahme:** `StockTest` (Vorschlag, Zeit je Punkt, Teilen, leere Liste),
-Erweiterungen von `LifecycleTest`/`SessionsTest` (Antworten bei Vorrat, `StartLater` erste und
-zweite Zusage, Tagesgrenze), Engine-Fälle gegen Fake und Room, `MigrationTest` 12→13,
-UI-Tests für Auswahl, Sitzung mit Wechsel, Notiz am Ende (mit `rememberBusy`, Doppeltipp),
-Benachrichtigungs-Knöpfe durch den echten Receiver. Neue Mutanten in `tools/mutate.py`
-(Antworten bei Vorrat, zweite Zusage zählt, leere Liste plant nichts).
-**[P]** drei Knöpfe der Benachrichtigung auf Handy und Uhr lesbar.
 
 ## Entwurf V1.4b – Abläufe (Skizze)
 

@@ -3,6 +3,7 @@ package com.avlreminder.core.scenarios
 import java.time.LocalDate
 import com.avlreminder.core.at
 import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.ChecklistKind
 import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.EventType
 import com.avlreminder.core.model.ItemDone
@@ -37,6 +38,7 @@ object RepositoryCases {
         "moves and a counted rest count for the limit per week or month" to ::postponesCountInTheirSpan,
         "one point taken back leaves the others, and its shared id survives the form" to ::pointsKeepTheirSharedId,
         "undone, the ticks of the other person stay, and the name of the termin is kept" to ::undoKeepsTheOthersTicks,
+        "the work on a stock is kept with its notes, and goes with its point" to ::stockKeepsItsWork,
     )
 
     private fun list() = reminder().copy(
@@ -46,6 +48,42 @@ object RepositoryCases {
     )
 
     private fun saved(result: SaveResult) = (result as SaveResult.Saved).id
+
+    /**
+     * A stock (7.13 C10): choice, promise, pieces of work and notes come back as they were stored;
+     * a point removed takes its work along, "Nein danke" to splitting survives the form.
+     */
+    suspend fun stockKeepsItsWork(sim: Simulation<out ReminderRepository>) {
+        val start = sim.clock.now
+        val id = sim.create(
+            reminder().copy(
+                title = "Doku", session = SessionSpec(goalMinutes = 45), checklistKind = ChecklistKind.STOCK,
+                checklist = listOf(ChecklistItem(title = "A"), ChecklistItem(title = "B"), ChecklistItem(title = "C")),
+            ),
+        )
+        val stored = sim.repo.reminder(id)!!
+        val (a, b, _) = stored.checklist.map { it.id }
+        check(stored.isStock && stored.stockSince == start) { "stock ${stored.checklistKind} since ${stored.stockSince}" }
+
+        sim.runUntil(at(26, 18))
+        val o = sim.open(id).id
+        sim.engine.startLater(o, 30, listOf(b, a))
+        check(sim.open(id).let { it.startPromised && it.picked == listOf(b, a) }) { "promised ${sim.open(id)}" }
+        sim.act(id, at(26, 18, 30)) { Action.Start() }
+        sim.act(id, at(26, 18, 40)) { Action.Focus(a) }
+        check(sim.repo.work(o).map { Triple(it.itemId, it.startedAt, it.endedAt) } == listOf(Triple(b, at(26, 18, 30), at(26, 18, 40)), Triple(a, at(26, 18, 40), null))) {
+            "work ${sim.repo.work(o)}"
+        }
+        sim.act(id, at(26, 19, 20)) { Action.Complete(minimumOnly = false) }
+        check(sim.engine.note(o, b, "weiter bei 3")) { "note refused" }
+        check(sim.repo.workOfReminder(id).map { it.note } == listOf("weiter bei 3", null)) { "notes ${sim.repo.workOfReminder(id)}" }
+
+        sim.engine.keepWhole(id, b)
+        val now = sim.repo.reminder(id)!!
+        saved(sim.engine.save(now.copy(checklist = now.checklist.filter { it.id != a }.map { it.copy(keepWhole = false) })))
+        check(sim.repo.reminder(id)!!.checklist.first().keepWhole) { "asks to split again" }
+        check(sim.repo.workOfReminder(id).map { it.itemId } == listOf(b)) { "work of the removed point kept" }
+    }
 
     /**
      * A shared reminder (design.md 18): the form knows no shared ids, saving it must not lose them

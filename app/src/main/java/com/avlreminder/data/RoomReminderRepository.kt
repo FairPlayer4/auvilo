@@ -9,6 +9,7 @@ import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.ChecklistItem
 import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.ItemWork
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.Place
 import com.avlreminder.core.model.PlaceWifi
@@ -68,6 +69,8 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
 
     fun observeItemsDone(): Flow<List<ItemDone>> = dao.observeItemsDone().map { l -> l.map { it.toModel() } }
 
+    fun observeWork(): Flow<List<ItemWork>> = dao.observeWork().map { l -> l.map { it.toModel() } }
+
     fun observeProofs(): Flow<List<Proof>> = dao.observeProofs().map { l -> l.map { it.toModel() } }
 
     fun observePrepAnswers(): Flow<List<PrepAnswer>> = dao.observePrepAnswers().map { l -> l.map { it.toModel() } }
@@ -77,6 +80,7 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
     /** An unknown id changes nothing, as in the fake (Review-Lauf 4, E14). */
     override suspend fun saveReminder(reminder: Reminder): Long {
         var oldAudio: String? = null
+        var oldNotes = emptyList<String>()
         val id = db.withTransaction {
             val entity = reminder.toEntity()
             val id = if (reminder.id == 0L) {
@@ -84,6 +88,8 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
             } else {
                 val old = dao.reminder(reminder.id) ?: return@withTransaction reminder.id
                 oldAudio = old.motivationAudio
+                val kept = reminder.checklist.map { it.id }.toSet()
+                oldNotes = dao.workOfReminder(reminder.id).filter { it.itemId !in kept }.mapNotNull { it.noteAudio }
                 dao.update(entity)
                 reminder.id
             }
@@ -92,13 +98,15 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
         }
         // A replaced or removed motivation audio is no longer referenced anywhere.
         oldAudio?.takeIf { it != reminder.motivationAudio }?.let { File(it).delete() }
+        // Nor are the recordings of points taken off the list.
+        oldNotes.forEach { File(it).delete() }
         return id
     }
 
     /**
      * Kept items keep their id (and their progress); removed ones go with their progress. The id for
      * the other phone of a shared reminder also stays when [items] come without it (interface for
-     * Claude): otherwise the point would be a new one there.
+     * Claude): otherwise the point would be a new one there. So does "Nein danke" to splitting it.
      */
     private suspend fun saveItems(reminderId: Long, items: List<ChecklistItem>) {
         val own = dao.items(reminderId).associateBy { it.id }
@@ -108,15 +116,16 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
             val entity = ChecklistItemEntity(
                 id = if (item.id in own) item.id else 0, reminderId = reminderId, position = position, title = item.title,
                 sharedId = item.sharedId ?: own[item.id]?.sharedId,
+                keepWhole = item.keepWhole || own[item.id]?.keepWhole == true,
             )
             if (entity.id == 0L) dao.insert(entity) else dao.update(entity)
         }
     }
 
-    /** Also deletes the proof files and the motivation audio; rows go with the foreign-key cascade. */
+    /** Also deletes the proof files, the motivation audio and recorded notes; rows go with the foreign-key cascade. */
     override suspend fun deleteReminder(id: Long) {
         val files = db.withTransaction {
-            val files = dao.proofFiles(id) + listOfNotNull(dao.reminder(id)?.motivationAudio)
+            val files = dao.proofFiles(id) + dao.workOfReminder(id).mapNotNull { it.noteAudio } + listOfNotNull(dao.reminder(id)?.motivationAudio)
             dao.deleteReminder(id)
             files
         }
@@ -189,6 +198,19 @@ class RoomReminderRepository(private val db: AvlDatabase) : ReminderRepository {
 
     override suspend fun deleteItemDone(occurrenceId: Long, itemId: Long) = dao.deleteItemDone(occurrenceId, itemId)
 
+    override suspend fun work(occurrenceId: Long) = dao.work(occurrenceId).map { it.toModel() }
+    override suspend fun workOfReminder(reminderId: Long) = dao.workOfReminder(reminderId).map { it.toModel() }
+
+    override suspend fun saveWork(work: ItemWork): Long {
+        val entity = work.toEntity()
+        if (work.id == 0L) return dao.insert(entity)
+        val old = dao.noteAudio(work.id)
+        dao.update(entity)
+        // A recording replaced by a new one is no longer referenced anywhere.
+        old?.takeIf { it != work.noteAudio }?.let { File(it).delete() }
+        return work.id
+    }
+
     override suspend fun blockers(reminderId: Long) = dao.blockers(reminderId).map { it.toModel() }
     override suspend fun blocker(id: Long) = dao.blocker(id)?.toModel()
 
@@ -238,7 +260,9 @@ fun ReminderEntity.toModel(items: List<ChecklistItemEntity> = emptyList()): Remi
     snoozeMinutes = snoozeMinutes.split(',').mapNotNull { it.trim().toIntOrNull() }.ifEmpty { listOf(10) },
     motivationAudio = motivationAudio,
     arrival = arrivalPlaceId?.let { Arrival(it, arrivalWhenAway ?: WhenAway.DROP, arrivalLead, arrivalBuffer, arrivalCheck) },
-    checklist = items.sortedBy { it.position }.map { ChecklistItem(it.id, it.title, it.sharedId) },
+    checklist = items.sortedBy { it.position }.map { ChecklistItem(it.id, it.title, it.sharedId, it.keepWhole) },
+    checklistKind = checklistKind,
+    stockSince = stockSince,
     archivedAt = archivedAt,
     weeklyGoal = weekTarget?.let { WeeklyGoal(it, weekMax ?: it, weekMinimum ?: 1) },
     preNotice = preNoticeEveningMinutes?.let { PreNotice.Evening(it.toTime()) } ?: preNoticeBeforeMinutes?.let { PreNotice.Before(it) },
@@ -338,6 +362,8 @@ fun Reminder.toEntity(): ReminderEntity {
         sessionMinimum = session?.minimumMinutes,
         sessionMax = session?.maxMinutes,
         sessionFinal = session?.finalMinutes,
+        checklistKind = checklistKind,
+        stockSince = stockSince,
     )
 }
 
@@ -354,7 +380,7 @@ fun OccurrenceEntity.toModel() = Occurrence(
     postponeCount = postponeCount, resolvedAt = resolvedAt, resolution = resolution, note = note,
     pausedUntil = pausedUntil, firstProgressAt = firstProgressAt, firedAt = firedAt, awaitsArrival = awaitsArrival,
     arrivedAt = arrivedAt, startedAt = startedAt, nextCheckAt = nextCheckAt, finalCallAt = finalCallAt,
-    termin = termin?.let(Termin::parse),
+    termin = termin?.let(Termin::parse), picked = picked.orEmpty().split(',').mapNotNull { it.toLongOrNull() }, startPromised = startPromised,
 )
 
 fun Occurrence.toEntity() = OccurrenceEntity(
@@ -362,7 +388,7 @@ fun Occurrence.toEntity() = OccurrenceEntity(
     postponeCount = postponeCount, resolvedAt = resolvedAt, resolution = resolution, note = note,
     pausedUntil = pausedUntil, firstProgressAt = firstProgressAt, firedAt = firedAt, awaitsArrival = awaitsArrival,
     arrivedAt = arrivedAt, startedAt = startedAt, nextCheckAt = nextCheckAt, finalCallAt = finalCallAt,
-    termin = termin?.toString(),
+    termin = termin?.toString(), picked = picked.takeIf { it.isNotEmpty() }?.joinToString(","), startPromised = startPromised,
 )
 
 fun PrepAnswerEntity.toModel() = PrepAnswer(id = id, reminderId = reminderId, question = question, text = text, unknown = unknown, at = at)
@@ -375,3 +401,11 @@ fun PlaceEntity.toModel(wifis: List<PlaceWifiEntity> = emptyList()) = Place(
 )
 
 fun ItemDoneEntity.toModel() = ItemDone(id = id, occurrenceId = occurrenceId, itemId = itemId, doneAt = doneAt, withProof = withProof, byOther = byOther)
+
+fun ItemWorkEntity.toModel() = ItemWork(
+    id = id, occurrenceId = occurrenceId, itemId = itemId, startedAt = startedAt, endedAt = endedAt, note = note, noteAudio = noteAudio,
+)
+
+fun ItemWork.toEntity() = ItemWorkEntity(
+    id = id, occurrenceId = occurrenceId, itemId = itemId, startedAt = startedAt, endedAt = endedAt, note = note, noteAudio = noteAudio,
+)

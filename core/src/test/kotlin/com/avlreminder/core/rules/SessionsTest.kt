@@ -122,16 +122,16 @@ class SessionsTest {
 
         @JvmStatic
         fun uebergaenge() = listOf(
-            arguments("Start aus dem Alarm: läuft, erste Nachfrage nach dem Intervall", TRAINING, DUE, Action.Start, min(2), NONE,
+            arguments("Start aus dem Alarm: läuft, erste Nachfrage nach dem Intervall", TRAINING, DUE, Action.Start(), min(2), NONE,
                 Expected(OccurrenceState.RUNNING, startedAt = min(2), nextCheckAt = min(12), event = EventType.STARTED)),
-            arguments("Start vorab (V2): läuft vor der Uhrzeit", TRAINING, PLANNED, Action.Start, START, NONE,
+            arguments("Start vorab (V2): läuft vor der Uhrzeit", TRAINING, PLANNED, Action.Start(), START, NONE,
                 Expected(OccurrenceState.RUNNING, startedAt = START, nextCheckAt = min(10))),
-            arguments("Start beendet die Eskalation", TRAINING, ESCALATING, Action.Start, min(3), NONE,
+            arguments("Start beendet die Eskalation", TRAINING, ESCALATING, Action.Start(), min(3), NONE,
                 Expected(OccurrenceState.RUNNING, startedAt = min(3), nextCheckAt = min(13))),
             arguments("Start mit Intervall über der maximalen Dauer: erste Nachfrage ist der letzte Reminder", TRAINING.copy(session = SessionSpec(checkMinutes = 60, maxMinutes = 30)),
-                DUE, Action.Start, START, NONE, Expected(OccurrenceState.RUNNING, startedAt = START, nextCheckAt = min(30))),
-            arguments("Start ohne Sitzung am Reminder: abgelehnt", PLAIN, DUE, Action.Start, START, NONE, null),
-            arguments("Start, wenn sie schon läuft: abgelehnt", TRAINING, RUNNING, Action.Start, min(5), NONE, null),
+                DUE, Action.Start(), START, NONE, Expected(OccurrenceState.RUNNING, startedAt = START, nextCheckAt = min(30))),
+            arguments("Start ohne Sitzung am Reminder: abgelehnt", PLAIN, DUE, Action.Start(), START, NONE, null),
+            arguments("Start, wenn sie schon läuft: abgelehnt", TRAINING, RUNNING, Action.Start(), min(5), NONE, null),
             arguments("Noch dran: nächste Nachfrage ab jetzt", TRAINING, RUNNING, Action.StillOn, min(13), NONE,
                 Expected(OccurrenceState.RUNNING, startedAt = START, nextCheckAt = min(23), event = EventType.CHECK_ANSWERED)),
             arguments("Noch dran kurz vor dem Maximum: Nachfrage höchstens bis dahin", TRAINING, RUNNING, Action.StillOn, min(85), NONE,

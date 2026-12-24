@@ -12,7 +12,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avlreminder.core.model.Arrival
 import com.avlreminder.core.model.BlockerOrigin
 import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.ChecklistKind
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.ItemWork
 import com.avlreminder.core.model.PlaceWifi
 import com.avlreminder.core.model.ProofSpec
 import com.avlreminder.core.model.ProofType
@@ -232,6 +234,44 @@ class MigrationTest {
         createV14()
         val dir = File(context.filesDir, "backup-test-14").apply { deleteRecursively() }
         assertTrue(AvlDatabase.backupBeforeMigration(file, dir)!!.name.startsWith("avlreminder-v14-"))
+    }
+
+    // KRITISCH (V1.4a3): Bestehende Checklisten bleiben runde Listen, Termine sind keine Zusage; Haken bleiben.
+    private fun createV15() = create(15) { db ->
+        db.execSQL(
+            "INSERT INTO reminder (id, title, character, strictness, scheduleType, timeMinutes, weekdays, proof, postponeLimit, active, createdAt, " +
+                "proofPhoto, ignoreDnd, snoozeMinutes, solvedBlockerIsMinimum, arrivalLead, arrivalBuffer, arrivalCheck, postponePeriod) " +
+                "VALUES (1, 'Bad putzen', 'DOCUMENT', 'NORMAL', 'DAILY', 1080, 0, 'CONFIRM', 3, 1, 0, 0, 0, '10', 0, 90, 5, 20, 'OCCURRENCE')",
+        )
+        db.execSQL("INSERT INTO checklist_item (id, reminderId, position, title) VALUES (7, 1, 0, 'Spiegel')")
+        db.execSQL("INSERT INTO occurrence (id, reminderId, dueAt, currentAt, state, postponeCount) VALUES (3, 1, 5000, 6000, 'PLANNED', 1)")
+        db.execSQL("INSERT INTO item_done (id, occurrenceId, itemId, doneAt, withProof) VALUES (4, 3, 7, 4000, 1)")
+    }
+
+    @Test
+    fun version15KeepsRoundListsAndPromisesNothing() = runTest {
+        createV15()
+        val db = open()
+        try {
+            val repo = RoomReminderRepository(db)
+            val r = repo.reminder(1)!!
+            assertEquals(listOf<Any?>(ChecklistKind.ROUND, null, listOf(ChecklistItem(7, "Spiegel"))), listOf<Any?>(r.checklistKind, r.stockSince, r.checklist))
+            val o = repo.openOccurrence(1)!!
+            assertEquals(listOf<Any?>(emptyList<Long>(), false, 1), listOf<Any?>(o.picked, o.startPromised, o.postponeCount))
+            assertEquals(listOf(7L), repo.itemsDone(3).map { it.itemId })
+            assertTrue(repo.work(3).isEmpty())
+            repo.saveWork(ItemWork(occurrenceId = 3, itemId = 7, startedAt = Instant.ofEpochMilli(5000), note = "halb"))
+            assertEquals(listOf("halb"), repo.workOfReminder(1).map { it.note })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun backupIsTakenBeforeTheUpgradeFromVersion15() {
+        createV15()
+        val dir = File(context.filesDir, "backup-test-15").apply { deleteRecursively() }
+        assertTrue(AvlDatabase.backupBeforeMigration(file, dir)!!.name.startsWith("avlreminder-v15-"))
     }
 
     // KRITISCH: Die Kontakte (B3d-1) kommen als neue, leere Tabelle dazu, ein Konto höchstens einmal;

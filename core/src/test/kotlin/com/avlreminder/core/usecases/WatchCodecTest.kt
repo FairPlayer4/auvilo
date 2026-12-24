@@ -16,11 +16,11 @@ class WatchCodecTest {
             WatchSession(
                 7, "Training – Beine", at(26, 18, 2), at(26, 19, 32), 45, 10,
                 listOf(SessionAnswer.DONE, SessionAnswer.STILL_ON, SessionAnswer.MINIMUM),
-                final = false, proofOnPhone = false, minimumUsedUp = true,
+                final = false, proofOnPhone = false, minimumUsedUp = true, step = "Kniebeugen",
             ),
             WatchSession(8, "Lernen", at(26, 18, 30), at(26, 20), null, null, listOf(SessionAnswer.STILL_ON), true, true, false),
         ),
-        startable = listOf(WatchStart(9, "Aufräumen", at(26, 9), true), WatchStart(10, "Dehnen", at(26, 20), false)),
+        startable = listOf(WatchStart(9, "Aufräumen", at(26, 9), true, step = "Keller"), WatchStart(10, "Dehnen", at(26, 20), false)),
         next = WatchNext("Katzenbrunnen", at(27, 8)),
         pausedUntil = at(26, 23),
     )

@@ -6,8 +6,11 @@ import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.rules.AlarmLevel
+import com.avlreminder.core.rules.Lifecycle
 import com.avlreminder.core.rules.SessionAnswer
 import com.avlreminder.core.rules.Sessions
+import com.avlreminder.core.rules.StockItem
+import com.avlreminder.core.rules.StockView
 import java.time.Duration
 import com.avlreminder.core.rules.WeekStatus
 import java.time.Instant
@@ -64,6 +67,12 @@ data class AlarmView(
     val session: SessionView? = null,
     /** A limit per week or month is used up: from then on postponing works again (Z2b). */
     val postponeAgainAt: Instant? = null,
+    /** "Fertig"/"Erledigt" is possible; with a stock only in a session of the goal duration (7.13 C10i). */
+    val canComplete: Boolean = true,
+    /** The points of a stock (7.13 C10); null for every other checklist. */
+    val stock: StockView? = null,
+    /** "Ich starte in … min" (7.13 C10c); empty if it is not possible or past the end of the day. */
+    val startLater: List<Int> = emptyList(),
 ) {
     /** Tomorrow (counted from [now]) at the time of day the occurrence was due: "Rest auf morgen", "Morgen". */
     fun tomorrowAtDueTime(now: Instant, zone: ZoneId): Instant =
@@ -91,17 +100,24 @@ data class AlarmView(
         add(PostponeTarget(PostponeTarget.Kind.TOMORROW, tomorrowAtDueTime(now, zone)))
     }.filter { it.at > now && (deadline == null || it.at < deadline) && (nextTime == null || it.at < nextTime) }
 
-    /** The first open checklist item. */
-    val nextItem: ChecklistItem? get() = reminder.checklist.firstOrNull { it.id !in done }
+    /** The first open checklist item; a stock is worked on in sessions, not ticked off one by one. */
+    val nextItem: ChecklistItem? get() = if (stock != null) null else reminder.checklist.firstOrNull { it.id !in done }
+
+    /** The points of the stock a start now would take: those chosen before, otherwise the suggested one (C10b). */
+    val chosen: List<StockItem>
+        get() = stock?.let { s -> occurrence.picked.mapNotNull { s.item(it) }.filter { !it.done }.ifEmpty { listOfNotNull(s.suggested) } }.orEmpty()
 
     /**
-     * Done without the alarm screen (notification, watch): photo, text or audio cannot be given
-     * there, so "done" would always count as without proof.
+     * No photo, text or audio to give, which only the alarm screen can take: without it (notification,
+     * watch) "done" would always count as without proof.
      */
-    val quickDone: Boolean get() = !reminder.proof.needsEvidence
+    val withoutProof: Boolean get() = !reminder.proof.needsEvidence
 
-    /** "Teilschritt" without the alarm screen: allowed and, as [quickDone], no proof to give (Review-Lauf 6). */
-    val quickMinimum: Boolean get() = minimumAllowed && quickDone
+    /** Done without the alarm screen. */
+    val quickDone: Boolean get() = withoutProof && canComplete
+
+    /** "Teilschritt" without the alarm screen: allowed and no proof to give (Review-Lauf 6). */
+    val quickMinimum: Boolean get() = minimumAllowed && withoutProof
 
     /** The reminder has a minimum, but its weekly limit is used up. */
     val minimumUsedUp: Boolean get() = reminder.hasMinimum && !minimumAllowed
@@ -111,7 +127,23 @@ data class AlarmView(
      * when its weekly limit is used up – the screen shows it, [minimumAllowed] says whether it works.
      */
     val sessionAnswers: List<SessionAnswer>
-        get() = session?.let { Sessions.answers(it.final, it.suggestion, reminder.hasMinimum) }.orEmpty()
+        get() = session?.let { Sessions.answers(it.final, it.suggestion, reminder.hasMinimum, canComplete) }.orEmpty()
+
+    /**
+     * [sessionAnswers] at [now], for the screen that stays open: with a stock "Fertig" appears the
+     * moment the goal duration is reached. The others keep the order they were opened with.
+     */
+    fun sessionAnswers(now: Instant): List<SessionAnswer> = session.let {
+        if (it == null || stock == null || !Lifecycle.canComplete(reminder, occurrence, now)) sessionAnswers
+        else Sessions.answers(it.final, SessionAnswer.DONE, reminder.hasMinimum)
+    }
+
+    /** "Ich starte um …" (C10c): the next [time] after [now]; null if that is past the end of the day. */
+    fun startAt(time: LocalTime, now: Instant, zone: ZoneId): Instant? {
+        val today = now.atZone(zone).toLocalDate()
+        val at = listOf(today, today.plusDays(1)).map { it.atTime(time).atZone(zone).toInstant() }.first { it > now }
+        return at.takeIf { missedAt == null || it < missedAt }
+    }
 
     companion object {
         /** "Heute Abend" when postponing. */
@@ -132,6 +164,8 @@ data class SessionView(
     val average: Duration?,
     /** Its interval: "Noch dran" asks again after it. */
     val checkMinutes: Int,
+    /** The point of the stock worked on; null without a stock or between two points. */
+    val current: Long? = null,
 )
 
 /** Something that has to ring now, and how loud. */
