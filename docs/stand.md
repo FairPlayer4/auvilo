@@ -141,6 +141,8 @@ für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapsho
     aktive Wahl, Vorschau, ehrlicher Hinweis (nicht Ende-zu-Ende, teilweise von KI
     ausgewertet), später verschlüsselt. Nur festgehalten; Stufe 1 (Vorschläge per E-Mail
     mit Vorschau) geht ohne Backend ([rueckmeldung-entwurf.md](rueckmeldung-entwurf.md)).
+11. **Tagesziel** (Anf. 7.37, 2026-12-24): mindestens X Mal am Tag mit Mindestabstand und
+    Ruhephasen. Nur festgehalten; Entwurf und Version offen, ließe sich vor V1.4b ziehen.
 
 ## Beobachtungen aus der echten Nutzung
 - 2026-11-28, Kevin: „Sitzung hat gut funktioniert“ (Watch-App V1.4a im Alltag).

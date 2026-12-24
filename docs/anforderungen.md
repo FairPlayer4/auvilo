@@ -130,6 +130,8 @@ Die Einordnung ist vorläufig.
 - T1d **Frist mit Ausführungsfenstern**: Aufgabe bis Datum X, erinnert nur in den
   Zeiten, in denen sie erledigt werden kann; Erinnerungsintervall pro Reminder
   (z. B. stündlich) **[V1]**
+- T1e **Tagesziel**: mindestens X Mal am Tag mit Mindestabstand und Ruhephasen (7.37)
+  [Version offen]
 - T2 **Ort**: Betreten/Verlassen eines Geofence, z. B. "Ankunft zuhause".
   Verzögerung von einigen Minuten ist akzeptabel. **[V1]**
   - **Ankunft bestätigen** **[V1.1]**: Der Geofence ist eher grob (Spike: Radius
@@ -1504,6 +1506,47 @@ Entwickler schicken können, transparent und nur auf Einladung. Entwurf:
   der Play Console (S5), Datenschutzerklärung (S7), Prüfung durch jemanden mit
   Datenschutzerfahrung (S10).
 
+### 7.37 Tagesziel: mindestens X Mal am Tag mit Abstand (2026-12-24) [Version offen]
+Kevin möchte eine Aktion mindestens X Mal am Tag machen, mit Mindestabstand und
+Ruhephasen, z. B. 5 Mal Creme auftragen mit mindestens 3 Stunden dazwischen. *Mehrmals
+täglich* (7.25 VS1) reicht dafür nicht: Die Uhrzeiten sind fest, sie rücken nach einer
+späten Erledigung nicht nach, und ein Termin ist verpasst, sobald der nächste beginnt.
+Umgesetzt ist noch nichts.
+- TZ1 **Neuer Takt „Tagesziel“:** Anzahl pro Tag, Mindestabstand und erlaubte Zeiten.
+- TZ2 **Ruhephasen:** alles außerhalb der erlaubten Zeiten. Mehrere Zeiträume pro Tag sind
+  möglich (z. B. mittags Ruhe), am Wochenende eigene. „Nicht stören“ (7.3) ersetzt das
+  nicht, weil die App dessen Zeitplan nicht kennt; es gilt zusätzlich.
+- TZ3 **Zwei Zeiten, nach jedem Mal neu berechnet:** *frühestens* = letztes Mal plus Abstand;
+  *spätestens* = der letzte Zeitpunkt, ab dem alle restlichen Male mit Abstand noch in die
+  erlaubten Zeiten passen. Fällt eine davon in eine Ruhephase, gilt für *frühestens* deren
+  Ende und für *spätestens* deren Beginn. Die **Luft** ist die Zeit bis *spätestens* und
+  gilt für den ganzen Tag: Wer früh trödelt, hat später keine mehr.
+
+  Beispiel mit 5 Mal, 3 Stunden Abstand, 7 bis 22 Uhr:
+
+  | Lage | frühestens | spätestens | dazwischen |
+  |---|---|---|---|
+  | noch nichts gemacht | 7:00 | 10:00 | 3 h |
+  | 1. Mal um 8:00 | 11:00 | 13:00 | 2 h |
+  | 2. Mal um 12:30 | 15:30 | 16:00 | 30 min |
+- TZ4 **Erinnern in zwei Stufen:** Ab *frühestens* ein leiser Hinweis. Wird die Luft knapp,
+  der richtige Alarm; Standard bei 30 min Restluft, pro Reminder einstellbar. So kommt er
+  auch rechtzeitig vor einer Ruhephase.
+- TZ5 **Schieben** ohne Limit, solange danach noch Luft ist. Kostet es ein Mal, bleibt es
+  möglich, und der Knopf sagt es vorher („dann nur noch 4 Mal möglich“).
+- TZ6 **Von sich aus:** *Jetzt gemacht* geht jederzeit; der Abstand zählt ab dann. Ist der
+  Abstand noch nicht um, fragt die App nach („erst 2 h her, trotzdem zählen?“), sperrt
+  aber nicht.
+- TZ7 **Ziel nicht mehr erreichbar:** Die App erinnert weiter an die noch möglichen Male. Der
+  Tag zählt als *Minimum*, wenn eines festgelegt und erreicht ist (z. B. 3 Mal), sonst als
+  verpasst.
+- TZ8 **Anzeige:** Stand und Luft stehen immer dabei („2 von 5 · noch 30 min Luft“).
+- **Im Entwurf zu klären:** Auslassen für ein Mal oder den ganzen Tag; Zählung für Serie und
+  Wochenziel; Zurücknehmen (7.31) rechnet die Zeiten neu; ob ein Schieben, das ein Mal
+  kostet, gegen das Verschiebe-Limit zählt; was passiert, wenn das Ziel schon beim Anlegen
+  oder am ersten Tag nicht mehr in die erlaubten Zeiten passt; Notaus; Nachweis pro Mal;
+  Zusammenspiel mit Sitzung, Checkliste, Teilen und Uhr.
+
 ## 8. Zielplattform und Technik
 
 ### 8.1 Zielgerät
@@ -1589,6 +1632,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-24 | **Tagesziel als neuer Takt** (7.37; Kevin: „Ich möchte einen Reminder der mir hilft eine gewisse Aktion mindestens X Mal an einem Tag durchzuführen. Mit Mindestabstand und Ruhephasen.“, zu den vier Fragen: „deine Empfehlungen zu den Fragen passen so“): mehrere erlaubte Zeiträume pro Tag, am Wochenende eigene; zu früh gemacht fragt nach, sperrt aber nicht; ist das Ziel nicht mehr erreichbar, erinnert die App weiter, der Tag zählt als *Minimum* oder verpasst; richtiger Alarm bei 30 min Restluft, einstellbar. Nur festgehalten, Version offen |
 | 2026-12-24 | **V1.4a3 Checkliste als Vorrat gebaut, Fragen F1–F6 wie empfohlen** (Kevin: „Ja, so bauen“): Ziel-Dauer Pflicht; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung; Punkt außerhalb einer Sitzung fertig, Termin bleibt offen; leere Liste schließt den Termin neutral und der Reminder ruht; auf der Uhr nur Vorschlag und aktueller Punkt; Vorrat noch nicht teilbar. Beim Bauen festgelegt (Claude): nur mit wiederkehrendem Takt; höchstens 20 offene und 200 Punkte insgesamt; Haken aus früheren Runden zählen nicht; *Später* an einer Zusage zählt als Verschieben; die Zusage klingelt auch bei erreichtem Wochenziel; Nachfrage genau zur Ziel-Dauer; Arbeitszeit höchstens bis zur maximalen Dauer; nach *Punkt fertig* geht es mit dem nächsten gewählten weiter; fertige Punkte lassen sich wieder öffnen (7.13 C10, design.md 8.1) |
 | 2026-12-24 | **Mutations-Suite schneller und schlanker** (Kevin: „Gehe das Thema offen an, einerseits werden wahrscheinlich nicht alle Fälle gebraucht und andererseits kann man eventuell die Ausführung beschleunigen.“; zur Streichliste: „Die offenen Punkte kannst du auch umsetzen.“): 4 bis 5 min statt gut 1 Stunde (design.md 14). Gestrichen: M11 (Test wiederholt nur die Zahl), M12 (wirkt nur exakt um 06:00:00,000), M15 (`DocQuoteTest` ist selbst der Textvergleich). Die Tests dazu bleiben. M31 war kurz mit gestrichen und ist wieder drin (Kevin: „M31 aufnehmen“): Er trifft dieselbe Zeile wie M30, aber die andere Hälfte der Bedingung (kein X-Wing unter Android 17). |
 | 2026-12-22 | **B3e bauen, vier Fragen wie empfohlen** (Kevin: „Ja, anfangen“): Einen Haken nimmt nur zurück, wer ihn gesetzt hat; holt die andere Person einen verschobenen Termin nach, während meiner schon fällig ist, schließt das auch meinen; beim ersten Teilen gehen keine früheren Erledigungen mit; hängt der Abgleich länger als einen Tag, steht das am Reminder, ohne Benachrichtigung (Backend `docs/b3e-entwurf.md`). |
@@ -1745,6 +1789,8 @@ Was schon umgesetzt ist, steht in 10.1.
    - Möglicher Kandidat: Geschäfts-Trigger für die Einkaufsliste (7.23 E2), braucht GPS
      für fremde Orte (7.30); dazu Geschäftstyp pro Artikel und Abhaken auf der Uhr (E3).
      Nicht festgelegt.
+   - Kandidat zum Vorziehen: **Tagesziel** (7.37), eigene Etappe mit neuem Takt und
+     Migration, unabhängig von V1.4b. Vorher V1.4a3 installieren und testen.
 5. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
    - Kandidat zum Vorziehen: **Schnellerinnerung** (7.35 SR1–SR6), klein und rein
      lokal; die Cloud-KI (SR7) erst mit Backend-Etappe B5.
