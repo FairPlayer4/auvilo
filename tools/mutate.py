@@ -11,7 +11,7 @@ Aufruf (Git Bash, aus dem Repo, mit Netz wie der Build):
     python -I -X utf8 tools/mutate.py --check    # nur prüfen, ob alle Mutanten zum Code passen (CI)
     python -I -X utf8 tools/mutate.py --gradle   # jeder einzeln über Gradle, zum Nachprüfen (gut 1 Stunde)
 
-Dauer: 4 bis 5 Minuten für 94 Mutanten auf Kevins Rechner (4 Kerne); mit --gradle gut eine Stunde.
+Dauer: 4 bis 5 Minuten für 95 Mutanten auf Kevins Rechner (4 Kerne); mit --gradle gut eine Stunde.
 Vor jedem PR nach `main` laufen lassen; jede Etappe bringt Mutanten für ihre neuen Wege mit.
 
 Ablauf (die Quelldateien im Repo bleiben unberührt):
@@ -90,7 +90,7 @@ class Mutant:
         return self.file.split("/")[0]
 
 
-# Eine gestrichene Nummer wird nicht wieder vergeben: M11, M12, M15, M31 (Kevin, 2026-12-24).
+# Eine gestrichene Nummer wird nicht wieder vergeben: M11, M12, M15 (Kevin, 2026-12-24).
 MUTANTS = [
     Mutant("M1", "Abbrechen nach der Dateiwahl löscht die angelegte Datei nicht (Lauf 7, Frage 2)",
            APP + "restore/LocalRestore.kt",
@@ -229,6 +229,11 @@ MUTANTS = [
            APP + "cloud/TinkXwing.kt",
            "sdk >= MIN_SDK && trial()",
            "sdk >= MIN_SDK",
+           ("app:com.avlreminder.cloud.TinkXwingTest$VersionAndTrial",)),
+    Mutant("M31", "X-Wing: auch unter Android 17 angeboten (B3-9)",
+           APP + "cloud/TinkXwing.kt",
+           "sdk >= MIN_SDK && trial()",
+           "trial()",
            ("app:com.avlreminder.cloud.TinkXwingTest$VersionAndTrial",)),
     Mutant("M32", "X-Wing: Keyset mit mehreren Schlüsseln angenommen",
            APP + "cloud/TinkXwing.kt",

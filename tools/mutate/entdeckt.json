@@ -26,6 +26,7 @@
  "M28": "app:com.avlreminder.data.ShoppingStoreTest#aDoneItemComesBackWhenTypedAgain",
  "M29": "app:com.avlreminder.ui.ShoppingUiTest#deleteOneDoneItemOrAllAfterAsking",
  "M30": "app:com.avlreminder.cloud.TinkXwingTest$VersionAndTrial#decides[Android 17 with a failing trial]",
+ "M31": "app:com.avlreminder.cloud.TinkXwingTest$VersionAndTrial#decides[Android 16 with a working trial]",
  "M32": "app:com.avlreminder.cloud.TinkXwingTest$LoadingRefuses#refuses[two X-Wing keys]",
  "M33": "app:com.avlreminder.cloud.TinkXwingTest$LoadingRefuses#refuses[classical X25519 keyset]",
  "M34": "app:com.avlreminder.cloud.CloudBackupTest#aDeviceThatIsNotUnlockedWritesNoLogEntryAndNoBundle",
