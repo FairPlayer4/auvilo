@@ -9,9 +9,9 @@ anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht 
   8.1 und 3.1), dazu das Lesen schwieriger QR-Codes (18.4). Migration auf Schema 16, Sicherung
   `avlreminder-v15-20261224-224135.db`; alle alten Zeilen unverändert (mit der Sicherung
   verglichen), Start ohne Fehler, Alarme neu geplant, Berechtigungen und Akku-Ausnahme weiter
-  erteilt. **Die Uhr steht noch auf V1.4a:** Das Nachrichtenformat hat jetzt Version 2; bis sie
-  aus demselben Stand nachgezogen ist, zeigt die Watch-App keinen neuen Stand und nimmt keine
-  Befehle an. **Gerätetests K56–K60 offen.**
+  erteilt. **Uhr** am selben Tag aus demselben Stand nachgezogen (über V1.4a, WLAN), Start
+  ohne Fehler; ob sie den Stand vom Handy zeigt, ist noch nicht geprüft (K56). **Gerätetests
+  K56–K60 offen.**
 - **V1.4a2-teilen1** (`versionCode` 38), am Handy installiert am 2026-12-23 über V1.4a2 (USB):
   Teilen mit einer zweiten Person (B3d und B3e, design.md 18). Migration von Schema 12 auf 15,
   Sicherung `avlreminder-v12-20261223-183327.db`; alle alten Zeilen unverändert (mit der
@@ -24,7 +24,7 @@ anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht 
   30 s ohne Zutun an, das Zurücknehmen ebenso. **Offen:** der Abgleich im Tiefschlaf (das
   Handy war nur leicht im Doze, und ein anderer Alarm weckte es zur selben Zeit), ein
   fremder QR-Code beim Scannen, Teilen mit X-Wing zwischen zwei Handys (der Test-Client kann
-  nur klassisch). **Uhr noch auf V1.4a**, aus demselben Stand nachinstallieren.
+  nur klassisch). Die Uhr übersprang diese Version.
 - **V1.4a2** (`versionCode` 37), am Handy installiert am 2026-11-28 über V1.4a (Debugging
   über WLAN): einfache Einkaufsliste, vierter Tab *Einkauf* (Anf. 7.23 E0, design.md 11.7),
   dazu das Logo aus V1.4a1. Migration auf Schema 12, Sicherung

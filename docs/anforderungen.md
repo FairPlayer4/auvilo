@@ -1782,8 +1782,8 @@ Was schon umgesetzt ist, steht in 10.1.
 2. **V1.4a Watch-App für die Sitzung** ist umgesetzt (10.1, design.md 17), Gerätetests
    K44–K48 stehen aus. Dazwischen **V1.4a2 einfache Einkaufsliste** (7.23 E0, Kap. 9,
    2026-11-28).
-3. **V1.4a3 Checkliste als Vorrat für Sitzungen** (7.13 C10) ist am Handy installiert (10.1, design.md 8.1),
-   die Uhr und die Gerätetests K56–K60 stehen aus.
+3. **V1.4a3 Checkliste als Vorrat für Sitzungen** (7.13 C10) ist auf Handy und Uhr installiert (10.1, design.md 8.1),
+   die Gerätetests K56–K60 stehen aus.
 4. **Als Nächstes: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
    dazu ein Vollbild zur Zeit mit *+1 wartet* (7.3) und Knöpfe je Art mit *Rest später*
    (7.4). Bisher als V1.3c geplant; die Sitzung hat sich im Training bewährt (Skizze am
