@@ -81,9 +81,10 @@ class ProofCameraStartTest {
         TestClock.reset()
     }
 
+    /** With an open camera CameraX always takes 2 s to end (its own timeout), hence the wide limit. */
     private fun endCameraX() {
         val ended = ProcessCameraProvider.shutdown()
-        repeat(100) {
+        repeat(1_000) {
             if (ended.isDone) return
             ShadowLooper.idleMainLooper()
             Thread.sleep(20)
