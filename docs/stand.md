@@ -10,8 +10,12 @@ anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht 
   `avlreminder-v15-20261224-224135.db`; alle alten Zeilen unverändert (mit der Sicherung
   verglichen), Start ohne Fehler, Alarme neu geplant, Berechtigungen und Akku-Ausnahme weiter
   erteilt. **Uhr** am selben Tag aus demselben Stand nachgezogen (über V1.4a, WLAN), Start
-  ohne Fehler; ob sie den Stand vom Handy zeigt, ist noch nicht geprüft (K56). **Gerätetests
-  K56–K60 offen.**
+  ohne Fehler. **Gerätetests am 2026-12-24** (Kevin: „Scheint alles zu funktionieren“, mit
+  Diagnose-Log und Datenbank abgeglichen): K56 bestanden, die Uhr startet und beendet eine
+  Sitzung am Handy. K57 zum Teil: Auswahl, Wechsel, *Punkt fertig* mit dem nächsten Punkt und
+  Zeit je Punkt stimmen; die leere Liste beendet die Sitzung als *Ziel*, danach ist kein Alarm
+  mehr gestellt (K59 zum Teil). **Offen:** *Fertig* erst ab der Ziel-Dauer und die Frage „Wo
+  stehst du …“ (K57), K58, neuer Punkt bei leerer Liste (K59), Vorrat von der Uhr starten (K60).
 - **V1.4a2-teilen1** (`versionCode` 38), am Handy installiert am 2026-12-23 über V1.4a2 (USB):
   Teilen mit einer zweiten Person (B3d und B3e, design.md 18). Migration von Schema 12 auf 15,
   Sicherung `avlreminder-v12-20261223-183327.db`; alle alten Zeilen unverändert (mit der
