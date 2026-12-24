@@ -3,15 +3,15 @@
 Stand: 2026-12-24. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
-## Gebaut, noch nicht installiert
-- **V1.4a3** (`versionCode` 39): Checkliste als Vorrat für Sitzungen und *Ich starte in 30 / 60 min*
-  (Anf. 7.13 C10, design.md 8.1 und 3.1). **Migration auf Schema 16** (nur neue Spalten und eine
-  Tabelle, Sicherung davor). Enthält das Lesen schwieriger QR-Codes (18.4) und das Logo für die
-  Uhr. **Handy und Uhr aus demselben Stand:** Das Nachrichtenformat hat Version 2; bis die Uhr
-  nachgezogen ist, zeigt die Watch-App keinen neuen Stand und nimmt keine Befehle an. Gerätetests
-  K56–K60.
-
 ## Auf dem Gerät (S24)
+- **V1.4a3** (`versionCode` 39), am Handy installiert am 2026-12-24 über V1.4a2-teilen1 (USB):
+  Checkliste als Vorrat für Sitzungen und *Ich starte in 30 / 60 min* (Anf. 7.13 C10, design.md
+  8.1 und 3.1), dazu das Lesen schwieriger QR-Codes (18.4). Migration auf Schema 16, Sicherung
+  `avlreminder-v15-20261224-224135.db`; alle alten Zeilen unverändert (mit der Sicherung
+  verglichen), Start ohne Fehler, Alarme neu geplant, Berechtigungen und Akku-Ausnahme weiter
+  erteilt. **Die Uhr steht noch auf V1.4a:** Das Nachrichtenformat hat jetzt Version 2; bis sie
+  aus demselben Stand nachgezogen ist, zeigt die Watch-App keinen neuen Stand und nimmt keine
+  Befehle an. **Gerätetests K56–K60 offen.**
 - **V1.4a2-teilen1** (`versionCode` 38), am Handy installiert am 2026-12-23 über V1.4a2 (USB):
   Teilen mit einer zweiten Person (B3d und B3e, design.md 18). Migration von Schema 12 auf 15,
   Sicherung `avlreminder-v12-20261223-183327.db`; alle alten Zeilen unverändert (mit der
@@ -97,7 +97,7 @@ gebaut: B3d-1 Identität und Kontakte per QR (2026-12-20), B3d-2 geteilter Remin
 auch gebaut: B3e-2 Regeln und Daten (Schema 15) und B3e-3 Abgleich (beide 2026-12-23).
 Installiert am 2026-12-23 (V1.4a2-teilen1). Gerätetests K50–K55 und
 Cloud-Test bestanden (siehe oben). Auf `main` seit 2026-12-23 (PR #6, Mutations-Suite
-98/98). Danach auf `develop`: Lesen schwieriger QR-Codes (18.4), noch nicht installiert. Offen
+98/98). Danach auf `develop`: Lesen schwieriger QR-Codes (18.4), installiert mit V1.4a3. Offen
 für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapshots.
 
 ## Offen

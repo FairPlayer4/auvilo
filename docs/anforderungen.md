@@ -1768,7 +1768,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.4a1 | – | Logo ohne „AVL“: Glocke mit Haken, auf Handy und Uhr (7.28 PS11) |
 | V1.4a2 | 2026-11-28 | Einfache Einkaufsliste: Tab *Einkauf*, abhaken statt löschen, kein Artikel doppelt (7.23 E0, design.md 11.7); Schema 12. Dazu: Der Vergleich vor dem Wiederherstellen zählt auch die WLANs der Orte (`place_wifi`, fehlte seit Schema 9) |
 | V1.4a2-teilen1 | 2026-12-23 | Teilen mit einer zweiten Person: Kontakte per QR, Einladung, geteilter Reminder mit Erledigen für beide (Backend B3d und B3e, design.md 18); Schema 13 bis 15 |
-| V1.4a3 | – | Checkliste als Vorrat für Sitzungen (7.13 C10): Auswahl beim Start, Zeit und Notiz je Punkt, Fortschritt, „Punkt teilen?“; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung (design.md 8.1, 3.1); Schema 16 |
+| V1.4a3 | 2026-12-24 | Checkliste als Vorrat für Sitzungen (7.13 C10): Auswahl beim Start, Zeit und Notiz je Punkt, Fortschritt, „Punkt teilen?“; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung (design.md 8.1, 3.1); Schema 16 |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
@@ -1782,8 +1782,8 @@ Was schon umgesetzt ist, steht in 10.1.
 2. **V1.4a Watch-App für die Sitzung** ist umgesetzt (10.1, design.md 17), Gerätetests
    K44–K48 stehen aus. Dazwischen **V1.4a2 einfache Einkaufsliste** (7.23 E0, Kap. 9,
    2026-11-28).
-3. **V1.4a3 Checkliste als Vorrat für Sitzungen** (7.13 C10) ist gebaut (10.1, design.md 8.1),
-   Installation und Gerätetests K56–K60 stehen aus.
+3. **V1.4a3 Checkliste als Vorrat für Sitzungen** (7.13 C10) ist am Handy installiert (10.1, design.md 8.1),
+   die Uhr und die Gerätetests K56–K60 stehen aus.
 4. **Als Nächstes: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
    dazu ein Vollbild zur Zeit mit *+1 wartet* (7.3) und Knöpfe je Art mit *Rest später*
    (7.4). Bisher als V1.3c geplant; die Sitzung hat sich im Training bewährt (Skizze am
