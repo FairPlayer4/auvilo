@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,15 +31,19 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.avlreminder.system.Diag
+import com.avlreminder.ui.theme.Avl
 import java.io.File
 
 /**
  * Camera preview and shutter; the photo goes to filesDir/proofs/, never to the gallery.
  * [keys]: the volume keys release the shutter while the preview is on screen, at least half of it;
- * scrolled away (photo and text), they change the volume as usual (N2a, Review 2026-11-18).
+ * scrolled away (photo and text), they change the volume as usual (N2a, Review 2026-11-18). While
+ * the camera starts or is not available, the keys are taken without a photo.
  */
 @Composable
 fun ProofCamera(occurrenceId: Long, keys: ShutterKeys? = null, onPhoto: (String) -> Unit) {
@@ -58,10 +63,23 @@ fun ProofCamera(occurrenceId: Long, keys: ShutterKeys? = null, onPhoto: (String)
         controller.bindToLifecycle(owner)
         onDispose { controller.unbind() }
     }
-    var busy by remember { mutableStateOf(false) }
-    fun take() {
-        if (busy) return
-        busy = true
+    val shutter = remember { PhotoShutter() }
+    LaunchedEffect(controller) {
+        val started = controller.initializationFuture
+        started.addListener(
+            {
+                val failure = runCatching { started.get() }.exceptionOrNull()
+                shutter.camera = if (failure == null) CameraStart.READY else CameraStart.UNAVAILABLE
+                if (failure != null) Diag.log("proof camera not available: $failure")
+            },
+            ContextCompat.getMainExecutor(context),
+        )
+    }
+    fun failed(e: Exception) {
+        shutter.failed()
+        Toast.makeText(context, "Foto fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
+    }
+    fun take() = shutter.release(::failed) {
         val file = File(context.filesDir, "proofs/occ-$occurrenceId-${System.currentTimeMillis()}.jpg")
         file.parentFile?.mkdirs()
         controller.takePicture(
@@ -69,10 +87,7 @@ fun ProofCamera(occurrenceId: Long, keys: ShutterKeys? = null, onPhoto: (String)
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) = onPhoto(file.path)
-                override fun onError(e: ImageCaptureException) {
-                    busy = false
-                    Toast.makeText(context, "Foto fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+                override fun onError(e: ImageCaptureException) = failed(e)
             },
         )
     }
@@ -91,9 +106,48 @@ fun ProofCamera(occurrenceId: Long, keys: ShutterKeys? = null, onPhoto: (String)
     )
     Button(
         onClick = ::take,
-        enabled = !busy,
+        enabled = shutter.camera == CameraStart.READY && !shutter.busy,
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(56.dp),
-    ) { Text(if (busy) "Speichere …" else "Foto aufnehmen") }
+    ) {
+        Text(
+            when (shutter.camera) {
+                CameraStart.STARTING -> "Kamera startet …"
+                CameraStart.UNAVAILABLE -> "Kamera nicht verfügbar"
+                CameraStart.READY -> if (shutter.busy) "Speichere …" else "Foto aufnehmen"
+            },
+        )
+    }
+    if (shutter.camera == CameraStart.UNAVAILABLE) {
+        // A new ProofCamera starts CameraX again.
+        Text("Zurück und den Nachweis neu öffnen startet sie noch einmal.", Modifier.padding(top = 6.dp), color = Avl.colors.muted, fontSize = 13.sp)
+    }
+}
+
+internal enum class CameraStart { STARTING, READY, UNAVAILABLE }
+
+/**
+ * One photo at a time, and only with a ready camera: before that CameraX throws instead of calling
+ * back, and the app died in the alarm (2026-12-24). Button and volume keys both come through here.
+ */
+internal class PhotoShutter {
+    var camera by mutableStateOf(CameraStart.STARTING)
+    var busy by mutableStateOf(false)
+        private set
+
+    fun release(onFailed: (Exception) -> Unit, shoot: () -> Unit) {
+        if (busy || camera != CameraStart.READY) return
+        busy = true
+        try {
+            shoot()
+        } catch (e: RuntimeException) {
+            busy = false
+            onFailed(e)
+        }
+    }
+
+    fun failed() {
+        busy = false
+    }
 }
 
 /** Tells whether at least half of this element is on screen, not scrolled away or clipped. */

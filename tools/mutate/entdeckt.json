@@ -109,5 +109,9 @@
  "M111": "app:com.avlreminder.ui.StockUiTest#das Formular bildet den Vorrat ab und behält ihn ohne Sitzung",
  "M112": "app:com.avlreminder.claude.ClaudeApiTest#aSharedReminderDoesNotBecomeAStock",
  "M113": "app:com.avlreminder.data.RoomReminderRepositoryTest#theRecordedNotesOfAStockGoWithItemAndReminder",
- "M114": "app:com.avlreminder.ui.StockUiTest#die Sitzung zeigt den Punkt mit der letzten Notiz, wechselt und nimmt dazu"
+ "M114": "app:com.avlreminder.ui.StockUiTest#die Sitzung zeigt den Punkt mit der letzten Notiz, wechselt und nimmt dazu",
+ "M115": "app:com.avlreminder.alarm.ProofCameraStartTest#whileTheCameraStartsTheVolumeKeyIsTakenWithoutAPhoto",
+ "M116": "app:com.avlreminder.alarm.PhotoShutterTest#onlyAReadyCameraTakesAPhoto",
+ "M117": "app:com.avlreminder.alarm.PhotoShutterTest#anErrorOnReleaseIsReportedAndTheNextPressWorks",
+ "M118": "app:com.avlreminder.alarm.ProofCameraStartTest#withoutACameraTheScreenSaysSoAndTheKeyIsStillTaken"
 }

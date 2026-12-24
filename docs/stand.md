@@ -147,6 +147,10 @@ für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapsho
     mit Vorschau) geht ohne Backend ([rueckmeldung-entwurf.md](rueckmeldung-entwurf.md)).
 11. **Tagesziel** (Anf. 7.37, 2026-12-24): mindestens X Mal am Tag mit Mindestabstand und
     Ruhephasen. Entwurf in design.md, Fragen F1–F5 offen; Vorschlag: als V1.4a4 vor V1.4b.
+12. **Absturz beim Foto-Nachweis behoben** (2026-12-25, noch nicht installiert): Wer auslöste,
+    bevor die Kamera bereit war, beendete die App mitten im Alarm. Betrifft alle Versionen bis
+    V1.4a3; gefunden und nachgeprüft im Emulator, auf dem Handy nicht nachgestellt. Jetzt
+    wartet der Auslöser auf die Kamera (design.md 12). Mit der nächsten Version K42 am Gerät.
 
 ## Beobachtungen aus der echten Nutzung
 - 2026-11-28, Kevin: „Sitzung hat gut funktioniert“ (Watch-App V1.4a im Alltag).
