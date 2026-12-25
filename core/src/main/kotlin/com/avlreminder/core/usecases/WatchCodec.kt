@@ -14,7 +14,7 @@ import java.time.Instant
  * then asks again or shows the last state.
  */
 object WatchCodec {
-    /** Phone and watch are installed from the same build; a new field means a new version. */
+    /** Phone and watch may be of different builds; a new field or a new value means a new version. */
     const val VERSION = 2
 
     fun encode(state: WatchState): ByteArray = write {

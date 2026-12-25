@@ -88,10 +88,19 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
   auszuschalten; **nach** der Installation bzw. Gerätesitzung erinnern, 5 GHz wieder
   **einzuschalten**, zusammen mit der Erinnerung ans Debugging. Bricht die Sitzung ab, gilt das auch.
 - **Uhr** (Watch-App, design.md 17): nur über WLAN, dieselben Regeln wie beim Handy: erst
-  nach Kevins Go, `adb install -r`, nie deinstallieren; erst die Handy-App, dann die Uhr,
-  beide aus demselben Stand. Danach Kevin erinnern, auf der Uhr *ADB-Debugging* und
-  *Debugging über WLAN* auszuschalten. Mehrere Geräte: `adb -s <serial>`; die Uhr startet
-  mit `am start -n com.avlreminder/com.avlreminder.wear.WatchActivity`.
+  nach Kevins Go, `adb install -r`, nie deinstallieren. Danach Kevin erinnern, auf der Uhr
+  *ADB-Debugging* und *Debugging über WLAN* auszuschalten. Mehrere Geräte: `adb -s <serial>`;
+  die Uhr startet mit `am start -n com.avlreminder/com.avlreminder.wear.WatchActivity`.
+- **Die Uhr nur bei Bedarf aktualisieren** (Kevin, 2026-12-25), die Versionsnummern dürfen
+  auseinanderlaufen. Vor jeder Installation prüfen, was sich seit dem Stand auf der Uhr (stand.md)
+  geändert hat:
+  ```bash
+  git diff --stat <Stand der Uhr> HEAD -- wear build.gradle.kts \
+    'core/src/main/**/Watch*.kt' 'core/src/main/**/Sessions.kt' 'core/src/main/**/Escalation.kt'
+  ```
+  Nichts außer der Versionsnummer in `wear/build.gradle.kts`: Die Uhr bleibt, wie sie ist, Kevin
+  das dazusagen. Sonst oder im Zweifel beide aus demselben Stand, erst das Handy, dann die Uhr. In
+  `stand.md` für jedes Gerät festhalten, welcher Stand darauf läuft.
 - Starten mit `adb shell am start -n com.avlreminder/.ui.MainActivity`, **nie mit `adb shell monkey`** (schaltet die Auto-Rotation ein, 2026-11-08).
 - **Gerätetests führt Claude selbst aus** (Kevin, 2026-12-24), mit `tools/geraet.py` und zuerst im
   Emulator (docs/geraetetest.md F). adb immer mit `-s <serial>`, denn Kevins Geräte können

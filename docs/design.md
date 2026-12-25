@@ -1133,8 +1133,8 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
 - ***Abbruch*** ohne Rückfrage. Danach, ebenso nach *Fertig* und *Teilschritt*
   (7.31 ZR1), *Rückgängig* auf der Uhr für `Watch.UNDO_MS` (z. B. 60 s), so lange wie am Handy (`Undo.TIMEOUT_MS` ist dieselbe Konstante).
 - **Vorrat** (8.1, V1.4a3): *Ich starte jetzt* startet mit dem vorgeschlagenen Punkt, die Sitzung
-  zeigt den aktuellen (`WatchSession.step`, `WatchStart.step`; `WatchCodec.VERSION` 2, deshalb Handy
-  und Uhr aus demselben Stand). Wechseln und *Punkt fertig* auf der Uhr kommen mit G7.
+  zeigt den aktuellen (`WatchSession.step`, `WatchStart.step`; `WatchCodec.VERSION` 2, deshalb beim
+  Update auf V1.4a3 beide Geräte). Wechseln und *Punkt fertig* auf der Uhr kommen mit G7.
 - **Nicht in V1.4a:** Schritte und Signale je Schritt (V1.4b), Checklisten-Punkte (nach
   7.13 C9), Audio-Nachweis auf der Uhr (G8b), Aufsteh-Wecker (7.22).
 
@@ -1151,7 +1151,8 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
   Core, den beide Apps nutzen. Der Codec schreibt mit `DataOutputStream`, jede Nachricht
   beginnt mit `WatchCodec.VERSION`; eine andere Version, eine abgeschnittene Nachricht,
   übrige Bytes oder ein unbekannter Wert werden nicht gelesen. Ändert sich das Format,
-  steigt die Version (`WatchCodecTest` hält die Bytes fest).
+  steigt die Version (`WatchCodecTest` hält die Bytes fest), ebenso bei einem neuen Wert, z. B.
+  einer neuen `SessionAnswer`. Die App-Versionen vergleicht niemand, sie dürfen sich unterscheiden.
 - **Nur in der Nähe** (Kevin, 2026-11-21): Die Watch-App funktioniert nur, wenn das Handy
   in der Nähe ist; nichts von ihr geht über Googles Server. Deshalb nur Nachrichten
   (`MessageClient`), keine DataItems (die würde der Data Layer auch über Googles Server
@@ -1192,8 +1193,8 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
   (dynamische Zeit) zählen selbst. Die Kachel wird nur bei neuem Zustand aktualisiert.
 - **Modul `:wear`:** `applicationId` `com.avlreminder`, `minSdk` 34 wie am Handy,
   `targetSdk` 36, nicht eigenständig (`com.google.android.wearable.standalone` = `false`),
-  Lint ohne Baseline. Handy und Uhr haben dieselbe `versionCode`; für den Play Store
-  später ein eigener Bereich (playstore.md).
+  Lint ohne Baseline. Im Build haben beide dieselbe `versionCode`, installiert
+  sein darf Verschiedenes; für den Play Store später ein eigener Bereich (playstore.md).
 - **Optional:** Ohne Watch-App oder ohne Verbindung bleibt alles wie bisher (spiegelbare
   Benachrichtigungen). Die Watch-App braucht keine Einstellung am Handy.
 
@@ -1211,8 +1212,9 @@ Activity, mit Neuaufbau; Suche nach dem Handy). Mutanten M17–M25, M119 und M12
 **Uhr als Gerät:** Installieren per adb über WLAN (auf der Uhr *Entwickleroptionen →
 ADB-Debugging* und *Debugging über WLAN*, *Neues Gerät koppeln*; am Rechner `adb pair` und
 `adb connect`). Dieselben Regeln wie beim Handy (CLAUDE.md): erst nach Kevins Go, immer
-`adb install -r`, erst die Handy-App, dann die Uhr, beide aus demselben Stand; danach
-Debugging auf der Uhr wieder ausschalten.
+`adb install -r`. Die Uhr wird nur aktualisiert, wenn sich für sie etwas geändert hat (Prüfung in
+CLAUDE.md), dann beide aus demselben Stand, erst das Handy. Danach Debugging auf der Uhr wieder
+ausschalten.
 
 ## 18. Teilen (Backend B3)
 
