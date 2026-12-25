@@ -1506,12 +1506,11 @@ Entwickler schicken können, transparent und nur auf Einladung. Entwurf:
   der Play Console (S5), Datenschutzerklärung (S7), Prüfung durch jemanden mit
   Datenschutzerfahrung (S10).
 
-### 7.37 Tagesziel: mindestens X Mal am Tag mit Abstand (2026-12-24) [Version offen]
+### 7.37 Tagesziel: mindestens X Mal am Tag mit Abstand (2026-12-24) [V1.4a4]
 Kevin möchte eine Aktion mindestens X Mal am Tag machen, mit Mindestabstand und
 Ruhephasen, z. B. 5 Mal Creme auftragen mit mindestens 3 Stunden dazwischen. *Mehrmals
 täglich* (7.25 VS1) reicht dafür nicht: Die Uhrzeiten sind fest, sie rücken nach einer
 späten Erledigung nicht nach, und ein Termin ist verpasst, sobald der nächste beginnt.
-Umgesetzt ist noch nichts.
 - TZ1 **Neuer Takt „Tagesziel“:** Anzahl pro Tag, Mindestabstand und erlaubte Zeiten.
 - TZ2 **Ruhephasen:** alles außerhalb der erlaubten Zeiten. Mehrere Zeiträume pro Tag sind
   möglich (z. B. mittags Ruhe), am Wochenende eigene. „Nicht stören“ (7.3) ersetzt das
@@ -1544,11 +1543,16 @@ Umgesetzt ist noch nichts.
 - TZ9 **Auslassen** gilt für ein Mal, nicht für den Tag: Das Ziel ist oft noch zu schaffen,
   auch wenn ein Zeitfenster leer bleibt (Kevin, 2026-12-24). Schieben und Auslassen sind fast
   dasselbe; kostet es ein Mal, zählt es gegen das Verschiebe-Limit. Dazu ein Knopf *Heute
-  nicht mehr* (Vorschlag, F3).
-- TZ10 **Erfolg des Tages** ab dem Minimum. Serie und Woche: Vorschlag F1.
+  nicht mehr* mit Grund: Der Tag ist vorbei, die Serie hält, ein Erfolg ist er nur ab dem
+  Minimum (F3).
+- TZ10 **Erfolg des Tages** ab dem Minimum, vorbelegt mit gut der Hälfte des Ziels. Serie in
+  Tagen, kein eigenes Wochenziel (F1).
 - TZ11 **Fehlschlag** ist normal, auch am ersten Tag. Nach mehreren fragt die App nach dem Grund
-  und ob das Ziel realistisch ist. Nachholen am nächsten Tag: Vorschlag F4, nicht anbieten.
-- **Entwurf** mit den offenen Fragen F1–F5: am Ende von [design.md](design.md).
+  und ob das Ziel realistisch ist, ab 3 nicht geschafften von 7 Tagen. Nachgeholt wird nichts,
+  jeder Tag beginnt bei 0 (F4).
+- TZ12 **Erste Fassung ohne** Sitzung, Vorrat und Teilen, auch ohne Ankunft, Vorab-Reminder und
+  Wochenziel (F5).
+- F1–F5 hat Kevin am 2026-12-25 bestätigt; Technik in [design.md](design.md).
 
 ## 8. Zielplattform und Technik
 
@@ -1635,6 +1639,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-25 | **Tagesziel, F1–F5 wie vorgeschlagen** (7.37; Kevin: „Ja, alle fünf“): (F1) Minimum mit gut der Hälfte vorbelegt, Serie in Tagen, kein eigenes Wochenziel; (F2) *Dieses Mal auslassen* ist ein Schieben um einen Abstand, ohne eigenen Eintrag; (F3) *Heute nicht mehr*: Serie hält, Erfolg nur ab dem Minimum; (F4) nichts nachholen, Frage ab 3 nicht geschafften von 7 Tagen; (F5) erste Fassung ohne Sitzung, Vorrat und Teilen. Gebaut als V1.4a4, vor den Abläufen (V1.4b) |
 | 2026-12-24 | **Gerätetests führt Claude aus** (Kevin: „Ich möchte eigentlich hier mehr automatisieren, weil die manuellen Tests fehleranfällig sind und Zeit kosten.“, zu Steuerwerkzeug und Test-App: „Beides bauen“): `tools/geraet.py` bedient die eigene Test-App `com.avlreminder.test` („AuViLo Test“), zuerst im Emulator, auf Handy und Uhr nur nach Kevins Go. Kevins App wird dabei nur gelesen, seine Uhrzeit nie verstellt (geraetetest.md F, Regeln in `CLAUDE.md`) |
 | 2026-12-24 | **Tagesziel, Antworten zum Entwurf** (7.37; Kevin: „Auslassen gilt für ein Mal, es ist oft durchaus möglich das Tagesziel noch zu erreichen auch wenn ein Zeitfenster ganz leer bleibt.“): Ein Tag ist ab dem Minimum ein Erfolg; ein Schieben oder Auslassen, das ein Mal kostet, zählt gegen das Verschiebe-Limit; ein verfehltes Ziel ist ein normaler Fehlschlag, nach mehreren fragt die App nach; mit den übrigen Funktionen „ganz normal“. Der Entwurf steht in design.md, die Vorschläge F1–F5 darin sind noch nicht bestätigt |
 | 2026-12-24 | **Tagesziel als neuer Takt** (7.37; Kevin: „Ich möchte einen Reminder der mir hilft eine gewisse Aktion mindestens X Mal an einem Tag durchzuführen. Mit Mindestabstand und Ruhephasen.“, zu den vier Fragen: „deine Empfehlungen zu den Fragen passen so“): mehrere erlaubte Zeiträume pro Tag, am Wochenende eigene; zu früh gemacht fragt nach, sperrt aber nicht; ist das Ziel nicht mehr erreichbar, erinnert die App weiter, der Tag zählt als *Minimum* oder verpasst; richtiger Alarm bei 30 min Restluft, einstellbar. Nur festgehalten, Version offen |
