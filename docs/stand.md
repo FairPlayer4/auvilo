@@ -19,8 +19,8 @@ anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht 
   Diagnose-Log und Datenbank abgeglichen): K56 bestanden, die Uhr startet und beendet eine
   Sitzung am Handy. K57 zum Teil: Auswahl, Wechsel, *Punkt fertig* mit dem nächsten Punkt und
   Zeit je Punkt stimmen; die leere Liste beendet die Sitzung als *Ziel*, danach ist kein Alarm
-  mehr gestellt (K59 zum Teil). **Offen:** *Fertig* erst ab der Ziel-Dauer und die Frage „Wo
-  stehst du …“ (K57), K58, neuer Punkt bei leerer Liste (K59), Vorrat von der Uhr starten (K60).
+  mehr gestellt (K59 zum Teil). Der Rest von K57 bis K60 ist seit 2026-12-25 mit der Test-App bestanden
+  (*Gerätetests durch Claude*, unten); offen ist nur die Anzeige der drei Knöpfe auf der Uhr (K58).
 - **V1.4a2-teilen1** (`versionCode` 38), am Handy installiert am 2026-12-23 über V1.4a2 (USB):
   Teilen mit einer zweiten Person (B3d und B3e, design.md 18). Migration von Schema 12 auf 15,
   Sicherung `avlreminder-v12-20261223-183327.db`; alle alten Zeilen unverändert (mit der
@@ -120,24 +120,31 @@ Vordergrund weiter (design.md 17). Mit der Test-App auf den Geräten bestanden: 
 dem Leeren, Bluetooth aus und an ohne Neustart der App.
 
 ## Offen
-0. **Gerätetests zu V1.3c0–V1.3c11** (alle installiert, siehe oben): ein verpasster Termin
-   und ein Notaus-Skip nehmen die Benachrichtigung mit; ein abgelehnter Knopf in der
-   Benachrichtigung lässt sie stehen; die Morgenübersicht kommt, auch wenn die App kurz
-   nach ihrer Zeit geöffnet wird; einen Punkt aus der Benachrichtigung eines klingelnden
-   Vollbild-Alarms abhaken und im Vollbild den Nachweis starten: der nächste Punkt bzw.
-   „Nachweis läuft“ bleibt stehen (Lauf 6, E26); K33–K37, K38 (nur noch das Antippen), K39 (nur, falls die Erlaubnis einmal fehlt), K40, K41, K42, C19, C20 (Emulator); ohne Vollbild-Erlaubnis ein Alarm (playstore-erklaerungen.md P2). Nur auf dem Emulator mit
-   Testkonto: C15–C18.
-1. **Gerätetests** aus [geraetetest.md](geraetetest.md): K15, K23–K26 (vorher *Zuhause* in
-   *Orte* mit WLAN neu festlegen), K27–K30 (Sitzung, dabei: zeigt die Uhr den
-   Chronometer?), K31, K32. In den nächsten Tagen im `diag.log` prüfen, dass keine Ankunft mehr direkt nach
-   „app start“ kommt und die erste Prüfung eines Zeitraums pünktlich ist (`late=`).
-2. **V1.4a Watch-App** umgesetzt (design.md 17), installiert am 2026-11-21; Gerätetests K44–K48.
-   Dazwischen V1.4a2 Einkaufsliste (7.23 E0, gebaut). Als Nächstes V1.4b Abläufe (7.12, bisher
-   V1.3c; die Sitzung hat sich im Training bewährt); V1.4a3 und V1.4a4 (Punkt 11) davor sind gebaut.
-   Offen aus V1.3c: Vorlagen mit Sitzung.
+0. **Fokus seit 2026-12-25** (Kevin, anforderungen.md Kap. 9 und 10.2): das Vorhandene besser
+   machen statt neuer Funktionen. Als Nächstes V1.4a4 installieren (Punkt 11), dann die
+   **UX-Etappe**: Nutzung auswerten, die häufigsten Wege vereinfachen, Checklisten (7.13 C9).
+   Die Abläufe (V1.4b) sind nur noch Kandidat. Von Kevin zu bestätigen: die Begriffe zu
+   „Pause“ ([glossar.md](glossar.md)) und *Auslassen* bei Remindern mit nur einem Termin (Kap. 11).
+1. **Gerätetests, die noch offen sind** (Tests: [geraetetest.md](geraetetest.md)). Mit der
+   Test-App bestanden und deshalb nicht mehr hier (2026-12-25): K23, K27, K29, K30, K34, K37, K41,
+   K45, K46, K57, K59, K60. Was die Abläufe dabei auslassen, steht in geraetetest.md F.
+   - **S24 im Alltag:** Ankunft K15, K24–K26 (vorher *Zuhause* in *Orte* mit WLAN neu festlegen; im
+     `diag.log` keine Ankunft direkt nach „app start“, erste Prüfung pünktlich, `late=`),
+     echte Kamera K42, Sprache K43, Tagesziel K62 und K63 (nach der Installation).
+   - **S24, kurz von Hand:** K31–K33, K35, K36, K38 (nur das Antippen), K39 (nur, falls die
+     Erlaubnis einmal fehlt), K40.
+   - **Uhr:** K28 (zeigt sie den Chronometer?), K44, K47, K48, K58 (Knöpfe auf der Uhr).
+   - **Emulator:** mit Testkonto C15–C20; ohne Vollbild-Erlaubnis ein Alarm
+     (playstore-erklaerungen.md P2).
+   - **Aus den Reviews:** Ein verpasster Termin und ein Notaus-Skip nehmen die Benachrichtigung
+     mit; ein abgelehnter Knopf lässt sie stehen; die Morgenübersicht kommt, auch wenn die App
+     kurz nach ihrer Zeit geöffnet wird; einen Punkt aus der Benachrichtigung eines klingelnden
+     Vollbild-Alarms abhaken und im Vollbild den Nachweis starten: der nächste Punkt bzw.
+     „Nachweis läuft“ bleibt stehen (Lauf 6, E26).
+2. Offen aus V1.3c: Vorlagen mit Sitzung.
 3. **Nutzung beobachten und trimmen** (7.27): Reminder werden manchmal zu streng angelegt
    und mehrfach um 10 min geschoben; Cheats bekommen später Rückfragen. Zählen erst vor V2
-   mit einer neuen Testsession (NT4).
+   mit einer neuen Testsession (NT4); Vorschlag vom 2026-12-25: für die UX-Etappe vorziehen.
 4. **Vorschläge in der App:** 1, 4, 5, 6, 7 und 9 sind umgesetzt (Kevin markiert sie);
    offen VS3 (7.25).
 5. **Später, stört aktuell nicht:** Kevin beschreibt die Szenarien zu Checklisten mit
@@ -154,8 +161,7 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
 8. **Vor der Sicherheitsphase** (Backend-Prüfung 2026-11-12; Liste „Vorher fertig“ in
    Backend `docs/b2b-entwurf.md`): Format v2 kommt über `client/`. *Konto löschen* und
    die Displaysperre (SE5) sind in V1.3c2 umgesetzt, A-15 neu in V1.3c3.
-9. **Repo veröffentlicht** seit 2026-11-23 als `FairPlayer4/auvilo` (7.34), mit bereinigter
-   Historie.
+9. *(erledigt: Repo veröffentlicht, 2026-11-23)*
 10. **Rückmeldung senden** (Anf. 7.36, 2026-11-18): Diagnose und Vorschläge auf Einladung,
     aktive Wahl, Vorschau, ehrlicher Hinweis (nicht Ende-zu-Ende, teilweise von KI
     ausgewertet), später verschlüsselt. Nur festgehalten; Stufe 1 (Vorschläge per E-Mail

@@ -1136,7 +1136,7 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
   zeigt den aktuellen (`WatchSession.step`, `WatchStart.step`; `WatchCodec.VERSION` 2, deshalb Handy
   und Uhr aus demselben Stand). Wechseln und *Punkt fertig* auf der Uhr kommen mit G7.
 - **Nicht in V1.4a:** Schritte und Signale je Schritt (V1.4b), Checklisten-Punkte (nach
-  7.13 C9), Audio-Nachweis auf der Uhr (G8b), Bewegungsdaten (7.16), Aufsteh-Wecker (7.22).
+  7.13 C9), Audio-Nachweis auf der Uhr (G8b), Aufsteh-Wecker (7.22).
 
 **Aufbau** (G9: Die Uhr ist Fernbedienung und Anzeige, das Handy das Gehirn):
 
@@ -1422,8 +1422,8 @@ Tiefschlaf, Teilen mit X-Wing zwischen zwei Handys.
 
 > Grundlage: anforderungen.md 7.12 A1–A7; dazu aus 7.3/7.4 *ein Vollbild zur Zeit, +1
 > wartet* und *Rest später* (verschoben am 2026-11-12). **[P]** = vorher auf dem Gerät
-> prüfen. Bisher V1.3c; kommt nach der Watch-App (Kap. 9, 2026-11-21), Schritte und
-> Signale dann auch auf der Uhr. Genauer Entwurf nach V1.4a.
+> prüfen. Bisher V1.3c; seit 2026-12-25 nur noch Kandidat nach der UX-Etappe (10.2), Schritte und
+> Signale dann auch auf der Uhr. Genauer Entwurf, wenn sie drankommen.
 
 - Tabelle `routine` (Name, Schritte als JSON): Schritt = Art (*Zeit*, *offen*,
   *Pause*), Titel, Dauer, Signal; Gruppen mit Wiederholungen (A3). Der Reminder

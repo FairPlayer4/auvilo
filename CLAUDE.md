@@ -8,6 +8,7 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
 ## Wo was steht
 - [docs/stand.md](docs/stand.md) – aktueller Stand, offene Punkte, nächste Schritte (zuerst lesen)
 - [docs/anforderungen.md](docs/anforderungen.md) – Kevins Anforderungen, Entscheidungen (Kap. 9, bis 2026-10-31 in `anforderungen-archiv.md`), Planung (Kap. 10)
+- [docs/glossar.md](docs/glossar.md) – die wichtigsten Begriffe der App; neue Texte und Doku halten sich daran
 - [docs/design.md](docs/design.md) – technisches Design nach Themen; am Ende höchstens der Entwurf der nächsten Etappe
 - [docs/geraetetest.md](docs/geraetetest.md) – Kerntests auf dem echten Gerät (Archiv pro Version: `geraetetest-archiv.md`)
 - [docs/backend.md](docs/backend.md) – Backend (`../avlreminder-backend`) aus Sicht der App

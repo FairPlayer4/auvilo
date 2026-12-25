@@ -4,7 +4,7 @@
 > Was installiert und was offen ist: [stand.md](stand.md); Versionen in Kap. 10.1.
 > Entscheidungen mit Datum in Kap. 9 (bis 2026-10-31 in
 > [anforderungen-archiv.md](anforderungen-archiv.md)), technisches Design nach Themen in
-> [design.md](design.md). Wird iterativ verfeinert.
+> [design.md](design.md). Begriffe: [glossar.md](glossar.md). Wird iterativ verfeinert.
 
 ## 1. Vision
 
@@ -17,9 +17,12 @@ Keine Consumer-App: sehr kleine, spezialisierte Zielgruppe, die sich bewusst fü
 "strenge" Mechanismen entscheidet. Störende/invasive Mechanismen sind gewollt,
 solange der Nutzer sie selbst konfiguriert.
 
+**Kern (Kevin, 2026-12-25):** Der größte Mehrwert im Alltag ist, dass ein Reminder **nie
+vergessen wird** und sich je nach Priorität **deutlich meldet**. Daran misst sich alles andere.
+
 Langfristig entwickelt sich die App ein Stück **Richtung Lebensplanung** (z. B.
-Haushaltsinventar und Einkaufsliste, 7.23) – immer im Dienst der Reminder, nicht
-als eigenständige Verwaltungs-App.
+Einkaufsliste, 7.23) – immer im Dienst der Reminder, nicht als eigenständige
+Verwaltungs-App.
 
 ## 2. Ausgangslage (Problem)
 
@@ -58,14 +61,16 @@ als eigenständige Verwaltungs-App.
 10. **Nicht ans Handy gebunden.** Das Handy liegt oft in Reichweite, wird aber nicht
     immer getragen – die Uhr schon. Laufende Reminder müssen sich ab V1.4 auch ohne
     Handy bedienen lassen (Uhr, später Taster im Haus).
+11. **Vorhandenes vor Neuem** (2026-12-25). Was oft gebraucht wird, muss am einfachsten
+    gehen. Neue Funktionen nur, wenn sie direkt sehr helfen.
 
 ## 4. Ausbaustufen
 
 | Stufe | Inhalt | Technik |
 |---|---|---|
 | **V1** | Einzelnutzer, lokal, Kernmechanismen | Sideload-APK; Backend nur für das optionale Cloud-Backup (7.28, 8.4) |
-| V2 | Abgleich mit Zielen, lokale KI, Zahlenwerte, Backup, **Forschung Bewegungsdaten** (7.16), **Räume und Taster über Home Assistant** (7.19), ggf. GPS-Routen (7.17), **Schnittstelle für KI-Agenten** (7.26) | lokal bzw. im Heimnetz |
-| V3 | Mehrere Personen im Haushalt, gemeinsame Reminder (7.18), KI über Backend, ggf. NFC-Kontrollpunkte (7.15), ggf. **Haushaltsinventar und Einkaufsliste** (7.23) | Lokale Synchronisation zwischen den Handys – Backend nur, wenn nötig |
+| V2 | Abgleich mit Zielen, lokale KI, Zahlenwerte, Backup, **Räume und Taster über Home Assistant** (7.19), **Schnittstelle für KI-Agenten** (7.26) | lokal bzw. im Heimnetz |
+| V3 | Mehrere Personen im Haushalt: Teilen ausbauen (7.18; zu zweit schon seit V1.4a2-teilen1), KI über Backend | Backend, Ende-zu-Ende verschlüsselt |
 
 "Alignment" umfasst langfristig: **Erledigung erzwingen** (V1), **Abgleich mit
 Zielen** (V2), **Abstimmung mehrerer Personen** (V3).
@@ -112,7 +117,7 @@ Alle Anwendungsfälle lassen sich mit denselben Bausteinen beschreiben:
 | **Gelegenheit** | Wann/wo ist es möglich? | Zeitfenster pro Wochentag (Praxis Mo–Fr 8–12), Ort (zuhause), Kombination |
 | **Takt** | Wie oft / bis wann? | einmalig, Frist, fester Kalender-Rhythmus, Intervall ab letzter Erledigung, x-mal pro Zeitraum |
 | **Ziel** | Wie viel? | Zielwert, Minimum, Limit für Minimum |
-| **Nachweis** | Womit belegt? | keiner, Quittieren, Foto, Text, Ort, Audio, Kombination; später Raum oder Taster (Home Assistant) |
+| **Nachweis** | Womit belegt? | keiner, Quittieren, Foto, Text, Audio, Kombination; später Raum oder Taster (Home Assistant) |
 | **Strenge** | Wie hartnäckig? | Vorlage *locker / normal / streng*: Eskalation, Erinnerungsintervall, Limits für Verschieben |
 | **Teile** | Woraus besteht es? | eine Aufgabe, oder Checkliste mit einzeln verschiebbaren Punkten (Brunnen 1, Brunnen 2, Futterautomat) |
 | **Durchführung** | Wie läuft es ab? | einfach erledigen, oder *Ich starte jetzt* mit Timer und Nachfrage-Muster, oder Ablauf mit Schritten (Training: Sätze, Pausen) |
@@ -147,15 +152,11 @@ Die Einordnung ist vorläufig.
 - T2b Kombination Ort + Uhrzeit: "bei Ankunft, sonst um 19:30 falls schon dort,
   sonst entfällt" **[V1]**. Wird zum Ankunftszeitraum mit Vorlauf und WLAN
   (7.29, 2026-11-04; GPS später, 7.30).
-- T3 Kontext: WLAN, Bluetooth-Gerät (Auto, Kopfhörer), Ladegerät [später]
-- T4 Kalender: vor/nach Terminen [später]
-- T5 Aktivität: z. B. Gerät entsperrt, bestimmte App geöffnet [später]
 - T6 **Vorab-Reminder** (Pre-Reminder): z. B. am Vorabend oder 1 h vorher ankündigen,
   damit man sich vorbereiten kann (Sporttasche packen o. Ä.) **[V1]**
 
 ### 7.2 Flexible Ziele und Fristen – wie erinnert wird
 - **Stand am Abend**: "Training: 1 von 3, noch 3 Tage" **[V1]**
-- **Vorschläge für passende Tage/Zeiten** (aus Gelegenheiten und freien Tagen) **[V1]**
 - **Eskalation, wenn es knapp wird** (Ziel nur noch mit allen restlichen Tagen erreichbar) **[V1]**
 - Bei Fristen: häufig erinnern (Intervall pro Reminder), Option **"auf morgen
   verschieben"**, solange die Frist weit genug weg ist **[V1]**
@@ -194,7 +195,7 @@ Die Einordnung ist vorläufig.
   - **Tagesgrenze** **[V1.1]**, einstellbar, Standard **23 Uhr**: Was bis dahin ohne
     Reaktion offen ist, gilt als **verpasst** (bisher: Ende des Fensters um 21 Uhr).
     Unabhängig von "Nicht stören".
-- **Mehrere Reminder gleichzeitig fällig** (2026-11-05, verschoben auf V1.3c): Es gibt
+- **Mehrere Reminder gleichzeitig fällig** (2026-11-05, noch offen, 10.2): Es gibt
   immer nur **ein Vollbild** zur Zeit. Der nächste wartet mit dem Hinweis *+1 wartet*
   und erscheint, sobald das erste erledigt, verschoben oder ausgelassen ist. Seine
   Runden laufen derweil weiter, er verliert also keine Eskalation.
@@ -209,10 +210,8 @@ Die Einordnung ist vorläufig.
 - W2 Vollbild-Alarm über Sperrbildschirm, Bypass von "Nicht stören" (nur mit Option
   "auch bei Nicht stören", siehe 7.3), Alarmton wie
   ein Wecker **[V1]**
-- W3 Overlay über anderen Apps [später]
 - W4 Vibrationsmuster, Galaxy Watch **[V1.3 / V1.4]** (siehe 7.14; Vollbild-Alarme
   erreichen die Uhr seit V1.1 über G1b)
-- W5 Sprachausgabe (TTS) mit Aufgabentext [später]
 
 ### 7.4 Aktionen im Reminder/Alarm
 Erster Satz, wird mit der Nutzung angepasst: **[V1]**
@@ -231,6 +230,13 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
     Tagesgrenze (7.3) hinausführen würde, wird ausgeblendet.
 - *Verschieben auf …* (zählt gegen das Limit; "morgen" als Schnellwahl)
 - *Auslassen (mit Grund)* – zählt **neutral**
+  - **Ausnahme mit kleinstem Schaden** (Kevin, 2026-12-25, vorläufig): Auslassen gilt nur für
+    **einen Termin**, auch bei *mehrmals täglich* (7.25 VS1) und beim Tagesziel (7.37 TZ9). Der
+    Reminder läuft danach normal weiter.
+  - So ist es umgesetzt: täglich und Wochentage zur nächsten Uhrzeit, *nach Erledigung* schon
+    am nächsten möglichen Tag.
+  - **Lücke, noch offen** (Kap. 11): Bei *einmalig*, *wenn ich zuhause bin* und einer Frist
+    gibt es keinen nächsten Termin. Auslassen beendet dort den ganzen Reminder.
 - **Drei Knöpfe in der Benachrichtigung** (2026-11-05): Android zeigt höchstens drei.
   Welche, hängt an der Art des Reminders:
   - mit Durchführung (7.11): *Ich starte jetzt* · ein *Später* · *Erledigt*
@@ -240,7 +246,7 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
   - Der Vollbild-Alarm zeigt immer alle Aktionen.
 
 ### 7.5 Erledigung nachweisen
-- **Nachweisart pro Reminder wählbar** (keiner, Foto, Text, Ort, Audio,
+- **Nachweisart pro Reminder wählbar** (keiner, Foto, Text, Audio,
   Kombination) – der Nutzer weiß, was passt. **[V1]** Nachweise sind
   **kombinierbar** (z. B. Foto + Text bei den Katzenbrunnen) **[V1.1]**.
 - Nachweise sind wertvoll: Sie bringen einen dazu, sich mit dem Reminder
@@ -262,9 +268,6 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
     (mindestens zur Hälfte, nicht weggescrollt; Review-Lauf 7, 2026-11-19);
     Gedrückthalten gibt ein Foto. Die Lautstärke ändert sich dabei nicht, auch nicht
     die des Alarmtons. Ohne Kamera wirken die Tasten wie gewohnt. Umgesetzt in V1.3c10.
-- N4 **Ortsnachweis**: Standort beim Nachweis wird gespeichert und optional gegen
-  einen erwarteten Ort geprüft (kombinierbar mit Foto) **[später]** (2026-11-05: in
-  V1 nicht umgesetzt und nicht vermisst; kommt frühestens mit den Orten aus 7.29)
 - N7 **Audio-Nachweis**: kurze Sprachaufnahme "was habe ich erledigt" **[V1.1]**
   - **Mindestdauer** pro Reminder einstellbar (z. B. 10 s).
   - Im Verlauf abspielbar; später Abschrift per lokaler KI (N8), damit man darin
@@ -286,9 +289,7 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
     ausdrücklich ohne Nachweis abschließt. Bleibt der Nachweis einfach offen, läuft
     die Eskalation nach der Nachweis-Frist weiter (N0), und zur Tagesgrenze ist der
     Termin **verpasst**.
-- N3 NFC-Kontrollpunkte (7.15) [V3]; QR-Codes [später]
 - N10 **Raum** oder **Taster** über Home Assistant als Nachweis – siehe 7.19 [V2]
-- N5 Quiz/Rechenaufgabe gegen "im Halbschlaf wegdrücken" [später]
 - N8 KI-Prüfung des Nachweises (Foto passt zur Aufgabe? Audio transkribieren und
   zusammenfassen) [später]
 - N9 **Zahlenwerte** pro Erledigung (Dauer, Gewicht, Distanz …) als Statistik über
@@ -323,14 +324,10 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
 - P7 **Motivations-Audio vom eigenen Ich**: Bei der Erstellung eine Botschaft
   aufnehmen; abgespielt **nur auf Klick** **[V1]**
 - P3 Commitment: Begründung "Warum ist mir das wichtig?" beim Anlegen **[V1]**
-- P4 Wenn-dann-Vorsätze ("Wenn X, dann tue ich Y") [später]; Hindernisse und
-  erster Schritt sind schon Teil der Startklar-Fragen (7.21)
 - Belohnungen/Punkte/Level: eher nicht – Belohnungen sind in einer App schwierig.
 
 **Negativ (begrenzt, taktisch):**
 - Eskalation mit Vollbild/Alarm im Eskalationsfenster **[V1]**
-- P2 Ablenkungs-Apps sperren [später, Regeln offen]
-- P5 Dritte Person informieren [V3]
 
 ### 7.8 Überblick
 - O1 **Übersicht morgens** (was steht heute an) und **abends** (Rückblick auf heute,
@@ -440,7 +437,7 @@ Pro Reminder einschaltbar. **[V1.3]**
 ### 7.12 Abläufe – gut geregeltes Training
 Keine Trainings-App, aber der **Mechanismus für ein gut geregeltes Training** gehört
 dazu, weil die App genau auf einen Nutzer zugeschnitten ist. Begrenzt auf das
-Wichtigste. **[V1.3]**
+Wichtigste. **[Kandidat nach der UX-Etappe, 10.2]**
 - A1 Ein **Ablauf** ist eine Folge von Schritten, die die Sitzung aus 7.11 führt.
   Das einfache Nachfrage-Muster aus D3 ist der Sonderfall "ein Schritt".
 - A2 Schrittarten:
@@ -467,8 +464,6 @@ schafft oder schaffen will. **[V1.1]**
 - C3 Offene Punkte **auf morgen** (oder ein Datum) **schieben**; der Reminder kommt
   dann nur mit den Restpunkten wieder. Beispiel: heute Brunnen 1, morgen Brunnen 2,
   übermorgen Futterautomat.
-- C4 Die Verteilung kann man auch **gleich beim Start planen** ("heute A, morgen B,
-  übermorgen C").
 - C5 Der Reminder ist **erledigt (Ziel)**, wenn alle Punkte erledigt sind. Ein
   Minimum (z. B. "mindestens 1 Punkt heute") ist möglich.
 - C5b Die Checkliste ist ein **Block**: Sie hilft, nichts zu vergessen, und erlaubt
@@ -485,12 +480,13 @@ schafft oder schaffen will. **[V1.1]**
   offenen Termin wie *Vorab erledigen*; *Fertig für jetzt – Termin bleibt* geht ohne
   Abschluss zurück, der nächste Zeitpunkt ändert sich nicht. Im Alarm sind die Punkte
   schlichte Zeilen (kleiner Radius, mehrzeilig), damit lange Punkte lesbar bleiben.
-- C9 **Checklisten überarbeiten** (2026-11-21) **[nach den Abläufen]**: Checklisten sind
+- C9 **Checklisten überarbeiten** (2026-11-21) **[UX-Etappe]**: Checklisten sind
   zu unattraktiv, die Bedienung soll besser werden. Es geht vor allem um Reminder für
   **Arbeitsaufgaben**. Der Kern ist die **Erfassung schaffbarer Punkte**: Eine Aufgabe
   muss in Punkte zerlegt sein, die man an einem Tag wirklich schafft. Kevin macht sich
-  dazu Gedanken, wenn die Abläufe (7.12) umgesetzt sind; erst dann Entwurf.
-  Begonnen mit C10, vorgezogen vor die Abläufe (Kap. 9, 2026-12-08).
+  dazu Gedanken, erst dann Entwurf. Begonnen mit C10, vorgezogen vor die Abläufe (Kap. 9,
+  2026-12-08). **Stand 2026-12-25** (Kevin): „besser, aber noch nicht da, wo ich sie gerne
+  hätte“. Der Rest kommt mit der UX-Etappe (10.2), nicht mehr erst nach den Abläufen.
 - C10 **Checkliste als Vorrat für Sitzungen** (2026-12-08): Bei Arbeitsaufgaben hat man
   beim Auslösen nichts fertig, sondern fängt an. Beispiel: Dokumentation zu mehreren
   Themen, unattraktiv, jeder Punkt braucht seine Zeit. Gilt für Reminder mit Checkliste
@@ -578,65 +574,27 @@ Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
   - G10 **Während ein Reminder läuft, muss man das Handy nie in die Hand nehmen.**
     Jede Aktion einer laufenden Sitzung (inkl. Nachfragen und letzter Reminder aus D5)
     ist auf der Uhr möglich. Nur Foto-Nachweis bleibt am Handy.
-  - Grundlage für die Sensor-Aufzeichnung der Forschung (7.16).
 
-### 7.15 NFC-Kontrollpunkte
-Nachweis für Abläufe **im Haus**, wo GPS zu ungenau ist. NFC-Sticker an den Orten,
-an denen etwas passieren muss. **[V3]** – zurückgestellt, weil zu unflexibel (man
-muss genau hin und das Handy dabeihaben; Metall und Nässe brauchen Spezial-Tags).
-Raumerkennung und Taster (7.19) sind vorerst der bessere Weg.
-- Hinweise für später: NTAG213 (NFC Forum Type 2) reicht; an Metall *On-Metal*-Tags,
-  an Spüle/Brunnen wasserfeste Tags; kein MIFARE Classic. Ob die Galaxy Watch Tags
-  lesen darf, ist offen (eher nicht).
-- K1 **Kontrollpunkte anlernen**: Sticker in der App scannen und benennen
-  ("Brunnen Wohnzimmer", "Spüle"). Ein Kontrollpunkt ist mehreren Remindern
-  zuordenbar.
-- K2 **Scannen = abhaken**: Das Handy kurz an den Sticker halten hakt den
-  zugehörigen Checklisten-Punkt (7.13) bzw. Ablauf-Schritt (7.12) ab – auch bei
-  gesperrtem Bildschirm, ohne die App zu öffnen.
-- K3 **Reihenfolge** optional vorgeben (erst Brunnen einsammeln, dann Spüle).
-- K4 **Mindestzeiten** zwischen Kontrollpunkten optional (z. B. zwischen Spüle und
-  *Fertig* mindestens 5 min) – grobe Prüfung, dass wirklich etwas gemacht wurde.
-- K5 Ein Scan außerhalb einer laufenden Sitzung kann die Sitzung starten
-  (*Ich starte jetzt* per Sticker).
-- K6 Kombinierbar mit anderen Nachweisen (z. B. Foto am Ende).
-- Austricksen bleibt möglich; Ziel ist eine spürbare Hürde und eine ehrliche
-  Dokumentation, keine Überwachung.
-
-### 7.16 Forschung: Bewegungsdaten von Handy und Uhr
-**Forschungsprojekt der App**, kein fertiges Feature: erst messen, nach einer Weile
-auswerten, ob sich damit etwas anfangen lässt. **[V2]**
-- R1 Während einer Sitzung (7.11) **Rohdaten der Bewegungssensoren** aufzeichnen:
-  Beschleunigung, Gyroskop, Schrittzähler, erkannte Aktivität (Gehen/Stehen);
-  auf der Uhr zusätzlich Handgelenksbewegung (über die Watch-App aus V1.4, siehe 7.14).
-- R2 Aufzeichnung **nur während einer Sitzung** und nur für Reminder, bei denen sie
-  eingeschaltet ist – kein Dauer-Tracking.
-- R3 Ziel: ein **grobes Bewegungsmuster** pro Aufgabe erkennen, speichern und neue
-  Sitzungen damit vergleichen ("sieht aus wie die letzten Male Katzenbrunnen").
-- R4 Raumwechsel und Taster (7.19) dienen als **Markierungen** in den Daten (wann
-  war man an der Spüle) – das macht die Auswertung deutlich einfacher.
-- R5 Auswertung zuerst am Rechner (Export der Rohdaten), erst bei brauchbaren
-  Ergebnissen in die App einbauen.
-- Erwartung ehrlich: unsicher. Das Handy liegt oft weg; mit der Uhr sind die
-  Chancen besser.
-
-### 7.17 Routen und Bereiche per GPS
-Bewegungsverlauf **draußen** aufzeichnen (Route abgelaufen, Zeit in einem Bereich
-verbracht). Aktuell nicht wichtig – punktuelle Ortserkennung (T2, N4) reicht.
-**[V2 oder V3]**
-- Nur während einer Sitzung, Prüfung grob (Anteil im Bereich, Strecke, Punkte
-  passiert).
+### 7.15 bis 7.17 gestrichen (2026-12-25)
+NFC-Kontrollpunkte (7.15), Forschung zu Bewegungsdaten (7.16) und Routen per GPS (7.17):
+Kap. 9, 2026-12-25. Die Nummern werden nicht neu vergeben.
 
 ### 7.18 Mehrere Personen im Haushalt
-Mehrere Personen **ohne Backend**: Die Handys im Haushalt synchronisieren sich
-regelmäßig **lokal**, da sie oft zusammen sind. **[V3]**
-- M1 Gemeinsame Reminder und Checklisten (wer hat welchen Brunnen gemacht).
-- M2 Abgleich, sobald die Geräte in der Nähe bzw. im selben WLAN sind; ohne
-  Internet und ohne Server.
-- M3 Konflikte (beide haken denselben Punkt ab) werden automatisch aufgelöst.
-- M4 Was geteilt wird, ist pro Reminder festgelegt; persönliche Daten (Fotos,
-  Audio, Bewegungsdaten) bleiben standardmäßig auf dem eigenen Gerät.
-- Backend nur, falls die lokale Synchronisation im Alltag nicht reicht.
+Zwei Personen haben denselben Reminder; wer ihn erledigt, erledigt ihn für beide. Umgesetzt
+seit V1.4a2-teilen1 (2026-12-23), Technik in design.md 18. Bis dahin war ein lokaler Abgleich
+ohne Server geplant; ersetzt durch das Teilen über das Backend.
+- M1 **Gemeinsame Reminder und Checklisten:** Titel, *Warum*, Takt, Punkte und wer was
+  erledigt hat.
+- M2 **Abgleich über das Backend**, Ende-zu-Ende verschlüsselt und nur, wenn das Cloud-Backup
+  eingeschaltet ist. Der Server sieht, wer mit wem teilt, aber keine Inhalte. Ohne Netz geht
+  alles weiter, der Abgleich folgt.
+- M3 **Konflikte** löst die App selbst auf (beide haken denselben Punkt ab).
+- M4 **Geteilt wird pro Reminder**, nur mit einem Kontakt, den man per QR-Code gescannt hat.
+  Strenge, Nachweise (Foto, Text, Audio), Limits und Orte bleiben persönlich.
+- **Noch nicht** (Backend B4): dritte Person, Verlassen, Herabstufen in der Oberfläche, Push.
+  Ein Vorrat (7.13 C10) lässt sich noch nicht teilen.
+- Vor dem ersten Teilen mit einer anderen Person kommt die Sicherheitsphase
+  ([backend.md](backend.md)).
 
 ### 7.19 Räume und Taster über Home Assistant
 Das Haus kennt den Raum, nicht nur das Handy. **[V2, ggf. V3]**
@@ -760,33 +718,12 @@ aber mit viel echtem Mehrwert. **[V2 – Kandidat zum Vorziehen]**
   Wecker 2 ist der ehrliche Fallback. Motivations-Audio (P7) passt hier besonders.
 - Später mit mehreren Personen (V3): Wecker 1 rücksichtsvoll nur auf der Uhr.
 
-### 7.23 Haushaltsinventar und Einkaufsliste
-Ein **ungefährer Ist-Stand** aller Dinge im Haushalt – Lager, Keller und in
-begrenztem Maß Verbrauchsgüter wie Gewürze. Bewusst ungenau, weil man das
-Aktualisieren vergisst. Das Inventar **liefert Gründe für Reminder** (auffüllen,
-warten) und ist keine eigenständige Verwaltungs-App. **[V3 – vielleicht nie]**
-- I1 **Grobe Füllstände** statt Zahlen: *voll / genug / wenig / leer*. Stückzahlen
-  nur, wo es sich lohnt (z. B. Filter, Batterien).
-- I2 **"Zuletzt gesehen"** pro Eintrag; die App zeigt ehrlich, wie verlässlich der
-  Stand ist ("Stand: vor 8 Monaten").
-- I3 **Orte als Hierarchie** (Keller → Regal 2 → blaue Kiste). "Wo ist das?" ist oft
-  wichtiger als die Menge.
-- I4 **Eine Kiste kann ein Eintrag sein**: Foto plus Stichworte ("Weihnachtsdeko,
-  Lichterketten") statt jedes Ding einzeln.
-- I5 **Aktualisieren nebenbei**:
-  - Abhaken auf der Einkaufsliste füllt den Bestand auf.
-  - "Leer" antippen setzt den Artikel auf die Einkaufsliste.
-  - **Teil-Inventur-Reminder** (z. B. vierteljährlich "Keller-Regal 2 kurz
-    prüfen"), Charakter *Dokumentation*.
-- I6 **Reminder aus dem Inventar**: auffüllen, wenn etwas knapp wird; Wartung mit
-  Bezug auf den Vorrat (z. B. "Filter Katzenbrunnen wechseln – noch 1 im Keller").
-- I7 **Ersterfassung per Import** (JSON o. ä.): Die Inventarisierung läuft
-  **außerhalb der App**, z. B. mit Fotos und einer starken Cloud-KI; die App
-  importiert nur das Ergebnis. Das liegt in der Verantwortung des Nutzers, nicht
-  der App. Import mit Vorschau und Bestätigung.
+### 7.23 Einkaufsliste
+Das Haushaltsinventar (I1–I7), bis dahin Teil dieses Abschnitts, ist gestrichen (Kap. 9,
+2026-12-25).
 - **Einkaufsliste:**
   - E0 **Einfache Fassung vorgezogen** (Kevin, 2026-11-28: „würde mir aktuell sehr
-    helfen“) **[V1.4a2]**: eine Liste nur für einen selbst, ohne Inventar, Geschäfte,
+    helfen“) **[V1.4a2]**: eine Liste nur für einen selbst, ohne Geschäfte,
     Uhr und Teilen. Eigener Tab *Einkauf*.
     - E0a **Schnell eintragen:** ein Feld oben; Enter oder *+* trägt ein, das Feld
       bleibt offen für den nächsten Artikel. Menge steht im Text („2× Milch“).
@@ -802,23 +739,19 @@ warten) und ist keine eigenständige Verwaltungs-App. **[V3 – vielleicht nie]*
     - Artikel sind privat wie Reminder-Inhalte (8.4): nicht ins Diagnose-Log, nicht in
       die exportierten Testdaten; im Cloud-Backup und in der Sicherungsdatei sind sie
       dabei.
-  - E1 Einkaufsliste in der App; Artikel kommen von Hand, aus dem Inventar (I5) oder
-    aus Remindern.
+  - E1 Einkaufsliste in der App; Artikel kommen von Hand oder aus Remindern.
   - E2 **Geschäfts-Trigger** (wie der Trigger für Zuhause, T2): Ankunft in einem
     Geschäft erinnert an die Liste. Eigene Geschäfte werden markiert (keine
     Filialsuche über Online-Kartendaten); **Geschäftstyp pro Artikel** (Supermarkt,
     Drogerie, Baumarkt); Verweildauer ca. 1–2 min, damit Vorbeifahren nicht
     auslöst; nur bei nicht leerer Liste für diesen Typ.
   - E3 Abhaken im Geschäft schnell, auch auf der Uhr.
-  - E4 **Teilen mit Haushaltsmitgliedern.** Eine Einkaufsliste braucht Abgleich
-    **aus der Ferne** (einer im Geschäft, einer zuhause) – die lokale
-    Synchronisation aus 7.18 reicht dafür wohl nicht. Kandidat: Home Assistant als
-    Sync-Medium (Einkaufs-/To-do-Listen, Zugang von unterwegs per VPN). Alternativ
-    ein eigenes Backend, falls es bis dahin wirklich nötig und sinnvoll ist.
-    Entscheidung erst in V3.
+  - E4 **Teilen mit Haushaltsmitgliedern.** Eine Einkaufsliste braucht Abgleich **aus der
+    Ferne** (einer im Geschäft, einer zuhause). Die Grundlage gibt es seit dem Teilen von
+    Remindern über das Backend (7.18); der Umweg über Home Assistant entfällt damit. Wann sie
+    kommt, ist offen.
 - **Keine Anbindung an externe Listen-Apps** (z. B. Bring!, Google Tasks) – der
   Datenschutz wäre dann nicht mehr gewährleistet.
-- Inventardaten sind sensibel (was steht wo im Haus) → gleiche Regeln wie 8.4.
 
 ### 7.24 Verbesserung vorschlagen
 Bei der Nutzung fallen oft Kleinigkeiten auf, meist zur Bedienung und teils
@@ -851,8 +784,8 @@ klappbaren Bereichen, Charakter oben mit *Dokumentation* als Standard. Offen:
 - VS1 **Mehrmals täglich**: ein Reminder mit mehreren Uhrzeiten am Tag (z. B. 8, 13,
   19 Uhr) statt mehrerer Reminder, mit einer gemeinsamen Statistik. Ein Tag zählt für
   die Serie, sobald **mindestens ein** Termin eingehalten wurde (Standard; strenger nur,
-  falls es sich in der Nutzung als nötig zeigt). Im Design zu klären: wie das
-  Wochenziel zählt und ob Auslassen pro Termin gilt. **[V1.3]**
+  falls es sich in der Nutzung als nötig zeigt). Nicht kombinierbar
+  mit einem Wochenziel; *Auslassen* gilt für einen Termin (7.4, 2026-12-25). **[V1.3]**
   **Mit Checkliste (2026-11-03):** Die Liste wird über die Termine abgearbeitet, pro
   Termin ein Punkt. Ein abgehakter Punkt erfüllt den Termin, der Rest kommt beim
   nächsten Termin (heute oder morgen). Ein Termin ohne Punkt ist *verpasst*, die Liste
@@ -901,8 +834,8 @@ soll helfen, die Reminder einzuhalten: planen, Vorarbeit erledigen, motivieren.
   Verschieben und zum Abendrückblick. Dazu ein Knopf *Mit Agent besprechen* im Alarm
   und bei den Startklar-Fragen, der Reminder, Warum und Blocker mitgibt.
 - AG10 **Deutlicher Datenschutzhinweis** bei der Freigabe: Was der Agent sieht, kann
-  das Gerät verlassen; das verantwortet der Nutzer (wie I7). Sensible Kategorien
-  aus 8.4 (Fotos, Audio, Standorte, Bewegungsdaten, Inventar) sind einzeln
+  das Gerät verlassen; das verantwortet der Nutzer. Sensible Kategorien
+  aus 8.4 (Fotos, Audio, Standorte) sind einzeln
   freizugeben und standardmäßig aus. Ein Zugriffsprotokoll zeigt, welcher Agent wann
   was gelesen oder geändert hat.
 - Vorbereitung bis dahin: neue Logik weiter als saubere Befehle in `core`, damit
@@ -937,6 +870,9 @@ Stand 2026-11-02: Die App funktioniert im Alltag sehr gut. Mit V1.2c ist aber vi
 dazugekommen; Kevin sammelt jetzt erst einmal mit aktiver Nutzung.
 - NT1 **Funktionen trimmen:** herausfinden, welche Funktionen wirklich genutzt werden.
   Was ungenutzt bleibt, wird vereinfacht oder entfernt, statt neue hinzuzufügen.
+  **Neu gefasst (Kevin, 2026-12-25):** Manche Funktionen werden nur **wegen der Bedienung**
+  selten oder nie genutzt. Vor dem Entfernen steht deshalb die Frage: nicht gebraucht oder zu
+  umständlich? Was Kevin am häufigsten nutzt, muss am einfachsten gehen (10.2, UX-Etappe).
 - NT2 **Zu streng geplant:** Reminder werden manchmal strenger angelegt als
   durchhaltbar und dann x-mal um 10 Minuten geschoben. Die App soll das erkennen und
   helfen, realistischer zu planen (Zeit, Strenge, Minimum), statt nur lauter zu werden.
@@ -1314,120 +1250,11 @@ Beim ersten Gerätetest war das Aufschreiben des Wiederherstellungsschlüssels u
   Passwortmanager selbst mit seinem Wiederherstellungscode auf Papier schützen, denn dort
   liegt das größte Risiko (2026-11-15).
 
-### 7.34 Repo veröffentlichen (geplant, 2026-11-14)
-Kevin will das App-Repo `FairPlayer4/avlreminder` und das Backend-Repo in den nächsten
-Wochen öffentlich machen. Prüfung vom 2026-11-14 (Arbeitsbaum, alle 226 Commits auf allen
-Branches, CI): **keine Secrets** (keine Schlüssel, Tokens, Keystores, Passwörter; gelöschte
-Dateien ohne echte BSSIDs oder Koordinaten). Das einzige CI-Secret `BACKEND_DEPLOY_KEY`
-bleibt auch im öffentlichen Repo verborgen und geht nicht an PRs aus Forks.
-
-Was vorher zu tun ist, in dieser Reihenfolge (Vorschlag, noch nicht entschieden):
-- OV1 **Server absichern:** Laut Backend kann jedes Google-Konto ein Konto anlegen. Mit
-  der öffentlichen Server-URL und Web-Client-ID (`CloudConfig.kt`, beide kein Secret)
-  könnten Fremde sichern: Kosten bis zum Kill-Switch, danach ist Kevins Backup gesperrt,
-  und fremde Daten lägen ohne Datenschutzerklärung (PS3) auf dem Server. Gehört zur
-  Sicherheitsphase ([backend.md](backend.md)). Präzisiert 2026-11-14:
-  - **Zugang nur nach Freigabe** (Backend ID7): Der Server nimmt nur Google-Konten an,
-    deren Kennung (HMAC aus Pfeffer und `sub`, bleibt über *Konto löschen* hinweg gleich)
-    auf einer Liste steht; leer heißt niemand. Sonst legt er nichts an und antwortet mit
-    der Kennung. Die App zeigt dann „Zugang nicht freigegeben. Schick diesen Code an den
-    Betreiber: …“, Kevin trägt ihn ein. Wer mehr will, betreibt einen eigenen Server.
-    **Umgesetzt und deployt 2026-11-14** (Backend PR #25; App: Fehlertext mit Kennung,
-    markierbar zum Kopieren; ein später entzogener Zugang beendet die Sitzung wie eine
-    abgelehnte Anmeldung und meldet sich sofort).
-  - **Konfigurierbarer Server:** URL und Web-Client-ID als Gradle-Property bzw. aus
-    `local.properties`; ohne Wert ist das Cloud-Backup im Build ausgeblendet, fremde
-    Builds treffen nicht Kevins Server. **Umgesetzt 2026-11-14** (`avlCloudServerUrl`,
-    `avlCloudWebClientId`; Einrichtung in cloud-entscheidungen.md): ohne Werte keine
-    Cloud-Einstellungen, die stündliche Sicherung stoppt, der Build warnt.
-  - **Kosten bei Angriffen** (Backend ID8): Die Adresse gilt nicht als Geheimnis, sie
-    bleibt auch nach dem Zurücksetzen der Sicherheitsphase gleich (gleiches Projekt).
-    Geschützt wird über Grenzen: signierte Sitzungs-Token, damit gefälschte kein
-    Firestore-Lesen kosten, und ein Alarm auf die Anfragezahl, der den Kill-Switch
-    direkt auslöst, statt auf die verzögerten Budgetdaten zu warten. **Umgesetzt und
-    deployt 2026-11-14** (Kill-Switch ab mehr als 10.000 Anfragen je Stunde).
-- OV2 **Echte Testdaten nicht veröffentlichen:** In `testdata/real-*.json` sind Texte
-  ersetzt und Orte verschoben, aber die Zeiten echt; öffentlich verraten sie Kevins
-  Tagesablauf (z. B. Ankunft zuhause). Die Dateien bleiben lokal (`.gitignore`);
-  `RealDataTest` überspringt sich ohne Datei. **Umgesetzt 2026-11-14**; in den alten
-  Commits steht die Datei weiter, deshalb OV5.
-- OV3 **Lizenz** (`LICENSE`) wählen; ohne sie darf niemand den Code verwenden.
-  **Entschieden 2026-11-14: Apache-2.0** für App und Backend (freizügig mit Patentklausel;
-  GPL verträgt sich schlecht mit den proprietären Play-Services-Bibliotheken der App).
-  `LICENSE` und Hinweis im README in beiden Repos.
-- OV4 **Backend:** Muss nicht öffentlich werden, aber ohne `client/` und `proto/` kann
-  niemand außer Kevin die App bauen (Composite Build, cloud-entscheidungen.md A-2), und
-  PR-Builds aus Forks scheitern am Deploy-Key. Empfehlung: das Backend-Repo nach eigener
-  Prüfung mit veröffentlichen (die Verschlüsselung aus `client/protokoll` steckt ohnehin in
-  der APK, „der Server sieht keine Inhalte“ wird erst so überprüfbar); danach Deploy-Key
-  und Secret löschen. Alternative: nur `client/` und `proto/` in ein eigenes öffentliches
-  Repo. Zugleich die Neuentscheidung zu A-2. **Obsolet 2026-11-14:** Das Backend wird
-  ganz mit veröffentlicht; Deploy-Key und Secret danach löschen bleibt (OV6/OV7).
-- OV5 **Historie bereinigen statt verwerfen:** 45 Commits vom 18. bis 31.10. tragen Kevins
-  Arbeits-Adresse; falls diese Anfänge auf dem Firmenrechner entstanden
-  sind, vorher klären, ob der Arbeitgeber Rechte daran haben könnte (§ 69b UrhG).
-  **Geklärt (Kevin, 2026-11-23):** rein privates Projekt, mit dem Arbeitgeber ist
-  abgesprochen, dass er keine Rechte daran hat; gewechselt wurde nur auf den privaten
-  Rechner (Admin, Docker). Mit
-  `git filter-repo` die Autoren per `--mailmap` auf die GitHub-noreply-Adresse setzen und
-  `testdata/real-*` aus allen Commits entfernen; Commits und Nachrichten bleiben. Das
-  Ergebnis in ein **neues** GitHub-Repo pushen, nicht per Force-Push ins alte: GitHub hält
-  alte Commits über `refs/pull/*` erreichbar. Das alte Repo bleibt privat als Archiv (mit
-  PRs und CI-Läufen). Kurz vor der Veröffentlichung, danach alle Klone und Worktrees neu.
-  **Kevin, 2026-11-14:** nur bei Bedarf, kurz vorher prüfen. Stand der Prüfung vom
-  2026-11-14: Für die **App** ist er gegeben (90 Autor-/Committer-Einträge mit der
-  Arbeits-Adresse, ein Commit mit `testdata/real-*.json`, ältere Doku-Stände mit einem
-  echten Reminder-Titel und Benutzerpfaden). Das **Backend** braucht ihn nicht: nur die
-  Gmail-Adresse und GitHub-Adressen, keine Testdaten, kein Rechnungskonto in der Historie.
-  Die Mailmap setzt die Arbeits-Adresse auf die Gmail-Adresse (nicht noreply, siehe OV7).
-  **Neue Repos (Vorschlag 2026-11-23):** beide neu als `FairPlayer4/auvilo` und
-  `FairPlayer4/auvilo-backend`, erst privat; das Backend ohne Umschreiben. Umstellung,
-  OV6, OV7 und Veröffentlichen an einem Tag (sonst Nachtragen von Commits und wieder ein
-  Deploy-Key). Lokale Ordner, GCP-Projekt, Zweck-Labels und `applicationId` bleiben.
-  **Probelauf 2026-11-23** (Skript, Mailmap und Ersetzungen in `E:\src\umzug-auvilo`,
-  außerhalb der Repos): frischer Klon, Mailmap, `testdata/real-*` entfernt, Benutzerpfade
-  durch `%USERPROFILE%` und die Arbeits-Domain ersetzt, in Inhalten und Nachrichten.
-  Ergebnis: 288 Commits (vorher 289, der fehlende ist der Dependabot-Branch), nur noch
-  Gmail- und GitHub-Adressen, keine Treffer für Arbeits-Domain, Benutzerpfad und
-  `testdata/real-*` (Gegenprobe am alten Klon: 90, 27, 3); Spitzen von `main` und `develop`
-  gleich bis auf zwei Zeilen hier, die diese Werte nannten (seitdem umformuliert, damit
-  die Bäume identisch werden); gitleaks 8.30.1 ohne Funde (Gegenprobe mit einem
-  Test-Schlüssel schlägt an). Der echte Reminder-Titel (einziger in der Historie, aus
-  `stand.md`) wird über `privat.txt` im selben Ordner ersetzt (`PRIVAT=…`): vorher 9 Treffer,
-  danach 0. **Umgestellt 2026-11-23:** derselbe Lauf auf dem Stand von GitHub, gitleaks ohne
-  Funde, gepusht nach `FairPlayer4/auvilo` (`main` weicht an der Spitze nur in den zwei
-  umformulierten Zeilen ab, `develop` ist gleich); der lokale Klon zeigt auf das neue
-  Repo, alte Objekte sind entfernt.
-- OV6 **CI** (erst kurz vorher): wieder bei PRs bauen (für öffentliche Repos kostenlos, Kap. 9, 2026-11-13);
-  „Require approval for fork PR workflows“ lassen. **Umgesetzt 2026-11-23** in beiden Repos
-  (`main`, `develop`, PRs; Backend ohne Deploy-Key).
-- OV7 **GitHub-Einstellungen** (erst kurz vorher): Secret Scanning mit Push Protection,
-  Dependabot-Alerts, Branch-Schutz für `main`. **Keine noreply-Adresse** (Kevin,
-  2026-11-14): `kevin.bartik@gmail.com` wird eine rein geschäftliche, öffentliche Adresse
-  und steht schon in fast allen Commits. „Keep my email addresses private“ bleibt aus,
-  sonst blockt GitHub Pushes mit dieser Adresse.
-  **Umgesetzt 2026-11-23** in beiden Repos (nach dem Umschalten auf öffentlich): Secret
-  Scanning mit Push Protection, Dependabot-Alerts, Actions nur mit auf Commit-SHA
-  festgelegten Actions (`sha_pinning_required`), Fork-PRs erst nach Freigabe für alle
-  Externen. Regeln: `main` nur per PR (0 Freigaben, kein Force-Push, nicht löschbar),
-  `develop` ohne Force-Push und nicht löschbar; keine Ausnahmen, auch nicht für Kevin.
-  Gegenprobe: ein direkter Push auf `main` wird abgelehnt (GH013). Keine Pflicht-Checks:
-  Reine Doku-PRs starten wegen `paths-ignore` keine CI und blieben sonst hängen.
-  Probe-Läufe danach grün: App-Build auf `develop` (Backend ohne Deploy-Key), Backend-CI auf
-  `develop`, Deploy von Hand aus `auvilo-backend`.
-  Alte Repos am selben Tag aufgeräumt: Deploy-Key und Secret `BACKEND_DEPLOY_KEY` gelöscht,
-  `avlreminder` und `avlreminder-backend` archiviert (privat, schreibgeschützt).
-- OV8 **Durchsehen (optional):** `CLAUDE.md`, `docs/` und `.review/` nennen durchgehend
-  Kevin, sein Handy und seinen Benutzerpfad; heikle Lebensdetails stehen nicht drin. Mit dem
-  Repo werden auch alte CI-Logs und Artefakte (Debug-APK, 14 Tage) und die PR-Texte
-  öffentlich, beim neuen Repo aus OV5 nicht. **Bereinigt 2026-11-14:** Benutzerpfade
-  durch `%USERPROFILE%` ersetzt, der echte Reminder-Titel in `stand.md` entfernt; Kevin,
-  das S24 und Testtitel bleiben (kein Geheimnis). Das Backend war schon sauber. Ältere
-  Stände stehen in der Historie, das deckt OV5 ab.
-
-Reihenfolge (Kevin, 2026-11-14): OV2, OV3, OV8 jetzt in App und Backend; OV1 Rest
-(konfigurierbarer Server) vorher, erledigt; OV5 kurz vorher prüfen (für die App nötig); OV6, OV7
-kurz davor.
+### 7.34 Repo veröffentlichen (erledigt, 2026-11-23)
+App und Backend sind seit 2026-11-23 öffentlich (`FairPlayer4/auvilo`,
+`FairPlayer4/auvilo-backend`). Die Punkte OV1 bis OV8 mit allen Einzelheiten stehen in
+[anforderungen-archiv.md](anforderungen-archiv.md). Weiter gilt: echte Testdaten bleiben lokal
+(OV2), `main` nur per PR (OV7).
 
 ### 7.35 Schnellerinnerung per Widget und Sprache (2026-11-15) [Version offen]
 Anlass: Man bekommt etwas gesagt, kann es nicht sofort tun und hat es ein paar Minuten
@@ -1581,27 +1408,17 @@ vom Nutzer in den Systemeinstellungen erteilt werden.
 | T1 Zeit, exakt | ✅ | `AlarmManager.setAlarmClock()` | Umgeht Doze; exakte Alarme manuell erlauben |
 | T2 Geofence | ✅ (mit Latenz) | Play Services Geofencing (Dwell-Übergang für Verweildauer) | Hintergrund-Standort nötig; Auslösung oft 1–5 min verzögert – laut Nutzer akzeptabel; Spike: grob, Vorbeifahren kann auslösen |
 | T2b "zur spätesten Uhrzeit am Ort?" | ✅ | Alarm + aktueller Geofence-Status / Standortabfrage | |
-| T3 WLAN/BT/Laden | ✅ teilweise | Broadcasts, `ConnectivityManager` Callbacks | Im Hintergrund nur mit Foreground-Service zuverlässig |
 | 7.29 WLAN als Ort | ✅ | `NetworkCallback` mit Standort-Info (WLAN-Name und BSSID brauchen genauen Standort, Standortdienst an); bei jeder Prüfung den aktuellen WLAN-Zustand und die letzten Suchergebnisse (`WifiManager.getScanResults`) lesen, ohne eigene Suche | Wechsel im Hintergrund nicht garantiert sofort, deshalb zusätzlich die Prüfungen im Zeitraum |
 | 7.30 GPS im Zeitraum [später] | ✅ | exakte Alarme alle 15–30 min, `getCurrentLocation` mit hoher Genauigkeit und Zeitlimit; Hintergrund-Standort ist erteilt | Fix drinnen oft langsam; Empfänger hat ~10 s, sonst kurzer Vordergrund-Dienst (Typ Standort) |
-| T4 Kalender | ✅ | `CalendarContract` | Leseberechtigung |
-| T5 App geöffnet | ⚠️ | `UsageStatsManager` / Accessibility-Service | Funktioniert, aber akkuintensiv bzw. heikle Berechtigung |
 | W1/W2 Vollbild, DND-Bypass | ✅ | Full-Screen-Intent, Alarm-Audiostream | Full-Screen-Intent manuell erlauben |
 | "Nicht stören" erkennen | ✅ | `NotificationManager.getCurrentInterruptionFilter()`, keine Berechtigung nötig; Zeitplan selbst nicht lesbar | Bypass braucht Freigabe der App als Ausnahme in "Nicht stören" (prüfbar über den Kanal bzw. Policy-Zugriff) |
-| W3 Overlay | ✅ | `SYSTEM_ALERT_WINDOW` | manuell erlauben |
 | W4 Galaxy Watch | ✅ | Notifications spiegeln sich automatisch (inkl. Aktionen); laufende Sitzung als Ongoing Activity; eigene Wear-OS-App mit Compose for Wear OS, Tiles, Data Layer API | V1.3 Benachrichtigungen (Erledigt und +10 min kommen bei "locker" schon an, 2026-10-25; "normal"/"streng" als Vollbild-Alarm noch nicht → G1b, V1.1), V1.4 eigene App |
 | Widget | ✅ | Jetpack Glance | |
 | N2 Foto | ✅ | CameraX (In-App-Aufnahme) | |
-| N4 Ort | ✅ | Fused Location (Standort beim Nachweis) | Vordergrund-Standort reicht für Nachweis |
 | N7 Audio | ✅ | `MediaRecorder` | Mikrofon-Berechtigung |
-| N3 QR / NFC | ✅ | ML Kit Barcode, NFC-API (Reader Mode) | NFC-Kontrollpunkte V3; NTAG213 reicht |
 | H1–H3 Home Assistant | ✅ | REST-/WebSocket-API von Home Assistant im Heimnetz; Raumerkennung über Bermuda/ESPresense, Taster über Zigbee | Erfordert laufendes Home Assistant und Empfänger pro Raum |
-| R1 Bewegungssensoren | ✅ Aufzeichnen / ⚠️ Auswerten | `SensorManager`, Activity Recognition; Uhr: eigene Wear-OS-App | Aufzeichnen ist einfach, ob Muster erkennbar sind, ist offen (Forschung) |
-| GPS-Routen | ✅ | Fused Location im Foreground-Service | Nur während Sitzungen, sonst zu akkuintensiv |
-| M2 Lokale Synchronisation | ✅ | Nearby Connections (Bluetooth/WLAN ohne Internet) oder WLAN im Haushalt | Konfliktauflösung ist der eigentliche Aufwand |
 | N8 / KI lokal | ⚠️ zu prüfen | On-Device-Modelle (z. B. Gemini Nano / ML Kit GenAI, Speech-to-Text) | Verfügbarkeit auf S24 Ultra mit Android 17 prüfen |
 | AG KI-Agenten | ⚠️ zu prüfen | Android App Functions (Jetpack `androidx.appfunctions`), lokaler MCP-Server mit Kopplung | Welche Agenten App Functions aufrufen dürfen und wie Agenten-Apps einen lokalen MCP-Server erreichen, auf Android 17 prüfen |
-| P2 Apps sperren | ✅ / ⚠️ | Accessibility-Service oder Overlay-Blocker | |
 | Zuverlässigkeit | ⚠️ | Akku-Optimierung deaktivieren | **Samsung "Schlafende Apps"/Geräteschutz ist das größte Risiko** |
 
 **Fazit:** Alle V1-Kandidaten sind lokal umsetzbar. Hauptrisiken: Samsungs
@@ -1616,15 +1433,10 @@ Siehe design.md 1 (*Tech*) und [entwicklungsumgebung.md](entwicklungsumgebung.md
   **Ende-zu-Ende verschlüsselt** im Cloud-Backup und nur, wenn es eingeschaltet ist
   (7.28 PS8, präzisiert 2026-11-07); Fotos und Audio gar nicht. Dafür braucht die App
   die Berechtigung `INTERNET` (cloud-entscheidungen.md A-3).
-- **Sensible Daten** (Fotos, Audio, Standorte, Bewegungsdaten) bleiben grundsätzlich
+- **Sensible Daten** (Fotos, Audio, Standorte) bleiben grundsätzlich
   **auf dem Gerät**. Gespeicherte Orte und WLANs verlassen es nur **Ende-zu-Ende
-  verschlüsselt** im Backup B2b (2026-11-05); Fotos, Audio und Bewegungsdaten gar nicht.
-  Synchronisation mit anderen Geräten im Haushalt (7.18) nur für ausdrücklich geteilte
-  Inhalte.
-- Inventar (7.23) zählt zu den sensiblen Daten. Was außerhalb der App mit Fotos und
-  Cloud-KI für den Import vorbereitet wird, verantwortet der Nutzer selbst.
-- Rohdaten der Bewegungssensoren (7.16) nach einer einstellbaren Frist löschen;
-  das Ergebnis (Dauer, erkanntes Muster) bleibt.
+  verschlüsselt** im Backup B2b (2026-11-05); Fotos und Audio gar nicht.
+  Mit anderen Personen (7.18) nur ausdrücklich geteilte Inhalte.
 - **Nutzer-Backup** ist das Cloud-Backup des Backends (B2b, [backend.md](backend.md),
   Einbindung [cloud-entscheidungen.md](cloud-entscheidungen.md)): Ende-zu-Ende verschlüsselt, ohne
   Fotos und Audio, nur nach ausdrücklichem Einschalten (7.28 PS8). Dazu die
@@ -1639,6 +1451,10 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-25 | **Fokus auf das Vorhandene** (Kevin: „Ein Reminder wird nie vergessen und meldet sich je nach Priorität deutlich. … ich möchte den Fokus mehr auf das legen was schon da ist und weniger neue Features bauen (außer es wäre direkt sehr hilfreich)“): Als Nächstes eine UX-Etappe statt der Abläufe (10.2). Was am häufigsten genutzt wird, muss einfacher gehen, Checklisten werden weiter verbessert, und es wird herausgearbeitet, welche Funktionen nur wegen der Bedienung ungenutzt bleiben (Kap. 1, Leitprinzip 11, 7.27 NT1) |
+| 2026-12-25 | **16 Anforderungen gestrichen** (Kevin: „Du kannst alle 16 streichen“): Vorschläge für passende Tage (7.2), Checkliste beim Start auf Tage verteilen (7.13 C4), Trigger über Bluetooth und Ladegerät (T3), Kalender (T4) und App-Nutzung (T5), Overlay (W3), Sprachausgabe (W5), NFC und QR als Nachweis (7.15, N3), Ortsnachweis (N4), Quiz gegen Wegdrücken (N5), Apps sperren (P2), Wenn-dann-Vorsätze (P4), dritte Person informieren (P5), Routen per GPS (7.17), Haushaltsinventar (7.23 I1–I7), Forschung zu Bewegungsdaten (7.16). Die Einkaufsliste bleibt. Kennungen werden nicht neu vergeben; der Wortlaut steht im Git-Verlauf |
+| 2026-12-25 | **Randfälle bewusst nicht behandelt** (Kevin: „Zeitumstellung ignorieren“, „Handy aus auch ignorieren, wir gehen davon aus, dass das Handy immer an ist und nur vielleicht mal neugestartet wird“): Kap. 11, *Bekannte Grenzen* |
+| 2026-12-25 | **Auslassen gilt nur für einen Termin**, vorläufig (Kevin: „bin da noch etwas unsicher, Auslassen sollte die Ausnahme sein und nur minimalen Schaden am Reminder System verursachen“): 7.4. Bei Remindern mit nur einem Termin beendet es heute den ganzen Reminder, das ist offen (Kap. 11) |
 | 2026-12-25 | **Tagesziel, F1–F5 wie vorgeschlagen** (7.37; Kevin: „Ja, alle fünf“): (F1) Minimum mit gut der Hälfte vorbelegt, Serie in Tagen, kein eigenes Wochenziel; (F2) *Dieses Mal auslassen* ist ein Schieben um einen Abstand, ohne eigenen Eintrag; (F3) *Heute nicht mehr*: Serie hält, Erfolg nur ab dem Minimum; (F4) nichts nachholen, Frage ab 3 nicht geschafften von 7 Tagen; (F5) erste Fassung ohne Sitzung, Vorrat und Teilen. Gebaut als V1.4a4, vor den Abläufen (V1.4b) |
 | 2026-12-24 | **Gerätetests führt Claude aus** (Kevin: „Ich möchte eigentlich hier mehr automatisieren, weil die manuellen Tests fehleranfällig sind und Zeit kosten.“, zu Steuerwerkzeug und Test-App: „Beides bauen“): `tools/geraet.py` bedient die eigene Test-App `com.avlreminder.test` („AuViLo Test“), zuerst im Emulator, auf Handy und Uhr nur nach Kevins Go. Kevins App wird dabei nur gelesen, seine Uhrzeit nie verstellt (geraetetest.md F, Regeln in `CLAUDE.md`) |
 | 2026-12-24 | **Tagesziel, Antworten zum Entwurf** (7.37; Kevin: „Auslassen gilt für ein Mal, es ist oft durchaus möglich das Tagesziel noch zu erreichen auch wenn ein Zeitfenster ganz leer bleibt.“): Ein Tag ist ab dem Minimum ein Erfolg; ein Schieben oder Auslassen, das ein Mal kostet, zählt gegen das Verschiebe-Limit; ein verfehltes Ziel ist ein normaler Fehlschlag, nach mehreren fragt die App nach; mit den übrigen Funktionen „ganz normal“. Der Entwurf steht in design.md, die Vorschläge F1–F5 darin sind noch nicht bestätigt |
@@ -1658,7 +1474,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | 2026-11-21 | **Logo ohne „AVL“: Glocke mit Haken** (Kevin: „Aus meiner Sicht passt das Logo weiterhin.“, dann nach vier Vorschlägen: „A übernehmen“): Glocke, Farben und Haken bleiben, nur „A“ und „L“ fallen weg; schon jetzt statt erst vor dem Store-Antrag, auf Handy und Uhr (7.28 PS11, playstore.md N1, `docs/logo-entwuerfe.html` Vorschlag A). Umgesetzt in V1.4a1 |
 | 2026-11-21 | **Fragen zum Entwurf V1.4a** (Kevin: „2. und 3. nach Vorschlag“; zu 1.: „Sollte das nicht über Bluetooth laufen? Es reicht wenn die App nur funktioniert wenn das Handy in der Nähe ist. Meine Uhr hat eh keine Mobilfunkverbindung. … Die Uhr App wäre ja eh optional.“; „Ja es ist Wear OS 6.0“): Die Watch-App spricht nur mit einem Handy in der Nähe, nur über Nachrichten an direkt verbundene Knoten, ohne DataItems, damit nichts über Googles Server geht (7.14 G9b). Kachel mit Sitzung, sonst nächstem Reminder mit Sitzung, sonst nächstem Reminder; bei einer Nachfrage vibriert die Uhr zusätzlich zum Alarm am Handy (design.md, Entwurf V1.4a) |
 | 2026-11-21 | **Watch-App V1.4a vor den Abläufen** (Kevin: „Sitzung funktioniert bisher gut, Abläufe wären eine natürliche Ergänzung. Die Watch App erleichtert die Steuerung weil man das Handy nicht immer direkt in Griffweite hat. Benachrichtigungen auf der Uhr funktionieren gut bei den allgemeinen Remindern. Aber für eine gute Sitzung braucht man eine Watch-App.“; „Schreib mal den Entwurf für V1.4a“). Reihenfolge: V1.4a Watch-App für die Sitzung ohne Schritte, dann V1.4b Abläufe mit Schritten auf Handy und Uhr (bisher als V1.3c geplant), dann Checklisten (7.13 C9). Uhr: Galaxy Watch 4, bald eine neue, geplant für ein aktuelles Wear OS (8.1, 7.14) |
-| 2026-11-21 | **Checklisten überarbeiten, nach den Abläufen** (Kevin: „Die sind zu unattraktiv und die Bedienung sollte etwas besser sind. Es geht hier insbesondere um Reminder für gewisse Arbeitsaufgaben. Das ist außer meiner Sicht ein komplexes Thema, weil es viel mit der Erfassung von schaffbaren Punkten geht. Ich würde mir dazu Gedanken machen wenn wir Abläufe umgesetzt haben.“) (7.13 C9) |
+| 2026-11-21 | **Checklisten überarbeiten, nach den Abläufen** (Kevin: „Die sind zu unattraktiv und die Bedienung sollte etwas besser sind. Es geht hier insbesondere um Reminder für gewisse Arbeitsaufgaben. Das ist außer meiner Sicht ein komplexes Thema, weil es viel mit der Erfassung von schaffbaren Punkten geht. Ich würde mir dazu Gedanken machen wenn wir Abläufe umgesetzt haben.“) (7.13 C9) → ersetzt 2026-12-25: Teil der UX-Etappe, vor den Abläufen |
 | 2026-11-19 | **Umbau-Etappe V1.3c14 gegen die Trends** vor der nächsten Funktion (Kevin: „Ja kannst Umbau-Etappe eintragen und damit anfangen“). Trends, die eine Umbau-Etappe oder einen Stolperdraht bekamen, sind verschwunden; die übrigen (Regeln in `:app`, Android-Schicht dünn getestet, Doppeltipp, Doku widerspricht Code) kamen trotz Fixes wieder. Deshalb: Regeln in den Core, Stolperdraht für Zeitrechnung in `:app`, Knöpfe gegen Doppeltipp, Test für zitierte Texte, feste Mutations-Suite vor jedem PR nach `main`, Abnahmeliste, Kennzahlen je Review-Lauf, Empfehlungen höchstens zwei Läufe offen (design.md, Entwurf V1.3c14) |
 | 2026-11-19 | **Antworten auf Review-Lauf 7** (Kevin, Fragen 1–6): Nach einem Neustart keine Reminder bis zum ersten Entsperren, als bekannte Grenze („Das ist eh kein guter Zustand“); ohne *Wecker und Erinnerungen* kein Vollbild, ebenfalls bekannte Grenze („Das ist ein Kernfeature“) (7.28 PS10, design.md 12). Nach Vorschlag: Sicherungsdatei erst Datei, dann Passwort, bei Abbruch oder Fehler Datei löschen (PS14); Standort „Immer erlauben“ gleich nach der Zusage (PS13); Lautstärketasten nur bei sichtbarer Vorschau (7.5 N2a); Probealarm in ein bis zwei Minuten, im Notaus mit Hinweis (PS15). Umgesetzt in V1.3c13 |
 | 2026-11-18 | **Tester-Daten nur über Vertex AI in der EU auswerten** (Kevin: „Idealerweise würde ich für solche Auswertungen ZDR API Token benutzen. Wenn Anthropic das nicht anbietet, könnte man das bestimmt über GCP hinbekommen“; nach Empfehlung „Ja, festhalten“): Anthropics Auftragsverarbeitungsvertrag gilt zwar für API-Konten, nicht aber für Claude Code mit Abo; ZDR gibt es bei Anthropic nur auf Antrag. Claude über Vertex AI, Region `eu`, fällt unter Googles Vertrag des bestehenden GCP-Projekts. Auswertung per Skript, Tester-Daten nie in einer Claude-Code-Sitzung; der Hinweis nennt „Claude, betrieben von Google Cloud in der EU“ (7.36 RM3, RM8). Ersetzt die Voraussetzung „Auftragsverarbeitungsvertrag mit Anthropic“ (Backend P9) |
@@ -1783,56 +1599,58 @@ Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](ge
 
 Was schon umgesetzt ist, steht in 10.1.
 
-1. **Laufend: Nutzung beobachten und trimmen** (7.27): welche Funktionen Kevin wirklich
-   nutzt, Rückfragen bei Schlupflöchern. Fehler aus dem Alltag als Fix auf `develop`.
-   Die Umbau-Etappe V1.3c14 ist fertig (10.1).
-2. **V1.4a Watch-App für die Sitzung** ist umgesetzt (10.1, design.md 17), Gerätetests
-   K44–K48 stehen aus. Dazwischen **V1.4a2 einfache Einkaufsliste** (7.23 E0, Kap. 9,
-   2026-11-28).
-3. **V1.4a3 Checkliste als Vorrat für Sitzungen** (7.13 C10) ist auf Handy und Uhr installiert (10.1, design.md 8.1),
-   die Gerätetests K56–K60 stehen aus.
-4. **Als Nächstes: V1.4b Abläufe** für Training (7.12) mit Schritten und Signalen auf Handy und Uhr,
-   dazu ein Vollbild zur Zeit mit *+1 wartet* (7.3) und Knöpfe je Art mit *Rest später*
-   (7.4). Bisher als V1.3c geplant; die Sitzung hat sich im Training bewährt (Skizze am
-   Ende von design.md). Dann die übrigen Punkte der Uhr (G7 Checklisten-Punkte, G8b Audio).
-   - Kandidat zum Vorziehen: Aufsteh-Wecker (7.22) als PoC mit Schritten – sinnvoll ab
-     V1.4 (Schritte auf der Uhr), eine Handy-only-Variante auch früher.
-   - Möglicher Kandidat: Geschäfts-Trigger für die Einkaufsliste (7.23 E2), braucht GPS
-     für fremde Orte (7.30); dazu Geschäftstyp pro Artikel und Abhaken auf der Uhr (E3).
-     Nicht festgelegt.
-   - Vorgezogen: **V1.4a4 Tagesziel** (7.37) ist gebaut (10.1, design.md 10.3), Installation und
-     Gerätetests auf dem S24 stehen aus (im Emulator bestanden: K61–K65).
-5. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
-   - Kandidat zum Vorziehen: **Schnellerinnerung** (7.35 SR1–SR6), klein und rein
-     lokal; die Cloud-KI (SR7) erst mit Backend-Etappe B5.
-6. **V2** (Kap. 4), vorher Testsession und Nutzung zählen (NT4); danach erst der
-   **Play-Store-Release** mit Backend für Backup und Sync, EU-Datenschutz (7.28 PS5).
-7. Weitere Anforderungen ergeben sich aus der Nutzung.
+**Fokus seit 2026-12-25** (Kap. 9): das Vorhandene besser machen, neue Funktionen nur, wenn
+sie direkt sehr helfen.
+
+1. **V1.4a4 Tagesziel** (7.37) ist gebaut und im Emulator bestanden. Es fehlen Kevins Go zur
+   Installation und K62, K63 auf dem S24.
+2. **UX-Etappe** (Version offen), vor allen neuen Funktionen:
+   - **Nutzung auswerten** (7.27 NT1): Welche Funktionen nutzt Kevin oft, selten, nie? Bei den
+     seltenen klären: nicht gebraucht oder zu umständlich? *Vorschlag:* dafür das Zählen (NT4)
+     vorziehen, das bisher erst vor V2 geplant war.
+   - **Die häufigsten Wege einfacher machen**, nach dem Ergebnis.
+   - **Checklisten** (7.13 C9), Entwurf nach Kevins Gedanken dazu.
+   - *Vorschlag, passt zum Kern „nie vergessen“:* ein Vollbild zur Zeit mit *+1 wartet* (7.3),
+     Auslassen bei Remindern mit nur einem Termin (Kap. 11), einheitliche Begriffe
+     ([glossar.md](glossar.md)).
+3. **Kandidaten danach**, je nur, wenn sie direkt sehr helfen; Reihenfolge offen:
+   - Abläufe für Training (7.12, V1.4b; Skizze am Ende von design.md), dazu *Rest später* (7.4)
+   - Schnellerinnerung, Rest: sofort anlegen mit *Rückgängig*, Zeitknöpfe (7.35 SR1, SR4, SR5)
+   - Einkaufsliste teilen (7.23 E4), auf der Uhr (E3), Geschäfts-Trigger (E2, braucht 7.30)
+   - Aufsteh-Wecker (7.22) als einfache Fassung mit Schritten
+   - Uhr: Checklisten-Punkte (G7), Audio-Nachweis (G8b)
+   - Teilen ausbauen (7.18, Backend B4), ältere Cloud-Fassung holen (R-4)
+4. **GPS für die Ortsprüfung** (7.30), wenn WLAN im Alltag nicht reicht.
+5. **V2** (Kap. 4), vorher Testsession; danach erst der **Play-Store-Release** mit Backend und
+   EU-Datenschutz (7.28 PS5), zusammen mit der Rückmeldung (7.36) und PS6.
 
 ## 11. Offene Fragen
 
 Offen, aber klein:
 - Zeigt die Uhr den Chronometer der gespiegelten Sitzungs-Benachrichtigung, oder nur die
   Startzeit (Gerätetest K28)?
-- Sommerzeit: Was passiert mit einer Uhrzeit zwischen 02:00 und 03:00 am
-  Umstellungstag, und mit einer Tagesgrenze nach Mitternacht?
-- Handy im Ankunftszeitraum aus und erst nach der spätesten Uhrzeit wieder an (7.29).
-- *Mehrmals täglich* (7.25 VS1): Gilt *Auslassen* für einen Termin oder den ganzen Tag?
-- Begriff „Pause“: Notaus, pausierter Reminder und Pause-Schritt im Ablauf (7.12)
-  heißen gleich; in der Oberfläche bei Gelegenheit unterscheiden.
+- **Auslassen bei Remindern mit nur einem Termin** (einmalig, *wenn ich zuhause bin*, Frist):
+  Heute endet damit der ganze Reminder, und der Bildschirm sagt nur „Zählt neutral, nicht als
+  verpasst.“ Das widerspricht dem Kern „nie vergessen“ und dem kleinsten Schaden (7.4).
+  *Vorschlag:* Dort heißt der Knopf *Verwerfen* und sagt vorher „kommt nicht wieder“;
+  daneben bleibt *Verschieben*.
+- **Begriff „Pause“** steht für fünf verschiedene Dinge. Vorschlag für eigene Wörter in
+  [glossar.md](glossar.md), noch nicht bestätigt.
 - Details (Oberfläche, Vorlagen, Vibrationsmuster, Standardwerte für Nachfrage-Intervall
   und Reaktionszeit) klären sich mit der Nutzung.
+
+**Bekannte Grenzen, bewusst nicht behandelt** (Kevin, 2026-12-25):
+- **Zeitumstellung:** ein Randfall. Für Uhrzeiten zwischen 02:00 und 03:00 und eine
+  Tagesgrenze nach Mitternacht sagt die App am Umstellungstag nichts zu. Was heute schon
+  geprüft wird (z. B. beim Tagesziel), bleibt.
+- **Handy aus:** Die App geht davon aus, dass das Handy immer an ist und höchstens neu
+  gestartet wird. War es im Ankunftszeitraum (7.29) länger aus, gibt es keine eigene Regel.
+  Verpasste Alarme holt sie nach dem Start weiter nach.
 
 Für später:
 - V2: Welche Home-Assistant-Lösung für Räume (Bermuda mit Bluetooth-Proxys oder
   ESPresense), wie viele Empfänger pro Wohnung, und wie schnell wird ein Raumwechsel
   der Uhr erkannt? Vorher kurzer Test mit 2–3 Empfängern.
-- V2: Welche Kennzahlen machen ein Bewegungsmuster "gleich genug"? Klärt sich erst
-  mit echten Messdaten (7.16).
-- V3: Wie oft und worüber synchronisieren (Nearby Connections vs. Heim-WLAN), und
-  welche Konfliktregel gilt bei gleichzeitigen Änderungen (7.18)?
-- V3: Wie wird die geteilte Einkaufsliste aus der Ferne abgeglichen – Home
-  Assistant oder eigenes Backend (7.23, E4)?
 - Play Store (7.28): Welche Berechtigungen lassen sich dort begründen (Vollbild-Alarm,
   exakte Alarme, Standort im Hintergrund, Foreground-Service), und welche Testphase
   verlangt Google vor dem ersten Release? Vor dem Start an den aktuellen Richtlinien
