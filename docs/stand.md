@@ -106,9 +106,13 @@ für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapsho
 
 **Gerätetests durch Claude** (geraetetest.md F, gebaut 2026-12-24): Test-App `geraetetest` und
 `tools/geraet.py`. Alle 19 Abläufe für den Emulator am 2026-12-25 grün auf dem Stand V1.4a3 mit
-der Kamera-Korrektur, Gegenprobe (Alarme pausiert) rot wie gewollt. **Offen:** Test-App auf Handy
-und Uhr installieren (Kevins Go), dort K45, K46 und K60 zum ersten Mal ausführen und klären, ob
-sich zwei Apps mit eigenem Paketnamen auf Handy und Uhr finden.
+der Kamera-Korrektur, Gegenprobe (Alarme pausiert) rot wie gewollt. Test-App am 2026-12-25 auf Handy
+und Uhr installiert (Kevins Go), beide finden sich. Dort bestanden: K27, K45 (Start, *Abbruch*,
+*Rückgängig*, *Fertig* von der Uhr), K46 (Nachfrage, *Noch dran*), K60 (Vorrat, Wechsel am Handy).
+**Offen, Fehler der Watch-App:** Beim Öffnen bleibt manchmal „Keine Verbindung zum Handy“ stehen,
+bis man sie neu startet (Kevin, 2026-12-25, auch in seiner App; mit der Test-App einmal gesehen,
+direkt nach dem Leeren). `WatchActivity.onResume` fragt nur einmal (`WearGraph.hello`, höchstens
+5 s) und versucht es nicht erneut, solange die App offen ist.
 
 ## Offen
 0. **Gerätetests zu V1.3c0–V1.3c11** (alle installiert, siehe oben): ein verpasster Termin

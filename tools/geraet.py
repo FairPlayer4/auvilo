@@ -7,6 +7,7 @@ Aufruf (Git Bash, aus dem Repo):
     python -I -X utf8 tools/geraet.py K57 K58          # Abläufe; ohne Nummern alle
     python -I -X utf8 tools/geraet.py --gegenprobe     # Alarme pausiert: K4 muss rot werden
     python -I -X utf8 tools/geraet.py stop
+    python -I -X utf8 tools/geraet.py --serial <Handy> --uhr <Uhr> installieren
     python -I -X utf8 tools/geraet.py --serial <Handy> K27                 # nur nach Kevins Go
     python -I -X utf8 tools/geraet.py --serial <Handy> --uhr <Uhr> K45 K60 # ebenso, Handy entsperrt
 
@@ -29,6 +30,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
@@ -39,6 +41,7 @@ PAKET = "com.avlreminder.test"
 KLASSEN = "com.avlreminder"
 AVD, PORT = "Pixel_API37", 5590  # nicht 5554/5580: Dort starten andere Sessions ihren Emulator
 APK = ROOT / "app/build/outputs/apk/geraetetest/app-geraetetest.apk"
+UHR_APK = ROOT / "wear/build/outputs/apk/geraetetest/wear-geraetetest.apk"
 PIN = "1234"  # nur im Emulator
 BEGINN = datetime(2026, 12, 28, 10, 0)  # ein Montag, weit weg von der Tagesgrenze
 RECHTE = ["POST_NOTIFICATIONS", "CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION"]
@@ -89,6 +92,7 @@ class Geraet:
         self.serial = serial
         self.pausiert = pausiert
         self.uhr: Geraet | None = None
+        self.funk = "_adb-tls-connect" in serial
         self.start = time.time()
         self.fehler: list[str] = []
         self.geprueft = 0
@@ -131,6 +135,7 @@ class Geraet:
             i, j = x.find("<?xml"), x.rfind("</hierarchy>")
             if i >= 0 and j > 0:
                 return [n.attrib for n in ET.fromstring(x[i:j + 12]).iter("node")]
+            time.sleep(4 if self.funk else 0.3)  # die Uhr ist über WLAN manchmal kurz weg
         raise Abbruch(f"Oberfläche nicht lesbar: {x.strip()[:100]}")
 
     @staticmethod
@@ -170,17 +175,18 @@ class Geraet:
         self.sag(f"tippe   {text}")
         time.sleep(pause)
 
-    def rolle_zu(self, text: str, schritte: int = 14):
+    def rolle_zu(self, text: str, schritte: int = 14, oben: bool = True):
         vorher = None
         for _ in range(schritte):
             b = self.baum()
             hoch = max(self.mitte(a)[1] for a in b) * 2
             t = self.finde(b, text)
             # Bis in die obere Hälfte, damit auch steht, was darunter kommt; am Ende der Liste reicht sichtbar.
-            if t and (self.mitte(t[0])[1] < hoch * 0.45 or self.texte(b) == vorher):
+            if t and (not oben or self.mitte(t[0])[1] < hoch * 0.45 or self.texte(b) == vorher):
                 return b
             vorher = self.texte(b)
-            self.sh("input swipe 540 1700 540 700 220")
+            x, y = self.mitte(b[0])  # Bildschirmmitte, Handy und Uhr sind verschieden groß
+            self.sh(f"input swipe {x} {y * 7 // 5} {x} {y * 3 // 5} 220")
             time.sleep(0.3)
         raise Abbruch(f"„{text}“ beim Rollen nicht gefunden")
 
@@ -339,11 +345,10 @@ def k5(g: Geraet):
     g.leer()
     g.tippe("Einstellungen")
     g.rolle_zu("DARSTELLUNG")
-    g.tippe("Dunkel", pause=1)
-    dunkel = g.helligkeit()
-    g.tippe("Hell", pause=1)
-    hell = g.helligkeit()
-    g.pruefe("wirkt sofort", dunkel < 60 < 180 < hell, (round(dunkel), round(hell)))
+    g.tippe("Dunkel")
+    g.pruefe("Dunkel wirkt sofort", g.bis(lambda: g.helligkeit() < 60, 5), round(g.helligkeit()))
+    g.tippe("Hell")
+    g.pruefe("Hell wirkt sofort", g.bis(lambda: g.helligkeit() > 180, 5), round(g.helligkeit()))
     _, um = g.neu("Test Farbe")
     g.sperren()
     g.klingelt(um)
@@ -669,7 +674,7 @@ def k59(g: Geraet):
     g.pruefe("nach dem neuen Punkt steht wieder ein Termin", g.bis(lambda: g.reminder(nr)["next"], 6))
 
 
-# Mit der Uhr: nur auf den echten Geräten, in echter Zeit. Bisher noch nicht gelaufen (2026-12-24).
+# Mit der Uhr: nur auf den echten Geräten, in echter Zeit.
 
 def an_der_uhr(g: Geraet, titel: str, **felder) -> tuple[Geraet, int]:
     """Leere Test-App auf beiden Geräten, ein klingelnder Reminder, die Watch-App offen."""
@@ -680,9 +685,12 @@ def an_der_uhr(g: Geraet, titel: str, **felder) -> tuple[Geraet, int]:
     u = g.uhr
     u.start = g.start
     g.leer()
-    u.sh(f"pm clear {PAKET}; pm grant {PAKET} android.permission.POST_NOTIFICATIONS; input keyevent 224; "
-         f"am start -W -n {PAKET}/{KLASSEN}.wear.WatchActivity >/dev/null")
-    g.pruefe("die Uhr hat das Handy", u.warte("Heute nichts mehr", 20))
+    u.sh(f"pm clear {PAKET}; pm grant {PAKET} android.permission.POST_NOTIFICATIONS; input keyevent 224")
+    for _ in range(4):  # gleich nach dem Leeren kennen die Play-Dienste das Handy oft noch nicht
+        u.sh(f"am force-stop {PAKET}; am start -W -n {PAKET}/{KLASSEN}.wear.WatchActivity >/dev/null")
+        if da := g.bis(lambda: g.finde(u.baum(), "Heute nichts mehr"), 9, 1):
+            break
+    g.pruefe("die Uhr hat das Handy", da)
     nr, um = g.neu(titel, **felder)
     g.klingelt(um, vollbild=False)
     u.sh(f"input keyevent 224; am start -n {PAKET}/{KLASSEN}.wear.WatchActivity >/dev/null")
@@ -694,10 +702,11 @@ def an_der_uhr(g: Geraet, titel: str, **felder) -> tuple[Geraet, int]:
 @ablauf("K45", "Uhr: starten, Abbruch, Rückgängig, Fertig", nur_emulator=False)
 def k45(g: Geraet):
     u, nr = an_der_uhr(g, "Test Uhr", **SITZUNG)
-    u.rolle_zu("Abbruch", 5)
+    u.rolle_zu("Abbruch", 5, oben=False)  # der Timer ändert die Texte ständig
     u.tippe("Abbruch")
     u.tippe("Rückgängig", sekunden=15)
     g.pruefe("Rückgängig lässt die Sitzung weiterlaufen", g.bis(lambda: g.termin(nr).get("state") == "RUNNING", 12))
+    u.rolle_zu("Fertig", 5, oben=False)
     u.tippe("Fertig", sekunden=15)
     g.pruefe("Fertig auf der Uhr erledigt am Handy", g.bis(lambda: (g.reminder(nr)["recent"] or [{}])[0].get("resolution") == "GOAL", 12))
     g.pruefe("diag.log nennt die Knöpfe der Uhr", any("watch action" in z and "DONE → Ok" in z for z in g.diag()))
@@ -778,12 +787,28 @@ def main() -> int:
         g.adb("emu", "kill")
         return 0
     if a.was == ["installieren"]:
-        print(g.adb("install", "-r", str(APK), t=120).strip())
+        for ziel in (g, g.uhr) if g.uhr else (g,):
+            apk = UHR_APK if "watch" in ziel.sh("getprop ro.build.characteristics") else APK
+            # Nur für den Hauptbenutzer, nicht in den Sicheren Ordner des S24.
+            if apk == APK:
+                print(apk.name, ziel.adb("install", "-r", "--user", "0", str(apk), t=240).strip())
+            else:  # erst als Datei, einmal: Beim direkten Installieren über WLAN brach die Verbindung ab
+                fern = "/data/local/tmp/auvilo-test.apk"
+                ziel.adb("push", str(apk), fern, t=240)
+                print(apk.name, ziel.sh(f"pm install -r --user 0 {fern}; rm {fern}", t=120).strip())
         return 0
     nummern = ["K4"] if a.gegenprobe else a.was or list(ABLAEUFE)
     unbekannt = [n for n in nummern if n not in ABLAEUFE]
     if unbekannt:
         sys.exit(f"unbekannt: {', '.join(unbekannt)}; siehe --list")
+    fertig = threading.Event()
+    if not g.emulator:
+        # Sonst sperrt sich das Handy. Shift (59) bewirkt nichts, zählt aber als Bedienung; die
+        # Wecktaste (224) verlängert die Displayzeit nicht.
+        def wach():
+            while not fertig.wait(8):
+                g.sh("input keyevent 59")
+        threading.Thread(target=wach, daemon=True).start()
     ergebnis = {}
     for nr in nummern:
         titel, nur, f = ABLAEUFE[nr]
@@ -802,6 +827,10 @@ def main() -> int:
             g.fehler.append("abgebrochen")
         stand = "ROT" if g.fehler else "grün" if g.geprueft else "ROT (nichts geprüft)"
         ergebnis[nr] = f"{stand}, {g.geprueft} Prüfungen, {time.time() - g.start:.0f} s" + (f": {'; '.join(g.fehler)}" if g.fehler else "")
+    fertig.set()
+    if not g.emulator:
+        for ziel in (g, g.uhr) if g.uhr else (g,):
+            ziel.sh(f"pm clear {PAKET}")  # sonst klingelt ein Test-Reminder alle 10 min weiter
     print("\n" + "\n".join(f"{nr:4} {e}" for nr, e in ergebnis.items()))
     rot = any("ROT" in e for e in ergebnis.values())
     if a.gegenprobe:

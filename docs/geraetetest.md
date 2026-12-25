@@ -136,6 +136,9 @@ python -I -X utf8 tools/geraet.py stop
   neben einem Gradle-Lauf: Der Rechner ist sonst überlastet, und Abläufe werden grundlos rot.
 - **Echte Geräte** (S24 und Uhr) nur für das, was sie brauchen: Uhr (K45, K46, K60), Darstellung
   von Samsung, echte Kamera. Nach Kevins Go für die Sitzung, Regeln in CLAUDE.md.
+- **Uhr aufs Ladegerät, Handy per USB und entsperrt:** Sonst trennt der Stromsparmodus der Uhr das
+  Debugging über WLAN mitten im Lauf (2026-12-25). Das Handy hält das Skript wach, am Ende leert es
+  die Test-App, damit nichts weiterklingelt.
 - **Kevins App** wird dabei nur gelesen: K1 bis K3 und K56 nach dem Update, Ankunft (K24 bis K26)
   aus dem Diagnose-Log des Alltags. Welchen Stand die Uhr zuletzt bekam, steht dort in
   `shared_prefs/watch.xml` (Base64, `WatchCodec`).
