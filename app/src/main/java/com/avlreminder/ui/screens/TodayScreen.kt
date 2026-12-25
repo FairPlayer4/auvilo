@@ -28,8 +28,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.avlreminder.core.model.ItemDone
+import com.avlreminder.core.model.Occurrence
+import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
+import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.rules.DayGoalAnswer
+import com.avlreminder.core.rules.DayGoalHint
 import com.avlreminder.core.rules.Lifecycle
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
@@ -91,14 +96,25 @@ fun TodayScreen(
     /** "Punkt teilen?" (C10h). */
     onSplit: (Reminder, itemId: Long) -> Unit = { _, _ -> },
     onKeepWhole: (Reminder, itemId: Long) -> Unit = { _, _ -> },
+    /** Day goals and where they stand (7.37); their open occurrences are shown only here. */
+    dayGoals: List<DayGoalToday> = emptyList(),
+    /** "Jetzt gemacht" without proof or checklist. */
+    onDoneNow: (Occurrence, done: () -> Unit) -> Unit = { _, done -> done() },
+    dayGoalHints: List<DayGoalHint> = emptyList(),
+    onDayGoalHint: (DayGoalHint, DayGoalAnswer, done: () -> Unit) -> Unit = { _, _, done -> done() },
 ) {
+    @Suppress("NAME_SHADOWING")
+    val today = today.copy(
+        dueNow = today.dueNow.filter { it.reminder.schedule !is Schedule.DayGoal },
+        laterToday = today.laterToday.filter { it.reminder.schedule !is Schedule.DayGoal },
+    )
+
     fun stock(e: Entry): StockView? = stocks.firstOrNull { it.first.id == e.reminder.id }?.second
 
-    fun progress(e: Entry): String {
-        val items = e.reminder.checklist
-        stock(e)?.let { return " · " + StockTexts.progress(it) }
-        return if (items.isEmpty()) "" else " · ${itemsDone[e.occurrence.id].orEmpty().size} von ${items.size}"
-    }
+    fun ticked(r: Reminder, o: Occurrence): String =
+        if (r.checklist.isEmpty()) "" else " · ${itemsDone[o.id].orEmpty().size} von ${r.checklist.size}"
+
+    fun progress(e: Entry): String = stock(e)?.let { " · " + StockTexts.progress(it) } ?: ticked(e.reminder, e.occurrence)
 
     /** "verschoben von 18:00 · " for one moved before it rang (7.32 VB6). */
     fun moved(e: Entry): String = e.occurrence.takeIf { !it.hasFired && it.postponeCount > 0 }
@@ -107,7 +123,7 @@ fun TodayScreen(
     val c = Avl.colors
     var discarding by remember { mutableStateOf<Entry?>(null) }
     var reopening by remember { mutableStateOf<Entry?>(null) }
-    val waiting = if (doNotDisturb) today.dueNow.count { !it.reminder.ignoreDnd } else 0
+    val waiting = if (doNotDisturb) today.dueNow.count { !it.reminder.ignoreDnd } + dayGoals.count { it.tight(now) && !it.reminder.ignoreDnd } else 0
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
         item {
             Column(Modifier.padding(top = 8.dp)) {
@@ -128,6 +144,7 @@ fun TodayScreen(
             }
         }
         items(hints, key = { "hint${it.reminder.id}" }) { SnoozeHintCard(it, onHint) }
+        items(dayGoalHints, key = { "dayHint${it.reminder.id}" }) { h -> DayGoalHintCard(h) { answer, done -> onDayGoalHint(h, answer, done) } }
         // A list without open points rests until new ones come (C10a); not while its last session runs.
         items(stocks.filter { (r, s) -> s.isEmpty && today.running.none { it.reminder.id == r.id } }, key = { "empty${it.first.id}" }) { (r, _) ->
             EmptyStockCard(r.title, { text, done -> onAddItem(r, text, done) }, Modifier.testTag("empty${r.id}"))
@@ -144,7 +161,7 @@ fun TodayScreen(
             }
         }
         if (today.dueNow.isEmpty() && today.laterToday.isEmpty() && today.resolved.isEmpty() && today.waiting.isEmpty() && today.overdue.isEmpty() &&
-            today.running.isEmpty()
+            today.running.isEmpty() && dayGoals.isEmpty()
         ) {
             item {
                 Text(
@@ -177,6 +194,22 @@ fun TodayScreen(
                     highlight = c.strict,
                     onClick = { onOpenDue(e) },
                 ) { StrictnessTag(e.reminder.strictness) }
+            }
+        }
+        if (dayGoals.isNotEmpty()) {
+            item { SectionTitle("Tagesziel") }
+            items(dayGoals, key = { "day" + it.reminder.id }) { e ->
+                DayGoalCard(
+                    e, progress = e.open?.let { ticked(e.reminder, it) }?.takeIf { it.isNotEmpty() }?.let { " · Liste" + it.removePrefix(" ·") }.orEmpty(), now = now,
+                    onDone = { done -> e.open?.let { onDoneNow(it, done) } ?: done() },
+                    onMore = {
+                        e.open?.let { o ->
+                            val entry = Entry(e.reminder, o)
+                            if (o.state == OccurrenceState.PLANNED) onCompleteEarly(entry) else onOpenDue(entry)
+                        }
+                    },
+                    onEdit = { onEdit(e.reminder) },
+                )
             }
         }
         if (today.overdue.isNotEmpty()) {

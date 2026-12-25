@@ -27,8 +27,10 @@ import com.avlreminder.core.model.ProofSpec
 import com.avlreminder.data.ScheduleType
 import com.avlreminder.data.TemplateEntity
 import com.avlreminder.data.toBits
+import com.avlreminder.data.toColumns
 import com.avlreminder.data.toDays
 import com.avlreminder.data.toMinutes
+import com.avlreminder.data.toSchedule
 import com.avlreminder.data.toTime
 import com.avlreminder.ui.AvlIcons
 import com.avlreminder.ui.EntryCard
@@ -66,6 +68,7 @@ fun ReminderForm.toTemplate(name: String, now: Instant) = TemplateEntity(
     ignoreDnd = ignoreDnd,
     snoozeMinutes = snoozeMinutes.joinToString(","),
     moreTimes = if (timesPossible) moreTimes.takeIf { it.isNotEmpty() }?.joinToString(",") { it.toMinutes().toString() } else null,
+    dayGoal = dayGoal.takeIf { isDayGoal }?.toColumns(),
 )
 
 /** A new form with the template's settings; date and the rest stay as they are. */
@@ -81,6 +84,7 @@ fun ReminderForm.withTemplate(t: TemplateEntity): ReminderForm {
         windowFrom = if (kind == ScheduleKind.DEADLINE && time != null) time else windowFrom,
         windowUntil = t.windowUntilMinutes?.toTime() ?: windowUntil,
         remindEvery = t.remindEveryMinutes ?: remindEvery,
+        dayGoal = t.dayGoal?.toSchedule() ?: dayGoal,
         days = t.weekdays.toDays().ifEmpty { days },
         intervalDays = t.intervalDays ?: intervalDays,
         minimum = t.minimum.orEmpty(),
@@ -120,7 +124,8 @@ fun templateSummary(t: TemplateEntity): String = listOf(
         ScheduleType.AFTER_DONE -> "alle ${t.intervalDays} Tage"
         ScheduleType.ON_ARRIVAL -> "wenn ich zuhause bin"
         ScheduleType.DEADLINE -> "Frist"
-    } + (t.timeMinutes?.takeIf { t.scheduleType != ScheduleType.ON_ARRIVAL }?.let { " ${Format.time(it.toTime())}" } ?: "") +
+        ScheduleType.DAY_GOAL -> t.dayGoal?.let { Format.schedule(it.toSchedule()) } ?: "Tagesziel"
+    } + (t.timeMinutes?.takeIf { t.scheduleType != ScheduleType.ON_ARRIVAL && t.scheduleType != ScheduleType.DAY_GOAL }?.let { " ${Format.time(it.toTime())}" } ?: "") +
         t.moreTimes.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull()?.toTime() }.joinToString("") { ", ${Format.time(it)}" },
     Format.strictness(t.strictness),
 ).joinToString(" · ")

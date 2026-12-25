@@ -36,6 +36,8 @@ data class ReminderStats(
     val total: Counts,
     /** null for one-off reminders. */
     val streak: Streak?,
+    /** The days of this week, only with a day goal (7.37 F1). */
+    val days: List<GoalDay>? = null,
 )
 
 object Stats {
@@ -51,6 +53,7 @@ object Stats {
             year = since(today.withDayOfYear(1)),
             total = counts(own),
             streak = streak(reminder, own, now, zone),
+            days = if (reminder.schedule is Schedule.DayGoal) DayGoals.days(own, now, zone).filter { it.date in Weeks.start(today)..today } else null,
         )
     }
 
@@ -74,6 +77,17 @@ object Stats {
         val goal = reminder.weeklyGoal
         return when {
             goal != null -> weekStreak(reminder, resolved, now, zone)
+            // Per day too, with its own minimum; "Heute nicht mehr" keeps the series (7.37 F1, F3).
+            reminder.schedule is Schedule.DayGoal ->
+                run(StreakUnit.DAYS, DayGoals.days(resolved, now, zone).mapNotNull { day ->
+                    val outcome = when (day.result) {
+                        null -> return@mapNotNull null
+                        DayResult.GOAL, DayResult.MINIMUM -> Outcome.COUNT
+                        DayResult.MISSED -> Outcome.MISS
+                        DayResult.SKIPPED, DayResult.NEUTRAL -> Outcome.KEEP
+                    }
+                    Step(outcome, Weeks.start(day.date))
+                })
             // Per day: one time done is enough, a day only misses if nothing counted (VS1).
             reminder.schedule is Schedule.Daily || reminder.schedule is Schedule.Weekdays ->
                 run(StreakUnit.DAYS, resolved.groupBy { it.dueAt.atZone(zone).toLocalDate() }.toSortedMap().map { (day, list) ->

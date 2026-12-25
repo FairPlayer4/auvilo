@@ -106,17 +106,17 @@ class StockGlueTest {
             // Tapping another point takes that one instead of the suggested first.
             tap("pick$b")
             tap("start")
-            compose.waitUntil(5_000) { stored(o).isRunning }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); stored(o).isRunning }
             assertEquals(listOf(b), stored(o).picked)
             tap("focus$c")
-            compose.waitUntil(5_000) { work(o).lastOrNull()?.itemId == c }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); work(o).lastOrNull()?.itemId == c }
             // "Fertig" only from the goal duration on (C10i).
             assertFalse(shown("sessionDone"))
             // The screen shows the new point, and its button is free again.
             compose.waitUntil(5_000) { !shown("focus$c") && enabled("itemDone") }
             tap("itemDone")
-            compose.waitUntil(5_000) { runBlocking { repo.itemsDone(o) }.map { it.itemId } == listOf(c) }
-            compose.waitUntil(5_000) { work(o).last().let { it.itemId == b && it.endedAt == null } }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); runBlocking { repo.itemsDone(o) }.map { it.itemId } == listOf(c) }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); work(o).last().let { it.itemId == b && it.endedAt == null } }
 
             tap("abort")
             waitFor("abortConfirm")
@@ -131,7 +131,7 @@ class StockGlueTest {
             scenario.recreate()
             waitFor("noteStep")
             tap("noteSave")
-            compose.waitUntil(5_000) { work(o).any { it.note != null } }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); work(o).any { it.note != null } }
             assertEquals(listOf(b to "weiter bei Kapitel 2"), work(o).filter { it.note != null }.map { it.itemId to it.note })
             compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); finishing(scenario) }
         }
@@ -146,7 +146,7 @@ class StockGlueTest {
                 waitFor("tick$item")
                 compose.waitUntil(5_000) { enabled("tick$item") }
                 tap("tick$item")
-                compose.waitUntil(5_000) { runBlocking { repo.itemsDone(o) }.any { it.itemId == item } }
+                compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); runBlocking { repo.itemsDone(o) }.any { it.itemId == item } }
             }
             assertEquals(Resolution.SKIPPED, stored(o).resolution)
             compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); finishing(scenario) }
@@ -160,7 +160,7 @@ class StockGlueTest {
             tap("pick${items[1]}")
             tap("pick${items[2]}")
             tap("startLater30")
-            compose.waitUntil(5_000) { stored(o).startPromised }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); stored(o).startPromised }
         }
         val after = stored(o)
         assertEquals(OccurrenceState.PLANNED, after.state)
@@ -178,7 +178,7 @@ class StockGlueTest {
         assertEquals(listOf("Ich starte jetzt", "In 30 min", "In 60 min"), n.actions.map { it.title.toString() })
         assertEquals("Vorschlag: A", n.extras.getString(Notification.EXTRA_TEXT))
 
-        val before = TestClock.now()
+        val before = Instant.ofEpochMilli(TestClock.now().toEpochMilli()) // Room keeps milliseconds; else it is 29 min now and then
         n.actions[1].actionIntent.send()
         compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); stored(o).startPromised }
         graph.settle()
@@ -197,7 +197,9 @@ class StockGlueTest {
         val alarm = AlarmInfo(1, "Doku", "Vorschlag: A", quickDone = false, snooze = listOf(10), canStart = true, startLater = listOf(30, 60))
         val training = alarm.copy(quickDone = true)
         val early = AlarmInfo(1, "Doku", null, quickDone = true, session = SessionCheck(start, final = false, minimum = true, suggestion = SessionAnswer.STILL_ON, done = false))
-        for (info in listOf(alarm, training, early)) assertEquals(info, AlarmInfo.of(info.toBundle()))
+        // With "Fertig" too: false is also what a missing field reads as.
+        val ready = early.copy(session = early.session!!.copy(done = true))
+        for (info in listOf(alarm, training, early, ready)) assertEquals(info, AlarmInfo.of(info.toBundle()))
 
         val later = listOf(Button.Start, Button.StartLater(30), Button.StartLater(60))
         assertEquals(later, Notifications.buttons(alarm).phone)

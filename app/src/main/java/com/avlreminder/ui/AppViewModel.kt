@@ -27,6 +27,8 @@ import com.avlreminder.core.rules.SkipReasons
 import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.system.Diag
 import com.avlreminder.core.rules.Shared
+import com.avlreminder.core.rules.DayGoalAnswer
+import com.avlreminder.core.rules.DayGoalHint
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.Stock
 import com.avlreminder.core.rules.StockView
@@ -243,9 +245,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save(reminder: Reminder, prep: List<PrepAnswer>, onResult: (SaveResult) -> Unit) {
         viewModelScope.launch {
-            // The form offers no stock for a shared list (F6); this holds when it was shared meanwhile.
-            val sharedStock = reminder.isStock && graph.shares.view.first().byReminder[reminder.id]?.active == true
-            onResult(if (sharedStock) SaveResult.Invalid(listOf(Shared.STOCK)) else graph.withEngine { it.save(reminder, prep) })
+            // The form offers no stock and no day goal for a shared one (F6); this holds when it was shared meanwhile.
+            val problem = Shared.notWhileShared(reminder)?.takeIf { graph.shares.view.first().byReminder[reminder.id]?.active == true }
+            onResult(if (problem != null) SaveResult.Invalid(listOf(problem)) else graph.withEngine { it.save(reminder, prep) })
         }
     }
 
@@ -343,6 +345,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = graph.withEngine { it.answerSnoozeHint(reminderId, choice) }
             // Rejected (e.g. "Überwindung" without the "Startklar" answers): say why (Review-Lauf 1).
             if (result is SaveResult.Invalid) rejected(result.problems)
+        }
+    }
+
+    /** Day goals often not reached lately (7.37 F4); a day also ends without a change, hence [ticks]. */
+    val dayGoalHints: StateFlow<List<DayGoalHint>> = state(
+        emptyList(),
+        combine(repo.observeReminders(), resolved, ticks) { _, _, _ -> graph.withEngine { it.dayGoalHints() } },
+    )
+
+    fun answerDayGoal(reminderId: Long, answer: DayGoalAnswer, onDone: () -> Unit) {
+        viewModelScope.launch {
+            val result = graph.withEngine { it.answerDayGoal(reminderId, answer) }
+            if (result is SaveResult.Invalid) rejected(result.problems)
+            onDone()
+        }
+    }
+
+    /** "Jetzt gemacht" of a day goal, also before it is due (7.37 TZ6). */
+    fun doneNow(occurrenceId: Long, onDone: () -> Unit) {
+        viewModelScope.launch {
+            val result = graph.withEngine { it.act(occurrenceId, Action.Complete(minimumOnly = false)) }
+            Diag.log("today done now occ=$occurrenceId → ${result::class.simpleName}")
+            if (result is TransitionResult.Rejected) rejected(listOf(result.reason))
+            onDone()
         }
     }
 

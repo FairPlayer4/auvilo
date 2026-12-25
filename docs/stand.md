@@ -1,6 +1,6 @@
 # Stand und nächste Schritte
 
-Stand: 2026-12-24. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
+Stand: 2026-12-25. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
@@ -133,7 +133,7 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
    „app start“ kommt und die erste Prüfung eines Zeitraums pünktlich ist (`late=`).
 2. **V1.4a Watch-App** umgesetzt (design.md 17), installiert am 2026-11-21; Gerätetests K44–K48.
    Dazwischen V1.4a2 Einkaufsliste (7.23 E0, gebaut). Als Nächstes V1.4b Abläufe (7.12, bisher
-   V1.3c; die Sitzung hat sich im Training bewährt); V1.4a3 davor ist gebaut.
+   V1.3c; die Sitzung hat sich im Training bewährt); V1.4a3 und V1.4a4 (Punkt 11) davor sind gebaut.
    Offen aus V1.3c: Vorlagen mit Sitzung.
 3. **Nutzung beobachten und trimmen** (7.27): Reminder werden manchmal zu streng angelegt
    und mehrfach um 10 min geschoben; Cheats bekommen später Rückfragen. Zählen erst vor V2
@@ -160,12 +160,14 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
     aktive Wahl, Vorschau, ehrlicher Hinweis (nicht Ende-zu-Ende, teilweise von KI
     ausgewertet), später verschlüsselt. Nur festgehalten; Stufe 1 (Vorschläge per E-Mail
     mit Vorschau) geht ohne Backend ([rueckmeldung-entwurf.md](rueckmeldung-entwurf.md)).
-11. **Tagesziel** (Anf. 7.37, 2026-12-24): mindestens X Mal am Tag mit Mindestabstand und
-    Ruhephasen. Entwurf in design.md, Fragen F1–F5 offen; Vorschlag: als V1.4a4 vor V1.4b.
-12. **Absturz beim Foto-Nachweis behoben** (2026-12-25, noch nicht installiert): Wer auslöste,
+11. **V1.4a4 Tagesziel** (Anf. 7.37, design.md 10.3), gebaut am 2026-12-25 auf `develop`, noch
+    nicht installiert (`versionCode` 40): mindestens X Mal am Tag mit Mindestabstand und Ruhephasen.
+    Migration auf Schema 17, nur neue Spalten. An der Watch-App ändert sich nichts, sie bekommt nur
+    dieselbe Version. Nach Kevins Go installieren, dann Gerätetests K61–K64.
+12. **Absturz beim Foto-Nachweis behoben** (2026-12-25, installiert mit `f53726e`): Wer auslöste,
     bevor die Kamera bereit war, beendete die App mitten im Alarm. Betrifft alle Versionen bis
     V1.4a3; gefunden und nachgeprüft im Emulator, auf dem Handy nicht nachgestellt. Jetzt
-    wartet der Auslöser auf die Kamera (design.md 12). Mit der nächsten Version K42 am Gerät.
+    wartet der Auslöser auf die Kamera (design.md 12). Offen: K42 mit der echten Kamera.
 
 ## Beobachtungen aus der echten Nutzung
 - 2026-11-28, Kevin: „Sitzung hat gut funktioniert“ (Watch-App V1.4a im Alltag).

@@ -72,7 +72,7 @@ class AlarmActivityTest {
             // The screen loads the alarm from the engine first.
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Erledigt").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Erledigt").performClick()
-            compose.waitUntil(5_000) { quietUntil() != null }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); quietUntil() != null }
             // The proof window: ten minutes quiet.
             assertTrue("${quietUntil()}", quietUntil()!! > TestClock.now().plus(Duration.ofMinutes(5)))
 
@@ -103,7 +103,7 @@ class AlarmActivityTest {
         ActivityScenario.launch<AlarmActivity>(AlarmActivity.intent(context, first)).use { scenario ->
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Erledigt").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Erledigt").performClick()
-            compose.waitUntil(5_000) { quietUntil() != null }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); quietUntil() != null }
 
             scenario.onActivity { it.switchTo(AlarmActivity.intent(context, second)) }
             graph.settle()

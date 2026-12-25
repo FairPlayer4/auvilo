@@ -118,6 +118,7 @@ object Shared {
         reminder.prepFor != null -> "Aufgaben zur Vorbereitung lassen sich nicht teilen."
         // Ticks are compared per termin; those of a stock stay for good (F6).
         reminder.isStock -> STOCK
+        reminder.schedule is Schedule.DayGoal -> DAY_GOAL
         !reminder.active -> "Pausierte Reminder lassen sich nicht teilen."
         !hasOpen -> "Dieser Reminder hat keinen Termin mehr."
         else -> null
@@ -125,6 +126,16 @@ object Shared {
 
     /** A stock is not shared yet, and a shared reminder cannot become one (F6, 2026-12-24). */
     const val STOCK = "Checklisten als Vorrat lassen sich noch nicht teilen."
+
+    /** Two phones would count on their own (7.37 F5, 2026-12-25). */
+    const val DAY_GOAL = "Reminder mit Tagesziel lassen sich noch nicht teilen."
+
+    /** What a reminder that is shared already cannot become; null if [reminder] is fine. */
+    fun notWhileShared(reminder: Reminder): String? = when {
+        reminder.isStock -> STOCK
+        reminder.schedule is Schedule.DayGoal -> DAY_GOAL
+        else -> null
+    }
 
     /** The point's id for the other phone; a new one has none yet and gets it before it is sent. */
     fun idOf(item: ChecklistItem): String = item.sharedId ?: "neu-${item.id}"

@@ -50,6 +50,8 @@ import com.avlreminder.core.model.severalADay
 import com.avlreminder.core.usecases.AlarmView
 import com.avlreminder.core.usecases.PostponeTarget
 import com.avlreminder.core.usecases.Digests
+import com.avlreminder.core.rules.DayPlan
+import com.avlreminder.core.rules.DayStatus
 import com.avlreminder.core.rules.Evidence
 import com.avlreminder.core.rules.Prep
 import com.avlreminder.core.rules.ProofCheck
@@ -116,6 +118,8 @@ fun AlarmContent(
     var view by remember { mutableStateOf(View.MAIN) }
     var suggesting by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(false) }
+    /** What to do once "trotzdem zählen?" of a day goal is answered. */
+    var tooSoon by remember { mutableStateOf<(() -> Unit)?>(null) }
     var minimumOnly by remember { mutableStateOf(false) }
     /** The checklist item the proof is for; null = the whole reminder. */
     var proofItem by remember { mutableStateOf<ChecklistItem?>(null) }
@@ -134,7 +138,12 @@ fun AlarmContent(
     // Taken back after a completion with proof: that proof counts again (Anf. 7.31).
     val askProof = r.proof.needsEvidence && !ui.proofCarried
 
-    fun complete(minimum: Boolean) {
+    /** Before the gap of a day goal is over it asks first (7.37 TZ6). */
+    fun unlessTooSoon(go: () -> Unit) {
+        if (ui.day?.tooSoon(now) != null) tooSoon = go else go()
+    }
+
+    fun complete(minimum: Boolean) = unlessTooSoon {
         minimumOnly = minimum
         proofItem = null
         if (askProof) {
@@ -145,7 +154,7 @@ fun AlarmContent(
         }
     }
 
-    fun check(item: ChecklistItem) {
+    fun check(item: ChecklistItem) = unlessTooSoon {
         if (askProof) {
             proofItem = item
             if (!ui.early) onStartProof()
@@ -160,6 +169,9 @@ fun AlarmContent(
             asked = true
             onAnswerAsk(text, plan)
         }
+    }
+    tooSoon?.let { go ->
+        ui.day?.tooSoon(now)?.let { ago -> TooSoonDialog(ago, onYes = { tooSoon = null; go() }, onDismiss = { tooSoon = null }) }
     }
     if (suggesting) {
         SuggestionDialog(onSave = { text, important -> onSuggest(text, important); suggesting = false }, onDismiss = { suggesting = false })
@@ -186,6 +198,7 @@ fun AlarmContent(
                     Spacer(Modifier.height(20.dp))
                     PrepCards(ui.prep)
                     if (ui.blockers.isNotEmpty()) InfoCard("Noch offen", ui.blockers.joinToString("\n") { it.text })
+                    ui.day?.let { InfoCard("Heute", Digests.day(DayStatus(it, ended = false, next = ui.occurrence.currentAt), now)) }
                     ui.week?.let { InfoCard("Diese Woche", Digests.week(it)) }
                     r.goal?.let { InfoCard("Ziel", it) }
                     r.minimum?.let { min ->
@@ -220,14 +233,14 @@ fun AlarmContent(
                         }
                         ui.nextTime?.let { at ->
                             val rest = r.checklist.count { it.id !in ui.done } - 1
-                            val text = if (rest > 0) "Danach: Rest um ${Format.moment(at, zone, now.atZone(zone).toLocalDate())}" else "Danach ist die Liste durch"
+                            val text = if (rest > 0 && ui.day != null) "Danach: Rest beim nächsten Mal" else if (rest > 0) "Danach: Rest um ${Format.moment(at, zone, now.atZone(zone).toLocalDate())}" else "Danach ist die Liste durch"
                             Text(text, Modifier.padding(top = 6.dp), color = c.muted, fontSize = 14.sp)
                         }
                         OutlinedButton(onClick = { complete(false) }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("allDone")) {
                             Text("Alles auf einmal erledigt")
                         }
                     } else {
-                        Button(onClick = { complete(false) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                        Button(onClick = { complete(false) }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("complete")) {
                             Text(if (checklist) "Alles erledigt" else "Erledigt", fontSize = 18.sp)
                         }
                     }
@@ -265,7 +278,10 @@ fun AlarmContent(
                         if (ui.snooze.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ui.snooze.forEach { minutes ->
-                                    OutlinedButton(onClick = { onSnooze(minutes) }, modifier = Modifier.weight(1f)) { Text("Später\n+$minutes min") }
+                                    OutlinedButton(onClick = { onSnooze(minutes) }, modifier = Modifier.weight(1f)) {
+                                        val costs = ui.day?.let { d -> ui.snoozeLeaves(minutes, now)?.let { "\n" + DayGoalTexts.possible(d, it) } }
+                                        Text("Später\n+$minutes min" + costs.orEmpty())
+                                    }
                                 }
                             }
                         }
@@ -273,11 +289,14 @@ fun AlarmContent(
                     // Also in advance, "heute später" (Anf. 7.32 VB1): no snoozing, nothing rings yet.
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { view = View.POSTPONE }, enabled = ui.canPostpone, modifier = Modifier.weight(1f).testTag("postpone"),
+                            onClick = { view = View.POSTPONE }, enabled = ui.canPostpone || ui.day != null, modifier = Modifier.weight(1f).testTag("postpone"),
                         ) {
-                            Text("Verschieben\n" + PostponeText.button(ui, zone))
+                            Text(if (ui.day != null) "Schieben\noder auslassen" else "Verschieben\n" + PostponeText.button(ui, zone))
                         }
-                        OutlinedButton(onClick = { view = View.SKIP }, modifier = Modifier.weight(1f).testTag("skip")) { Text("Auslassen\nmit Grund") }
+                        // A single time of a day goal is left out by shifting; this ends its day (7.37 F3).
+                        OutlinedButton(
+                            onClick = { view = View.SKIP }, enabled = ui.day == null || ui.canEndDay(now), modifier = Modifier.weight(1f).testTag("skip"),
+                        ) { Text(if (ui.day != null) "Heute nicht\nmehr" else "Auslassen\nmit Grund") }
                     }
                     // Unobtrusive at the very end, so it does not distract from reacting (Anf. 7.24, VV1).
                     TextButton(onClick = { suggesting = true }, Modifier.padding(top = 24.dp).testTag("suggest")) {
@@ -303,8 +322,11 @@ fun AlarmContent(
                     },
                     devices = devices,
                 )
-                view == View.POSTPONE -> PostponeStep(ui, now, zone, onPostpone, onBack = { view = View.MAIN })
-                else -> SkipStep(onSkip, onBack = { view = View.MAIN })
+                view == View.POSTPONE -> when (val day = ui.day) {
+                    null -> PostponeStep(ui, now, zone, onPostpone, onBack = { view = View.MAIN })
+                    else -> ShiftStep(ui, day, now, onPostpone, onBack = { view = View.MAIN })
+                }
+                else -> SkipStep(ui.day, onSkip, onBack = { view = View.MAIN })
             }
         }
     }
@@ -378,7 +400,7 @@ private fun InfoCard(label: String, value: String) {
 }
 
 @Composable
-private fun StepHeader(title: String, subtitle: String) {
+internal fun StepHeader(title: String, subtitle: String) {
     val c = Avl.colors
     Text(title, color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
     Text(subtitle, Modifier.padding(top = 4.dp, bottom = 16.dp), color = c.muted, fontSize = 14.sp)
@@ -473,7 +495,12 @@ internal object PostponeText {
         PostponeTarget.Kind.IN_AN_HOUR -> "In 1 Stunde"
         PostponeTarget.Kind.EVENING -> "Heute Abend"
         PostponeTarget.Kind.TOMORROW -> "Morgen"
+        PostponeTarget.Kind.SKIP_ONE -> "Dieses Mal auslassen"
+        PostponeTarget.Kind.TIME -> "Uhrzeit"
     }
+
+    /** As [period], but "pro Termin" is per day for a day goal (7.37 F2). */
+    fun dayPeriod(p: PostponePeriod): String = if (p == PostponePeriod.OCCURRENCE) " heute" else period(p)
 
     /** After the title in the step: " · noch 2× diese Woche", " · letzte Verschiebung". */
     fun step(ui: AlarmView): String = ui.postponesLeft
@@ -559,13 +586,21 @@ private fun ConfirmEarlyPostpone(at: Instant?, zone: ZoneId, today: java.time.Lo
 }
 
 @Composable
-private fun SkipStep(onSkip: (String) -> Unit, onBack: () -> Unit) {
+private fun SkipStep(day: DayPlan?, onSkip: (String) -> Unit, onBack: () -> Unit) {
     val c = Avl.colors
     var reason by remember { mutableStateOf("") }
-    StepHeader("Auslassen", "Zählt neutral, nicht als verpasst.")
+    val name = if (day == null) "Auslassen" else "Heute nicht mehr"
+    StepHeader(
+        name,
+        when {
+            day == null -> "Zählt neutral, nicht als verpasst."
+            day.done >= day.goal.target.success -> "Das Minimum ist geschafft, der Tag zählt."
+            else -> "Der Tag zählt nicht als geschafft, die Serie hält aber."
+        },
+    )
     OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), label = { Text("Grund") }, keyboardOptions = TextKeyboard)
-    Button(onClick = { onSkip(reason.trim()) }, enabled = reason.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Text("Auslassen")
+    Button(onClick = { onSkip(reason.trim()) }, enabled = reason.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("skipOk")) {
+        Text(name)
     }
     TextButton(onClick = onBack, Modifier.padding(top = 8.dp)) { Text("Abbrechen", color = c.muted) }
 }

@@ -221,6 +221,18 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
     }
 }
 
+/** 16 → 17 (V1.4a4): the day goal at reminders and templates, its day at the occurrence (7.37); only new, empty columns. */
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        for (table in listOf("reminder", "template")) {
+            for (column in listOf("dayCount", "dayMinimum", "dayGapMinutes", "dayWarnMinutes")) db.execSQL("ALTER TABLE `$table` ADD COLUMN `$column` INTEGER")
+            for (column in listOf("dayWindows", "dayWeekend")) db.execSQL("ALTER TABLE `$table` ADD COLUMN `$column` TEXT")
+        }
+        db.execSQL("ALTER TABLE `occurrence` ADD COLUMN `dayCount` INTEGER")
+        db.execSQL("ALTER TABLE `occurrence` ADD COLUMN `dayMinimum` INTEGER")
+    }
+}
+
 /** The new tables of version 6, as Room generates them (see schemas/…/6.json). */
 private val CREATE_6 = listOf(
     "CREATE TABLE IF NOT EXISTS `blocker` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `reminderId` INTEGER NOT NULL, " +

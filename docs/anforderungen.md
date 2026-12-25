@@ -131,7 +131,7 @@ Die Einordnung ist vorläufig.
   Zeiten, in denen sie erledigt werden kann; Erinnerungsintervall pro Reminder
   (z. B. stündlich) **[V1]**
 - T1e **Tagesziel**: mindestens X Mal am Tag mit Mindestabstand und Ruhephasen (7.37)
-  [Version offen]
+  **[V1.4a4]**
 - T2 **Ort**: Betreten/Verlassen eines Geofence, z. B. "Ankunft zuhause".
   Verzögerung von einigen Minuten ist akzeptabel. **[V1]**
   - **Ankunft bestätigen** **[V1.1]**: Der Geofence ist eher grob (Spike: Radius
@@ -1552,7 +1552,7 @@ späten Erledigung nicht nach, und ein Termin ist verpasst, sobald der nächste 
   jeder Tag beginnt bei 0 (F4).
 - TZ12 **Erste Fassung ohne** Sitzung, Vorrat und Teilen, auch ohne Ankunft, Vorab-Reminder und
   Wochenziel (F5).
-- F1–F5 hat Kevin am 2026-12-25 bestätigt; Technik in [design.md](design.md).
+- F1–F5 hat Kevin am 2026-12-25 bestätigt; Technik in [design.md](design.md) 10.3.
 
 ## 8. Zielplattform und Technik
 
@@ -1775,6 +1775,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.4a2 | 2026-11-28 | Einfache Einkaufsliste: Tab *Einkauf*, abhaken statt löschen, kein Artikel doppelt (7.23 E0, design.md 11.7); Schema 12. Dazu: Der Vergleich vor dem Wiederherstellen zählt auch die WLANs der Orte (`place_wifi`, fehlte seit Schema 9) |
 | V1.4a2-teilen1 | 2026-12-23 | Teilen mit einer zweiten Person: Kontakte per QR, Einladung, geteilter Reminder mit Erledigen für beide (Backend B3d und B3e, design.md 18); Schema 13 bis 15 |
 | V1.4a3 | 2026-12-24 | Checkliste als Vorrat für Sitzungen (7.13 C10): Auswahl beim Start, Zeit und Notiz je Punkt, Fortschritt, „Punkt teilen?“; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung (design.md 8.1, 3.1); Schema 16 |
+| V1.4a4 | – | Tagesziel (7.37): mindestens X Mal am Tag mit Mindestabstand und Ruhephasen, Alarm erst, wenn es knapp wird, Schieben mit Angabe der Kosten, *Heute nicht mehr*, *Jetzt gemacht*, Karte „Passt das Ziel noch?“ (design.md 10.3); Schema 17 |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
@@ -1799,8 +1800,8 @@ Was schon umgesetzt ist, steht in 10.1.
    - Möglicher Kandidat: Geschäfts-Trigger für die Einkaufsliste (7.23 E2), braucht GPS
      für fremde Orte (7.30); dazu Geschäftstyp pro Artikel und Abhaken auf der Uhr (E3).
      Nicht festgelegt.
-   - Vorschlag zum Vorziehen: **Tagesziel** (7.37) als V1.4a4, Entwurf in design.md,
-     unabhängig von V1.4b. Vorher V1.4a3 installieren und testen.
+   - Vorgezogen: **V1.4a4 Tagesziel** (7.37) ist gebaut (10.1, design.md 10.3), Installation und
+     Gerätetests K61–K64 stehen aus.
 5. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
    - Kandidat zum Vorziehen: **Schnellerinnerung** (7.35 SR1–SR6), klein und rein
      lokal; die Cloud-KI (SR7) erst mit Backend-Etappe B5.

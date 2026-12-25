@@ -15,6 +15,7 @@ import com.avlreminder.core.ports.AlarmKind
 import com.avlreminder.core.ports.PlaceResult
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.ArrivalWindow
+import com.avlreminder.core.rules.DayGoals
 import com.avlreminder.core.rules.Deadlines
 import com.avlreminder.core.rules.Escalation
 import com.avlreminder.core.rules.Lifecycle
@@ -219,6 +220,14 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
             createNext(reminder)?.let { plan(reminder, it) }
             return
         }
+        if (schedule is Schedule.DayGoal) {
+            // The window ended, the day did not: quiet until the next one (7.37). At most one is missed per day.
+            val today = views.dayPlan(reminder, occurrence)!!
+            today.allowedFrom(maxOf(today.allowedFrom(now()) ?: today.end, now().plus(ReminderEngine.GRACE)))?.let { next ->
+                plan(reminder, apply(reminder, occurrence, Action.CloseWindow(next)))
+                return
+            }
+        }
         val day = missedAt.atZone(zone).toLocalDate()
         // Several a day: the next time takes over, the rest is not carried to tomorrow (VS1).
         // Nor of a stock: its points are not of this day (7.13 C10a).
@@ -255,14 +264,15 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
         }
         val now = now()
         val missedAt = views.missedAt(reminder, occurrence)
+        val goalDay = views.dayPlan(reminder, occurrence)
         val settings = c.settings()
         val at = if (occurrence.state == OccurrenceState.PLANNED && occurrence.awaitsArrival) {
             missedAt
         } else if (occurrence.state == OccurrenceState.PLANNED) {
             occurrence.currentAt
         } else if (views.strictness(reminder, occurrence) == null) {
-            // Weekly target reached: no further rounds, only the end of the day.
-            missedAt
+            // Weekly target reached: no further rounds, only the end of the day; a day goal rings once time is short.
+            minOf(goalDay?.warnFrom(now) ?: missedAt, missedAt)
         } else if (settings.alarmsPaused(now)) {
             // Paused by hand: no rounds; when the pause ends it rings as usual (PS7).
             minOf(settings.alarmsPausedUntil!!, missedAt)
@@ -276,9 +286,12 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
             val round = (reminder.schedule as? Schedule.Deadline)?.let { rang.plus(Duration.ofMinutes(it.intervalMinutes.toLong())) }
             // A round missed (phone off) rings right away.
             val next = if (paused != null && paused > now) paused else maxOf(round ?: Escalation.nextRound(rang), now)
-            minOf(next, missedAt)
+            // KRITISCH: a time of a day goal is lost at "spätestens"; from then on it is silent again.
+            minOf(next, missedAt, goalDay?.latestAt(now) ?: missedAt)
         }
-        val kind = if (reminder.strictness == Strictness.RELAXED) AlarmKind.EXACT else AlarmKind.ALARM_CLOCK
+        // The next alarm in the status bar is one that rings, not a silent notice.
+        val silent = goalDay != null && !goalDay.tight(at)
+        val kind = if (reminder.strictness == Strictness.RELAXED || silent) AlarmKind.EXACT else AlarmKind.ALARM_CLOCK
         c.alarms.set(occurrence.id, at, kind)
         val notice = PreNotices.at(reminder, occurrence, zone)
         if (notice != null && notice > now && notice < occurrence.currentAt) c.preNotices.set(occurrence.id, notice)
@@ -299,7 +312,9 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
         // KRITISCH: an empty stock plans nothing, wherever the next occurrence is asked for (7.13 C10a).
         if (stock.isEmpty(reminder)) return null
         val due = nextDue(reminder, repo.lastResolved(reminder.id)) ?: return null
-        val draft = Occurrence(reminderId = reminder.id, dueAt = due, termin = name(reminder, due))
+        val draft = Occurrence(
+            reminderId = reminder.id, dueAt = due, termin = name(reminder, due), dayTarget = (reminder.schedule as? Schedule.DayGoal)?.target,
+        )
         val id = repo.saveOccurrence(draft)
         repo.addEvent(Event(occurrenceId = id, at = now(), type = EventType.CREATED))
         return draft.copy(id = id)
@@ -310,6 +325,11 @@ internal class Scheduler(private val c: EngineContext, private val views: AlarmV
         TerminNames.of(reminder.schedule, due, zone, open, repo.lastResolved(reminder.id))
 
     suspend fun nextDue(reminder: Reminder, last: Occurrence?): Instant? {
+        (reminder.schedule as? Schedule.DayGoal)?.let { goal ->
+            val resolved = repo.recentResolved(reminder.id, DayGoals.DAY_HISTORY)
+            val status = DayGoals.status(goal, null, resolved, now(), zone)
+            return DayGoals.nextDue(goal, now(), zone, status.plan.done, status.plan.lastDoneAt, status.ended)
+        }
         // Closed because the stock was empty: it goes on from now, also with the time it was planned for (7.13 C10a).
         val previous = last?.takeUnless { it.resolution == Resolution.SKIPPED && it.note == SkipReasons.LIST_EMPTY && !it.hasFired }
         // A checklist counts from its first done item (C5b).

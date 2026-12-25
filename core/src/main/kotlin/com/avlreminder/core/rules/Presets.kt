@@ -109,6 +109,7 @@ object Validation {
                 add("Vorab ${PreNotice.Before.MIN_MINUTES} bis ${PreNotice.Before.MAX_MINUTES} min vorher")
             }
         }
+        (reminder.schedule as? Schedule.DayGoal)?.let { addAll(DayGoals.problems(reminder, it)) }
         (reminder.schedule as? AtTimes)?.let { s ->
             if (s.times.size > MAX_TIMES) add("Höchstens $MAX_TIMES Uhrzeiten am Tag")
             if (s.severalADay && reminder.weeklyGoal != null) add("Wochenziel nur mit einer Uhrzeit am Tag")

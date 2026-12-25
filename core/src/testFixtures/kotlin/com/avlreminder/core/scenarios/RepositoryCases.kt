@@ -4,6 +4,7 @@ import java.time.LocalDate
 import com.avlreminder.core.at
 import com.avlreminder.core.model.ChecklistItem
 import com.avlreminder.core.model.ChecklistKind
+import com.avlreminder.core.model.DayTarget
 import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.EventType
 import com.avlreminder.core.model.ItemDone
@@ -15,6 +16,7 @@ import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.SessionSpec
 import com.avlreminder.core.model.Termin
+import com.avlreminder.core.model.TimeWindow
 import com.avlreminder.core.ports.ReminderRepository
 import com.avlreminder.core.reminder
 import com.avlreminder.core.rules.Action
@@ -22,6 +24,7 @@ import com.avlreminder.core.rules.Evidence
 import com.avlreminder.core.rules.Lifecycle
 import com.avlreminder.core.usecases.SaveResult
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * Engine cases whose outcome depends on how the repository stores (Review-Lauf 4, E14). They run
@@ -39,6 +42,7 @@ object RepositoryCases {
         "one point taken back leaves the others, and its shared id survives the form" to ::pointsKeepTheirSharedId,
         "undone, the ticks of the other person stay, and the name of the termin is kept" to ::undoKeepsTheOthersTicks,
         "the work on a stock is kept with its notes, and goes with its point" to ::stockKeepsItsWork,
+        "a day goal comes back as stored, and its days keep their target" to ::dayGoalKeepsItsDays,
     )
 
     private fun list() = reminder().copy(
@@ -83,6 +87,32 @@ object RepositoryCases {
         saved(sim.engine.save(now.copy(checklist = now.checklist.filter { it.id != a }.map { it.copy(keepWhole = false) })))
         check(sim.repo.reminder(id)!!.checklist.first().keepWhole) { "asks to split again" }
         check(sim.repo.workOfReminder(id).map { it.itemId } == listOf(b)) { "work of the removed point kept" }
+    }
+
+    /**
+     * A day goal (7.37): allowed times with and without a weekend, the target of each day, and what
+     * costs a time counts for the limit of the day.
+     */
+    suspend fun dayGoalKeepsItsDays(sim: Simulation<out ReminderRepository>) {
+        fun w(from: Int, until: Int) = TimeWindow(LocalTime.of(from, 0), LocalTime.of(until, 30))
+        val goal = Schedule.DayGoal(count = 3, minimum = null, gapMinutes = 120, windows = listOf(w(7, 11), w(14, 22)), weekend = listOf(w(9, 23)), warnMinutes = 20)
+        val id = sim.create(reminder(goal).copy(title = "Creme", postponeLimit = 1))
+        check(sim.repo.reminder(id)!!.schedule == goal) { "schedule ${sim.repo.reminder(id)!!.schedule}" }
+        check(sim.open(id).dayTarget == DayTarget(3, null)) { "target ${sim.open(id).dayTarget}" }
+
+        sim.act(id, at(26, 9)) { Action.Complete(minimumOnly = false) }
+        // From 14:00 on two times are easy, from 21:30 on only one is left: that costs the postponement of the day.
+        sim.act(id, at(26, 14, 5)) { Action.Postpone(at(26, 15)) }
+        sim.act(id, at(26, 15, 5)) { Action.Postpone(at(26, 21, 30)) }
+        val view = sim.engine.alarmView(sim.open(id).id)!!
+        check(view.postponesLeft == 0 && view.day!!.done == 1) { "left ${view.postponesLeft}, done ${view.day!!.done}" }
+
+        val later = goal.copy(count = 2, minimum = 1, weekend = null)
+        saved(sim.engine.save(sim.repo.reminder(id)!!.copy(schedule = later)))
+        check(sim.repo.reminder(id)!!.schedule == later) { "schedule ${sim.repo.reminder(id)!!.schedule}" }
+        // What was done today counts for the new goal, and what was shifted under the old one is planned anew.
+        check(sim.repo.lastDone(id)!!.dayTarget == DayTarget(2, 1)) { "today ${sim.repo.lastDone(id)!!.dayTarget}" }
+        check(sim.open(id).let { it.dayTarget == DayTarget(2, 1) && it.currentAt == at(26, 15, 5) }) { "open ${sim.open(id)}" }
     }
 
     /**

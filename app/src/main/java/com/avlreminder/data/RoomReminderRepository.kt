@@ -7,6 +7,7 @@ import com.avlreminder.core.model.Arrival
 import com.avlreminder.core.model.AtTimes
 import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.ChecklistItem
+import com.avlreminder.core.model.DayTarget
 import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.ItemDone
 import com.avlreminder.core.model.ItemWork
@@ -22,6 +23,7 @@ import com.avlreminder.core.rules.Lifecycle
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Termin
+import com.avlreminder.core.model.TimeWindow
 import com.avlreminder.core.model.WeeklyGoal
 import com.avlreminder.core.model.WhenAway
 import com.avlreminder.core.ports.ReminderRepository
@@ -247,6 +249,7 @@ fun ReminderEntity.toModel(items: List<ChecklistItemEntity> = emptyList()): Remi
             requireNotNull(onceAt), weekdays.toDays(), requireNotNull(timeMinutes).toTime(),
             requireNotNull(windowUntilMinutes).toTime(), remindEveryMinutes ?: 60,
         )
+        ScheduleType.DAY_GOAL -> requireNotNull(dayGoal).toSchedule()
     },
     goal = goal,
     minimum = minimum,
@@ -304,9 +307,10 @@ fun Reminder.toEntity(): ReminderEntity {
             is Schedule.AfterDone -> ScheduleType.AFTER_DONE
             Schedule.OnArrival -> ScheduleType.ON_ARRIVAL
             is Schedule.Deadline -> ScheduleType.DEADLINE
+            is Schedule.DayGoal -> ScheduleType.DAY_GOAL
         },
         timeMinutes = when (s) {
-            is Schedule.Once, Schedule.OnArrival -> null
+            is Schedule.Once, Schedule.OnArrival, is Schedule.DayGoal -> null
             is Schedule.Daily -> s.time.toMinutes()
             is Schedule.Weekdays -> s.time.toMinutes()
             is Schedule.AfterDone -> s.time.toMinutes()
@@ -364,8 +368,25 @@ fun Reminder.toEntity(): ReminderEntity {
         sessionFinal = session?.finalMinutes,
         checklistKind = checklistKind,
         stockSince = stockSince,
+        dayGoal = (s as? Schedule.DayGoal)?.toColumns(),
     )
 }
+
+internal fun DayGoalColumns.toSchedule() = Schedule.DayGoal(
+    count = requireNotNull(dayCount), minimum = dayMinimum, gapMinutes = requireNotNull(dayGapMinutes),
+    windows = windows(requireNotNull(dayWindows)), weekend = dayWeekend?.let(::windows),
+    warnMinutes = dayWarnMinutes ?: Schedule.DayGoal.DEFAULT_WARN,
+)
+
+internal fun Schedule.DayGoal.toColumns() = DayGoalColumns(
+    dayCount = count, dayMinimum = minimum, dayGapMinutes = gapMinutes, dayWarnMinutes = warnMinutes,
+    dayWindows = windows.toColumn(), dayWeekend = weekend?.toColumn(),
+)
+
+private fun windows(column: String): List<TimeWindow> =
+    column.split(',').map { w -> w.split('-').let { (from, until) -> TimeWindow(from.toInt().toTime(), until.toInt().toTime()) } }
+
+private fun List<TimeWindow>.toColumn(): String = joinToString(",") { "${it.from.toMinutes()}-${it.until.toMinutes()}" }
 
 fun BlockerEntity.toModel() = Blocker(
     id = id, reminderId = reminderId, text = text, createdAt = createdAt, solvedAt = solvedAt, origin = origin, taskReminderId = taskReminderId,
@@ -381,6 +402,7 @@ fun OccurrenceEntity.toModel() = Occurrence(
     pausedUntil = pausedUntil, firstProgressAt = firstProgressAt, firedAt = firedAt, awaitsArrival = awaitsArrival,
     arrivedAt = arrivedAt, startedAt = startedAt, nextCheckAt = nextCheckAt, finalCallAt = finalCallAt,
     termin = termin?.let(Termin::parse), picked = picked.orEmpty().split(',').mapNotNull { it.toLongOrNull() }, startPromised = startPromised,
+    dayTarget = dayCount?.let { DayTarget(it, dayMinimum) },
 )
 
 fun Occurrence.toEntity() = OccurrenceEntity(
@@ -389,6 +411,7 @@ fun Occurrence.toEntity() = OccurrenceEntity(
     pausedUntil = pausedUntil, firstProgressAt = firstProgressAt, firedAt = firedAt, awaitsArrival = awaitsArrival,
     arrivedAt = arrivedAt, startedAt = startedAt, nextCheckAt = nextCheckAt, finalCallAt = finalCallAt,
     termin = termin?.toString(), picked = picked.takeIf { it.isNotEmpty() }?.joinToString(","), startPromised = startPromised,
+    dayCount = dayTarget?.count, dayMinimum = dayTarget?.minimum,
 )
 
 fun PrepAnswerEntity.toModel() = PrepAnswer(id = id, reminderId = reminderId, question = question, text = text, unknown = unknown, at = at)

@@ -22,6 +22,9 @@ import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.model.Termin
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.Blockers
+import com.avlreminder.core.rules.DayGoalAnswer
+import com.avlreminder.core.rules.DayGoalHint
+import com.avlreminder.core.rules.DayGoals
 import com.avlreminder.core.rules.Deadlines
 import com.avlreminder.core.rules.Escalation
 import com.avlreminder.core.rules.Evidence
@@ -125,18 +128,21 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
             // first occurrence, so a time zone change does not count as a move (stand.md, Zeitzone).
             if (schedule is Schedule.Once) moveOnce(saved, schedule, name)
         }
+        if (stored != null && stored.schedule != schedule) goalChanged(stored, saved)
         val open = repo.openOccurrence(id)
+        // Unchanged, a day goal has nothing to move: its open one may be shifted for free (7.37 F2).
+        val sameGoal = schedule is Schedule.DayGoal && stored?.schedule == schedule
         // A changed schedule moves an occurrence that never rang. One that rang and was snoozed or
         // postponed keeps its day: editing must not make today's occurrence vanish (Review B1).
         // One-offs and deadlines are handled above: unchanged, their occurrence stays as it is.
-        if (open != null && open.state == OccurrenceState.PLANNED && !open.hasFired && open.postponeCount == 0 && schedule != Schedule.OnArrival && schedule !is Schedule.Deadline && schedule !is Schedule.Once) {
+        if (open != null && open.state == OccurrenceState.PLANNED && !open.hasFired && open.postponeCount == 0 && schedule != Schedule.OnArrival && schedule !is Schedule.Deadline && schedule !is Schedule.Once && !sameGoal) {
             val due = scheduler.nextDue(saved, repo.lastResolved(id))
             if (due == null) {
                 scheduler.close(saved, open, Action.Skip(SkipReasons.SCHEDULE_CHANGED))
             } else {
                 // Also at the same time: another schedule may name it differently.
                 val moved = if (due == open.dueAt) open else open.copy(dueAt = due, currentAt = due, arrivedAt = null)
-                val named = moved.copy(termin = scheduler.name(saved, due))
+                val named = moved.copy(termin = scheduler.name(saved, due), dayTarget = (schedule as? Schedule.DayGoal)?.target)
                 if (named != open) repo.saveOccurrence(named)
             }
         }
@@ -156,6 +162,24 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         val ring = scheduler.syncReminder(saved) ?: scheduler.arriveIfThere(saved)
         scheduler.watchPlaces()
         return SaveResult.Saved(id, ring)
+    }
+
+    /**
+     * A day goal has other times, another number, begins or ends. KRITISCH: also an occurrence that
+     * rang or was shifted ends and is planned anew, as its times come from the goal. What was done
+     * today counts for the new goal; the days before keep theirs (7.37 F1).
+     */
+    private suspend fun goalChanged(stored: Reminder, saved: Reminder) {
+        val goal = saved.schedule as? Schedule.DayGoal
+        if (goal == null && stored.schedule !is Schedule.DayGoal) return
+        repo.openOccurrence(saved.id)?.takeIf { it.state != OccurrenceState.PLANNED || it.rangOrMoved }?.let {
+            scheduler.close(stored, it, Action.Skip(SkipReasons.SCHEDULE_CHANGED))
+        }
+        if (goal == null) return
+        val today = now().atZone(zone).toLocalDate()
+        repo.recentResolved(saved.id, DayGoals.DAY_HISTORY)
+            .filter { it.countedAt!!.atZone(zone).toLocalDate() == today && (it.isOwnDone || it.dayTarget != null) }
+            .forEach { repo.saveOccurrence(it.copy(dayTarget = goal.target)) }
     }
 
     /**
@@ -385,13 +409,16 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
             return TransitionResult.Rejected("the next one has started already")
         }
         // Done or skipped in advance: back to its planned time, not sooner (Anf. 7.32 VB7).
-        val at = maxOf(now().plus(REOPEN_DELAY), if (occurrence.hasFired) Instant.MIN else occurrence.currentAt)
+        val soonest = maxOf(now().plus(REOPEN_DELAY), if (occurrence.hasFired) Instant.MIN else occurrence.currentAt)
+        // A day goal goes on in its next window, until the last one is over (7.37).
+        val goalDay = views.dayPlan(reminder, occurrence)
+        val at = if (goalDay == null) soonest else goalDay.allowedFrom(soonest) ?: return TransitionResult.Rejected(TOO_LATE)
         val result = Lifecycle.transition(reminder, occurrence, Action.Reopen(at, byOther), now())
         if (result !is TransitionResult.Ok) return result
         // Past the end of its day (several a day: the next time) it would only be missed (VS1).
         // Measured on the occurrence as it was: its day, not the day the new time falls on.
         // A session runs past the end of the day (7.11 D7); its maximum decides.
-        if (!result.occurrence.isRunning && at >= views.missedAt(reminder, occurrence)) return TransitionResult.Rejected("too late for today")
+        if (!result.occurrence.isRunning && goalDay == null && at >= views.missedAt(reminder, occurrence)) return TransitionResult.Rejected(TOO_LATE)
         next?.let {
             scheduler.cancel(it)
             repo.deleteOccurrence(it.id)
@@ -516,6 +543,24 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         return save((changed ?: reminder).copy(hintQuietUntil = quiet), emptyList())
     }
 
+    // --- "Passt das Ziel noch?" (7.37 F4) -----------------------------------------------------
+
+    suspend fun dayGoalHints(): List<DayGoalHint> = repo.reminders().filter { it.schedule is Schedule.DayGoal }
+        .mapNotNull { DayGoals.hint(it, repo.recentResolved(it.id, DayGoals.HINT_HISTORY), now(), zone) }
+
+    /** Whatever the answer, the card is quiet for [DayGoals.QUIET_DAYS] and the count starts anew. */
+    suspend fun answerDayGoal(reminderId: Long, answer: DayGoalAnswer): SaveResult {
+        val hint = dayGoalHints().firstOrNull { it.reminder.id == reminderId } ?: return SaveResult.Invalid(listOf("Hinweis gilt nicht mehr"))
+        val reminder = hint.reminder
+        val changed = when (answer) {
+            DayGoalAnswer.LOWER -> hint.lower?.let { reminder.copy(schedule = it) }
+            DayGoalAnswer.WARN -> hint.warn?.let { reminder.copy(schedule = it) }
+            DayGoalAnswer.STRICTER -> hint.stricter?.let { reminder.copy(strictness = it) }
+            DayGoalAnswer.TIMES, DayGoalAnswer.KEEP -> reminder
+        } ?: return SaveResult.Invalid(listOf("Hinweis gilt nicht mehr"))
+        return save(changed.copy(hintQuietUntil = now().plus(Duration.ofDays(DayGoals.QUIET_DAYS))), emptyList())
+    }
+
     private fun withTime(schedule: Schedule, time: LocalTime): Schedule = when (schedule) {
         is Schedule.Daily -> Schedule.Daily(time)
         is Schedule.Weekdays -> Schedule.Weekdays(time, schedule.days)
@@ -526,6 +571,7 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
     companion object {
         /** Why a change was refused during a session. */
         const val RUNNING = "läuft gerade – nur Texte änderbar"
+        private const val TOO_LATE = "too late for today"
         /** A taken-back occurrence rings again after this, not right away: one is in the app just now. */
         val REOPEN_DELAY: Duration = Duration.ofMinutes(10)
     }

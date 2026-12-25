@@ -144,6 +144,46 @@ sealed interface Schedule {
             const val MAX_INTERVAL = 480
         }
     }
+    /**
+     * At least [count] times every day with [gapMinutes] between them (T1e, Anf. 7.37), only in the
+     * allowed [windows]; [weekend]: others on Saturday and Sunday. From [minimum] times on the day
+     * counts as made (null: only the goal). Each occurrence is one time; the rules are in
+     * [com.avlreminder.core.rules.DayGoals], what is valid too.
+     */
+    data class DayGoal(
+        val count: Int,
+        val minimum: Int?,
+        val gapMinutes: Int,
+        val windows: List<TimeWindow>,
+        val weekend: List<TimeWindow>? = null,
+        /** It rings so long before a time would be lost; until then there is only a silent notice. */
+        val warnMinutes: Int = DEFAULT_WARN,
+    ) : Schedule, java.io.Serializable {
+        /** KRITISCH: at most half the gap. Otherwise it would ring all day once times are lost. */
+        val warn: Int get() = minOf(warnMinutes, gapMinutes / 2)
+
+        val target: DayTarget get() = DayTarget(count, minimum)
+
+        companion object {
+            const val MIN_COUNT = 2
+            const val MAX_COUNT = 12
+            const val MIN_GAP = 15
+            const val MAX_GAP = 12 * 60
+            const val MAX_WINDOWS = 4
+            const val MIN_WARN = 5
+            const val MAX_WARN = 120
+            const val DEFAULT_WARN = 30
+        }
+    }
+}
+
+/** Allowed times of a day goal, within one day. */
+data class TimeWindow(val from: LocalTime, val until: LocalTime) : java.io.Serializable
+
+/** What a day of a day goal had to reach; kept with its occurrences, as the goal may change. */
+data class DayTarget(val count: Int, val minimum: Int?) {
+    /** From so many times on the day is a success. */
+    val success: Int get() = minimum ?: count
 }
 
 /** A schedule with one or more fixed times a day (VS1). */
@@ -160,8 +200,8 @@ private fun requireTimes(times: List<LocalTime>) {
     require(times.zipWithNext().all { (a, b) -> a < b }) { "times ascending without duplicates" }
 }
 
-/** Several times a day (VS1)? */
-val Schedule.severalADay: Boolean get() = (this as? AtTimes)?.severalADay == true
+/** Several times a day (VS1), at fixed times or as a day goal? */
+val Schedule.severalADay: Boolean get() = this is Schedule.DayGoal || (this as? AtTimes)?.severalADay == true
 
 /** A silent notice before the reminder is due (T6), naming its open blockers (S6). */
 sealed interface PreNotice {
@@ -413,6 +453,8 @@ data class Occurrence(
     val picked: List<Long> = emptyList(),
     /** "Ich starte in 30 min" (C10c): it rings again for the promised start; putting it off further counts. */
     val startPromised: Boolean = false,
+    /** The goal and minimum of its day (7.37); null for every other schedule. */
+    val dayTarget: DayTarget? = null,
 ) {
     val isOpen: Boolean get() = state != OccurrenceState.DONE && state != OccurrenceState.CLOSED
 

@@ -48,7 +48,8 @@ object Overview {
             (e.reminder.schedule as? Schedule.Deadline)?.let { Deadlines.isOverdue(it, e.occurrence, zone) } == true
         }
         return Today(
-            dueNow = fired.sortedBy { it.occurrence.currentAt },
+            // A day goal is due for hours and mostly silent: what rings comes first, also in the widget.
+            dueNow = fired.sortedWith(compareBy({ it.reminder.schedule is Schedule.DayGoal }, { it.occurrence.currentAt })),
             laterToday = planned.filter { it.occurrence.currentAt.isToday() }.sortedBy { it.occurrence.currentAt },
             resolved = entries
                 .filter { !it.occurrence.isOpen && it.occurrence.resolvedAt?.isToday() == true }

@@ -37,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
 import java.time.Instant
 import java.time.ZoneId
 
@@ -196,14 +197,14 @@ class ShoppingUiTest {
             }
             compose.onNodeWithTag("shoppingText").performTextInput("Milch")
             compose.onNodeWithTag("shoppingText").performImeAction()
-            compose.waitUntil(5_000) { runBlocking { db.shopping().all().size == 1 } }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); runBlocking { db.shopping().all().size == 1 } }
             compose.onNodeWithText("Milch").performClick()
-            compose.waitUntil(5_000) { runBlocking { db.shopping().all().single().doneAt != null } }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); runBlocking { db.shopping().all().single().doneAt != null } }
             compose.onNodeWithText("Erledigt (1)", substring = true).assertExists()
 
             compose.onNodeWithTag("shoppingText").performTextInput("MILCH")
             compose.onNodeWithTag("shoppingText").performImeAction()
-            compose.waitUntil(5_000) { runBlocking { db.shopping().all().single().doneAt == null } }
+            compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); runBlocking { db.shopping().all().single().doneAt == null } }
             compose.onNodeWithText("„MILCH“ ist wieder auf der Liste.").assertExists()
             assertEquals(listOf("MILCH"), runBlocking { db.shopping().all().map { it.text } })
         } finally {

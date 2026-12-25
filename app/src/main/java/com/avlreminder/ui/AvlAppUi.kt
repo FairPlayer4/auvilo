@@ -53,6 +53,10 @@ import com.avlreminder.core.rules.AlertSettings
 import com.avlreminder.core.rules.ShoppingAdd
 import com.avlreminder.core.rules.ShoppingView
 import com.avlreminder.core.rules.Blockers
+import com.avlreminder.core.rules.DayGoalAnswer
+import com.avlreminder.core.rules.DayGoalHint
+import com.avlreminder.core.rules.DayGoals
+import com.avlreminder.ui.screens.DayGoalToday
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.rules.Shared
@@ -131,6 +135,8 @@ data class AppState(
     val templates: List<TemplateEntity>? = emptyList(),
     /** Reminders snoozed again and again (NT2). */
     val snoozeHints: List<SnoozeHint> = emptyList(),
+    /** Day goals often not reached lately (7.37 F4). */
+    val dayGoalHints: List<DayGoalHint> = emptyList(),
     /** Interface for Claude (Anf. 7.26 AG11): null = not in this build. */
     val claudeAccess: Boolean? = null,
     /** Cloud backup (A-14): null = not shown. */
@@ -200,6 +206,9 @@ interface AppActions {
     /** "Alle Alarme pausieren" (PS7); null switches them on again. */
     fun setAlarmsPaused(until: Instant?) {}
     fun answerSnoozeHint(reminderId: Long, choice: SnoozeHintChoice) {}
+    fun answerDayGoal(reminderId: Long, answer: DayGoalAnswer, onDone: () -> Unit) = onDone()
+    /** "Jetzt gemacht" of a day goal (7.37 TZ6). */
+    fun doneNow(occurrenceId: Long, onDone: () -> Unit) = onDone()
     fun setClaudeAccess(on: Boolean) {}
     /** The introduction was finished or skipped; it no longer comes by itself. */
     fun introDone() {}
@@ -338,6 +347,21 @@ fun AvlAppUi(
                             onDismissArrivalHint = actions::dismissArrivalHint,
                             hints = state.snoozeHints,
                             onHint = { h, choice -> actions.answerSnoozeHint(h.reminder.id, choice) },
+                            dayGoals = state.reminders.filter { it.active && it.archivedAt == null }.mapNotNull { r ->
+                                (r.schedule as? Schedule.DayGoal)?.let { goal ->
+                                    val open = state.openByReminder[r.id]
+                                    DayGoalToday(r, open, DayGoals.status(goal, open, resolved.filter { it.reminderId == r.id }, now, zone))
+                                }
+                            },
+                            onDoneNow = { o, done -> actions.doneNow(o.id, done) },
+                            dayGoalHints = state.dayGoalHints,
+                            onDayGoalHint = { h, answer, done ->
+                                actions.answerDayGoal(h.reminder.id, answer) {
+                                    done()
+                                    // The answer is stored first, or the open form would save over it.
+                                    if (answer == DayGoalAnswer.TIMES) go(Routes.edit(h.reminder.id))
+                                }
+                            },
                             onReopen = { actions.reopen(it.occurrence.id) },
                             shares = state.shares, onAccept = actions::acceptShare, onDecline = actions::declineShare,
                             stocks = state.reminders.filter { it.active && it.archivedAt == null }.mapNotNull { r -> state.stocks[r.id]?.let { r to it } },

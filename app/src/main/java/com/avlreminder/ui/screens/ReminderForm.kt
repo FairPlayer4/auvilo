@@ -14,6 +14,7 @@ import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.model.WeeklyGoal
 import com.avlreminder.core.model.WhenAway
+import com.avlreminder.core.rules.DayGoals
 import com.avlreminder.core.rules.Presets
 import java.time.DayOfWeek
 import java.time.Instant
@@ -23,7 +24,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-enum class ScheduleKind { ONCE, DAILY, WEEKDAYS, AFTER_DONE, ON_ARRIVAL, DEADLINE }
+enum class ScheduleKind { ONCE, DAILY, WEEKDAYS, AFTER_DONE, ON_ARRIVAL, DEADLINE, DAY_GOAL }
 
 enum class PreNoticeKind { NONE, EVENING, BEFORE }
 
@@ -86,6 +87,8 @@ data class ReminderForm(
     val windowFrom: LocalTime = LocalTime.of(9, 0),
     val windowUntil: LocalTime = LocalTime.of(17, 0),
     val remindEvery: Int = 60,
+    /** DAY_GOAL: number, gap and allowed times (Anf. 7.37). */
+    val dayGoal: Schedule.DayGoal = DayGoals.DEFAULT,
     val preNotice: PreNoticeKind = PreNoticeKind.NONE,
     val preNoticeEvening: LocalTime = LocalTime.of(19, 0),
     val preNoticeBefore: Int = 30,
@@ -130,13 +133,17 @@ data class ReminderForm(
             ScheduleKind.ON_ARRIVAL -> Schedule.OnArrival
             ScheduleKind.DEADLINE ->
                 if (days.isEmpty()) null else Schedule.Deadline(LocalDateTime.of(date, time), days, windowFrom, windowUntil, remindEvery)
+            ScheduleKind.DAY_GOAL -> dayGoal
         }
 
     /** The arrival has a window with buffer and checks (not for "wenn ich ankomme"). */
     val hasWindow: Boolean get() = atHome && placePossible && kind != ScheduleKind.ON_ARRIVAL && lead > 0
 
     /** A deadline rings in its windows only, so it has no arrival; nor do several times a day. */
-    val placePossible: Boolean get() = kind != ScheduleKind.DEADLINE && !severalADay
+    val placePossible: Boolean get() = kind != ScheduleKind.DEADLINE && !severalADay && !isDayGoal
+
+    /** Has no session, no notice before and no minimum as text; the form hides them and keeps what was set (7.37 F5). */
+    val isDayGoal: Boolean get() = kind == ScheduleKind.DAY_GOAL
 
     /** Waiting for the arrival needs no time; the arrival option of the other kinds is then implied. */
     val arrival: Arrival?
@@ -147,12 +154,12 @@ data class ReminderForm(
         }
 
     /** A minimum as text, or the minimum duration of a session (Review-Lauf 5, 6b). */
-    val hasMinimum: Boolean get() = minimum.isNotBlank() || (session && sessionMinimum != null)
+    val hasMinimum: Boolean get() = !isDayGoal && (minimum.isNotBlank() || (session && sessionMinimum != null))
 
     /** The reminder to save, or null if the schedule is incomplete. */
     fun toReminder(now: Instant): Reminder? {
         val schedule = schedule ?: return null
-        val minimum = minimum.trim().ifEmpty { null }
+        val minimum = minimum.trim().ifEmpty { null }.takeIf { !isDayGoal }
         return Reminder(
             id = id,
             title = title.trim(),
@@ -179,14 +186,14 @@ data class ReminderForm(
             // the points done would all be open.
             checklistKind = if (stock) ChecklistKind.STOCK else ChecklistKind.ROUND,
             weeklyGoal = if (weekly && weeklyPossible) WeeklyGoal(weekTarget, weekMax, weekMinimum) else null,
-            preNotice = when (preNotice) {
+            preNotice = if (isDayGoal) null else when (preNotice) {
                 PreNoticeKind.NONE -> null
                 PreNoticeKind.EVENING -> PreNotice.Evening(preNoticeEvening)
                 PreNoticeKind.BEFORE -> PreNotice.Before(preNoticeBefore)
             },
             prepFor = prepFor,
-            solvedBlockerIsMinimum = solvedBlockerIsMinimum,
-            session = if (session) {
+            solvedBlockerIsMinimum = solvedBlockerIsMinimum && !isDayGoal,
+            session = if (session && !isDayGoal) {
                 SessionSpec(sessionCheck, sessionCheckStrictness, sessionGoal, sessionMinimum, sessionMax, sessionFinal)
             } else {
                 null
@@ -255,6 +262,7 @@ data class ReminderForm(
                     kind = ScheduleKind.DEADLINE, date = s.due.toLocalDate(), time = s.due.toLocalTime(), days = s.days,
                     windowFrom = s.from, windowUntil = s.until, remindEvery = s.intervalMinutes,
                 )
+                is Schedule.DayGoal -> base.copy(kind = ScheduleKind.DAY_GOAL, dayGoal = s)
             }
         }
     }

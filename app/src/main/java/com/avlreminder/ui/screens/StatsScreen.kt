@@ -48,6 +48,10 @@ fun StatsScreen(
                 SectionTitle("Diese Woche")
                 Text(Digests.week(it), color = c.text, fontSize = 16.sp, modifier = Modifier.testTag("week"))
             }
+            stats.days?.let(Digests::days)?.let {
+                SectionTitle("Diese Woche")
+                Text(it, color = c.text, fontSize = 16.sp, modifier = Modifier.testTag("days"))
+            }
             stats.streak?.let { s ->
                 SectionTitle("Serie")
                 val unit = when (s.unit) {

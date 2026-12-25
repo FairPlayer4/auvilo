@@ -14,6 +14,7 @@ import com.avlreminder.core.model.ProofSpec
 import com.avlreminder.core.model.PostponePeriod
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.model.TimeWindow
 import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.model.WeeklyGoal
 import com.avlreminder.core.model.WhenAway
@@ -108,7 +109,13 @@ internal class ClaudeJson(private val zone: ZoneId) {
         Schedule.OnArrival -> JSONObject().put("type", "onArrival")
         is Schedule.Deadline -> JSONObject().put("type", "deadline").put("due", s.due.toString()).put("days", days(s.days))
             .put("from", s.from.toString()).put("until", s.until.toString()).put("intervalMinutes", s.intervalMinutes)
+        is Schedule.DayGoal -> JSONObject().put("type", "daygoal").put("count", s.count).put("minimum", s.minimum ?: JSONObject.NULL)
+            .put("gapMinutes", s.gapMinutes).put("windows", windows(s.windows)).put("weekend", s.weekend?.let(::windows) ?: JSONObject.NULL)
+            .put("warnMinutes", s.warnMinutes)
     }
+
+    /** Allowed times as "07:00-12:00". */
+    private fun windows(windows: List<TimeWindow>) = JSONArray(windows.map { "${it.from}-${it.until}" })
 
     private fun times(times: List<LocalTime>) = JSONArray(times.map { it.toString() })
 
@@ -247,7 +254,18 @@ internal class ClaudeJson(private val zone: ZoneId) {
             LocalDateTime.parse(o.getString("due")), days(o.getJSONArray("days")),
             LocalTime.parse(o.getString("from")), LocalTime.parse(o.getString("until")), o.optInt("intervalMinutes", 60),
         )
+        "daygoal" -> Schedule.DayGoal(
+            count = o.getInt("count"), minimum = o.optIntOrNull("minimum"), gapMinutes = o.getInt("gapMinutes"),
+            windows = windows(o.getJSONArray("windows")), weekend = o.optJSONArray("weekend")?.let(::windows),
+            warnMinutes = o.optInt("warnMinutes", Schedule.DayGoal.DEFAULT_WARN),
+        )
         else -> throw IllegalArgumentException("unknown schedule type $type")
+    }
+
+    private fun windows(a: JSONArray): List<TimeWindow> = a.strings().map { w ->
+        val parts = w.split('-').map { LocalTime.parse(it.trim()) }
+        require(parts.size == 2) { "window must be from-until, not $w" }
+        TimeWindow(parts[0], parts[1])
     }
 
     /** "times" as a list, or a single "time"; sorted, as the schedule needs them. */

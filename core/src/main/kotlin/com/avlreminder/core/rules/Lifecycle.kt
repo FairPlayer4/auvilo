@@ -12,6 +12,7 @@ import com.avlreminder.core.model.OccurrenceState.RUNNING
 import com.avlreminder.core.model.PostponePeriod
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
+import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Termin
 import com.avlreminder.core.model.severalADay
 import java.time.Duration
@@ -129,6 +130,8 @@ data class Limits(
     val proofCarried: Boolean = false,
     /** Postponements of the reminder in the current week or month, for a limit per period (Z2b). */
     val postponesInPeriod: Int = 0,
+    /** The day of a day goal: a new time that costs one counts as a postponement (7.37 F2). */
+    val day: DayPlan? = null,
 )
 
 sealed interface TransitionResult {
@@ -165,9 +168,9 @@ object Lifecycle {
     fun postponesLeft(reminder: Reminder, occurrence: Occurrence, limits: Limits): Int? =
         reminder.postponeLimit?.let { (it - postponesUsed(reminder, occurrence, limits)).coerceAtLeast(0) }
 
-    /** Per occurrence its own count; per week or month all of the reminder's in that span (Z2b). */
+    /** Per occurrence its own count, for a day goal per day; per week or month all of the reminder's in that span (Z2b). */
     private fun postponesUsed(reminder: Reminder, occurrence: Occurrence, limits: Limits): Int =
-        if (reminder.postponePeriod == PostponePeriod.OCCURRENCE) occurrence.postponeCount else limits.postponesInPeriod
+        if (reminder.postponePeriod == PostponePeriod.OCCURRENCE && reminder.schedule !is Schedule.DayGoal) occurrence.postponeCount else limits.postponesInPeriod
 
     /** Marks the detail of the snoozing that promised a start (C10c). */
     const val PROMISED = "Zusage "
@@ -180,9 +183,19 @@ object Lifecycle {
         reminder.session != null && (occurrence.state == DUE || occurrence.state == ESCALATING) &&
             (!occurrence.startPromised || canPostpone(reminder, occurrence, limits))
 
-    /** "Später": free, but at a promised start a postponement; otherwise it would be the way around it (C10c). */
-    fun canSnooze(reminder: Reminder, occurrence: Occurrence, limits: Limits): Boolean =
-        !occurrence.startPromised || canPostpone(reminder, occurrence, limits)
+    /**
+     * "Später" until [to]: free, but at a promised start a postponement; otherwise it would be the
+     * way around it (C10c). So it is with a day goal if it costs a time (7.37 F2).
+     */
+    fun canSnooze(reminder: Reminder, occurrence: Occurrence, limits: Limits, now: Instant, to: Instant): Boolean =
+        !snoozeCounts(occurrence, limits, now, to) || canPostpone(reminder, occurrence, limits)
+
+    private fun snoozeCounts(occurrence: Occurrence, limits: Limits, now: Instant, to: Instant): Boolean =
+        occurrence.startPromised || costs(occurrence, limits, now, to)
+
+    /** Going on at [to] costs a time of the day goal; one still planned counts from its time on. */
+    fun costs(occurrence: Occurrence, limits: Limits, now: Instant, to: Instant): Boolean =
+        limits.day?.costs(if (occurrence.state == PLANNED) maxOf(now, occurrence.currentAt) else now, to) == true
 
     /**
      * "Fertig" counts as the goal. With a stock only a running session of the goal duration does
@@ -262,6 +275,20 @@ object Lifecycle {
         val spec = reminder.session
         val started = occurrence.startedAt
 
+        // "Schieben" and "Dieses Mal auslassen" of a day goal are one action (7.37 F2): free as long as
+        // nothing is lost, also with the limit used up; a time in a quiet time means its end.
+        fun shift(day: DayPlan, asked: Instant): TransitionResult {
+            if (asked <= now) return TransitionResult.Rejected("postpone target must lie in the future")
+            val to = day.allowedFrom(asked) ?: return TransitionResult.Rejected("postpone target after the end of the day")
+            val moved = occurrence.copy(state = PLANNED, currentAt = to, pausedUntil = null)
+            return when {
+                !costs(occurrence, limits, now, to) -> ok(moved, EventType.SNOOZED, to.toString())
+                !canPostpone(reminder, occurrence, limits) -> TransitionResult.Rejected("postpone limit reached")
+                // KRITISCH: only this event counts against the limit (countPostponed).
+                else -> ok(moved.copy(postponeCount = occurrence.postponeCount + 1), EventType.POSTPONED, to.toString())
+            }
+        }
+
         return when (action) {
             Action.Fire ->
                 if (occurrence.state != PLANNED) TransitionResult.Rejected("only a planned occurrence can fire")
@@ -301,10 +328,10 @@ object Lifecycle {
 
             is Action.Snooze -> when {
                 occurrence.state == PLANNED -> TransitionResult.Rejected("nothing to snooze yet")
-                !canSnooze(reminder, occurrence, limits) -> TransitionResult.Rejected("postpone limit reached")
+                !canSnooze(reminder, occurrence, limits, now, now.plus(action.duration)) -> TransitionResult.Rejected("postpone limit reached")
                 else -> now.plus(action.duration).let { at ->
                     val snoozed = occurrence.copy(state = PLANNED, currentAt = at, pausedUntil = null, awaitsArrival = false, arrivedAt = null)
-                    if (occurrence.startPromised) ok(snoozed.copy(postponeCount = occurrence.postponeCount + 1), EventType.POSTPONED, at.toString())
+                    if (snoozeCounts(occurrence, limits, now, at)) ok(snoozed.copy(postponeCount = occurrence.postponeCount + 1), EventType.POSTPONED, at.toString())
                     else ok(snoozed, EventType.SNOOZED, "${action.duration.toMinutes()} min")
                 }
             }
@@ -327,7 +354,7 @@ object Lifecycle {
                 }
             }
 
-            is Action.Postpone -> when {
+            is Action.Postpone -> if (limits.day != null) shift(limits.day, action.to) else when {
                 !canPostpone(reminder, occurrence, limits) -> TransitionResult.Rejected("postpone limit reached")
                 action.to <= now -> TransitionResult.Rejected("postpone target must lie in the future")
                 limits.deadline != null && action.to >= limits.deadline -> TransitionResult.Rejected("postpone target after the deadline")
@@ -424,7 +451,7 @@ object Lifecycle {
                 val counts = !limits.itemDoneToday
                 when {
                     reminder.checklist.isEmpty() || reminder.isStock -> TransitionResult.Rejected("no checklist")
-                    limits.nextTime != null -> TransitionResult.Rejected("no rest for tomorrow several times a day")
+                    reminder.schedule.severalADay -> TransitionResult.Rejected("no rest for tomorrow several times a day")
                     action.to <= now -> TransitionResult.Rejected("defer target must lie in the future")
                     counts && !canPostpone(reminder, occurrence, limits) -> TransitionResult.Rejected("postpone limit reached")
                     else -> ok(
@@ -447,10 +474,14 @@ object Lifecycle {
                     EventType.WINDOW_CLOSED, action.to.toString(),
                 )
 
-            is Action.Skip -> ok(
-                occurrence.copy(state = CLOSED, resolution = Resolution.SKIPPED, resolvedAt = now, note = action.reason),
-                EventType.SKIPPED, action.reason,
-            )
+            is Action.Skip ->
+                // "Heute nicht mehr" of a day goal ends its day (7.37 F3); the first time of tomorrow is no time of today.
+                if (limits.day != null && action.reason !in SkipReasons.SYSTEM && now.atZone(limits.day.zone).toLocalDate() != limits.day.day) {
+                    TransitionResult.Rejected("not due today")
+                } else ok(
+                    occurrence.copy(state = CLOSED, resolution = Resolution.SKIPPED, resolvedAt = now, note = action.reason),
+                    EventType.SKIPPED, action.reason,
+                )
 
             Action.Miss -> ok(
                 occurrence.copy(state = CLOSED, resolution = Resolution.MISSED, resolvedAt = now),

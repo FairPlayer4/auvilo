@@ -3,10 +3,13 @@ package com.avlreminder.core.usecases
 import com.avlreminder.core.model.Blocker
 import com.avlreminder.core.model.ChecklistItem
 import com.avlreminder.core.model.Occurrence
+import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.rules.AlarmLevel
+import com.avlreminder.core.rules.DayPlan
 import com.avlreminder.core.rules.Lifecycle
+import com.avlreminder.core.rules.Limits
 import com.avlreminder.core.rules.SessionAnswer
 import com.avlreminder.core.rules.Sessions
 import com.avlreminder.core.rules.StockItem
@@ -55,6 +58,10 @@ data class AlarmView(
     val deadline: Instant? = null,
     /** Several times a day (VS1): postponing must stay before the next time. */
     val nextTime: Instant? = null,
+    /** The day of a day goal (7.37); null for every other schedule. */
+    val day: DayPlan? = null,
+    /** "2 von 5 · spätestens 16:00" ([Digests.notice]) when the view was made. */
+    val dayText: String? = null,
     /** Open blockers of the reminder. */
     val blockers: List<Blocker> = emptyList(),
     /** When it would count as missed (end of the day, next time, end of the window): "heute später" stays before (7.32 VB2). */
@@ -83,9 +90,37 @@ data class AlarmView(
      * +2 h from the planned time (18:00 "+1 Std" is 19:00, whenever one taps), each only before
      * it would count as missed; otherwise in an hour and this evening at [EVENING] if that is more
      * than half an hour ahead. Always tomorrow at the time it was due ([tomorrowAtDueTime]). Only
-     * targets after [now], before the [deadline] and before the [nextTime].
+     * targets after [now], before the [deadline] and before the [nextTime]. A day goal has its own:
+     * +30 min, +1 h and "Dieses Mal auslassen", a whole gap ([shiftTo]).
      */
-    fun postponeTargets(now: Instant, zone: ZoneId): List<PostponeTarget> = buildList {
+    fun postponeTargets(now: Instant, zone: ZoneId): List<PostponeTarget> = if (day != null) {
+        val from = maxOf(now, if (occurrence.state == OccurrenceState.PLANNED) occurrence.currentAt else now)
+        listOf(PostponeTarget.Kind.PLUS_30 to 30, PostponeTarget.Kind.PLUS_60 to 60, PostponeTarget.Kind.SKIP_ONE to day.goal.gapMinutes)
+            .mapNotNull { (kind, minutes) -> shiftTo(from.plus(Duration.ofMinutes(minutes.toLong())), now)?.copy(kind = kind) }
+            // In a quiet time several mean its end; with a gap of half an hour or one, "auslassen" is one of the others.
+            .asReversed().distinctBy { it.at }.asReversed()
+    } else targets(now, zone)
+
+    /** "Heute nicht mehr" is possible: the occurrence is one of today (7.37 F3). */
+    fun canEndDay(now: Instant): Boolean = day != null && now.atZone(day.zone).toLocalDate() == day.day
+
+    /**
+     * Where [asked] leads with a day goal: in a quiet time to its end, null past the last window or
+     * not after [now]. [PostponeTarget.possible] says what is left if it costs a time (7.37 F2).
+     */
+    fun shiftTo(asked: Instant, now: Instant): PostponeTarget? {
+        val to = day?.allowedFrom(asked)?.takeIf { asked > now } ?: return null
+        val costs = Lifecycle.costs(occurrence, Limits(day = day), now, to)
+        return PostponeTarget(PostponeTarget.Kind.TIME, to, possible = if (costs) day.possible(to) else null, allowed = !costs || postponesLeft != 0)
+    }
+
+    /** "Später" by [minutes] costs a time of the day goal: how often it can be done that day then; null: it is free. */
+    fun snoozeLeaves(minutes: Int, now: Instant): Int? = shiftTo(now.plus(Duration.ofMinutes(minutes.toLong())), now)?.possible
+
+    /** [shiftTo] a [time] of the day of the day goal. */
+    fun shiftAt(time: LocalTime, now: Instant): PostponeTarget? = day?.let { shiftTo(it.day.atTime(time).atZone(it.zone).toInstant(), now) }
+
+    private fun targets(now: Instant, zone: ZoneId): List<PostponeTarget> = buildList {
         if (early) {
             listOf(PostponeTarget.Kind.PLUS_30 to 30L, PostponeTarget.Kind.PLUS_60 to 60L, PostponeTarget.Kind.PLUS_120 to 120L)
                 .forEach { (kind, minutes) ->
@@ -168,12 +203,19 @@ data class SessionView(
     val current: Long? = null,
 )
 
-/** Something that has to ring now, and how loud. */
 /** A target of "Verschieben" ([AlarmView.postponeTargets]); the screen names it. */
-data class PostponeTarget(val kind: Kind, val at: Instant) {
-    enum class Kind { PLUS_30, PLUS_60, PLUS_120, IN_AN_HOUR, EVENING, TOMORROW }
+data class PostponeTarget(
+    val kind: Kind,
+    val at: Instant,
+    /** A day goal: it costs a time, and this is how often it can be done that day then; null: it is free. */
+    val possible: Int? = null,
+    /** False: it costs a time and the limit is used up. */
+    val allowed: Boolean = true,
+) {
+    enum class Kind { PLUS_30, PLUS_60, PLUS_120, IN_AN_HOUR, EVENING, TOMORROW, SKIP_ONE, TIME }
 }
 
+/** Something that has to ring now, and how loud. */
 data class Ring(val view: AlarmView, val level: AlarmLevel) {
     val reminder: Reminder get() = view.reminder
     val occurrence: Occurrence get() = view.occurrence

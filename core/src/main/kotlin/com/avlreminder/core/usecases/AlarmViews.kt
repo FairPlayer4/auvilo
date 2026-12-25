@@ -14,6 +14,8 @@ import com.avlreminder.core.model.severalADay
 import com.avlreminder.core.rules.AlarmLevel
 import com.avlreminder.core.rules.Blockers
 import com.avlreminder.core.rules.Checklists
+import com.avlreminder.core.rules.DayGoals
+import com.avlreminder.core.rules.DayPlan
 import com.avlreminder.core.rules.Deadlines
 import com.avlreminder.core.rules.Escalation
 import com.avlreminder.core.rules.Lifecycle
@@ -47,6 +49,7 @@ internal class AlarmViews(private val c: EngineContext) {
             ?.takeIf { d -> occurrence == null || !Deadlines.isOverdue(d, occurrence, zone) }
             ?.let { Deadlines.dueAt(it, zone) }
         val since = repo.lastResolved(reminder.id)?.resolvedAt ?: reminder.createdAt
+        val goalDay = occurrence?.let { dayPlan(reminder, it) }
         // Several a day: a day with the minimum counts once (VS1).
         val minimumDays = if (!reminder.schedule.severalADay) null else
             repo.recentResolved(reminder.id, MINIMUM_HISTORY)
@@ -62,13 +65,28 @@ internal class AlarmViews(private val c: EngineContext) {
             itemDoneToday = done.any { it.doneAt.atZone(zone).toLocalDate() == day },
             deadline = deadline,
             blockerSolved = reminder.solvedBlockerIsMinimum && Blockers.solvedSince(repo.blockers(reminder.id), since),
-            nextTime = occurrence?.let { ScheduleRules.nextTime(reminder.schedule, it.dueAt, zone) },
+            nextTime = occurrence?.let { ScheduleRules.nextTime(reminder.schedule, it.dueAt, zone) } ?: goalDay?.end,
             proofCarried = occurrence != null && proofCarried(reminder, occurrence),
             // Counted when postponed, also for a running session (Z2b).
-            postponesInPeriod = PostponePeriods.range(reminder.postponePeriod, now(), zone)
-                ?.let { (start, end) -> repo.countPostponed(reminder.id, start, end) } ?: 0,
+            postponesInPeriod = postponePeriod(reminder)?.let { (start, end) -> repo.countPostponed(reminder.id, start, end) } ?: 0,
+            day = goalDay,
         )
     }
+
+    /** The span of a limit per week or month; "pro Termin" means per day for a day goal (7.37 F2). */
+    private fun postponePeriod(reminder: Reminder): Pair<Instant, Instant>? =
+        PostponePeriods.range(reminder.postponePeriod, now(), zone) ?: if (reminder.schedule !is Schedule.DayGoal) null else {
+            val today = now().atZone(zone).toLocalDate()
+            today.atStartOfDay(zone).toInstant() to today.plusDays(1).atStartOfDay(zone).toInstant()
+        }
+
+    /** The day [occurrence] of a day goal belongs to, with what is done on it; null for every other schedule. */
+    suspend fun dayPlan(reminder: Reminder, occurrence: Occurrence): DayPlan? {
+        val goal = reminder.schedule as? Schedule.DayGoal ?: return null
+        return DayGoals.plan(goal, dayOf(occurrence), repo.recentResolved(reminder.id, DayGoals.DAY_HISTORY), zone)
+    }
+
+    private fun dayOf(occurrence: Occurrence): LocalDate = occurrence.dueAt.atZone(zone).toLocalDate()
 
     /**
      * Taken back after a completion whose proof was complete (Anf. 7.31): its photo, text or
@@ -118,6 +136,8 @@ internal class AlarmViews(private val c: EngineContext) {
                 occurrence.currentAt.atZone(zone).toLocalDate() == Deadlines.lastWindowDay(d, zone)
             return if (last) stricter(reminder.strictness) else reminder.strictness
         }
+        // A day goal only shows a notice until time gets short (7.37); between two losses it is silent again.
+        dayPlan(reminder, occurrence)?.let { day -> return reminder.strictness.takeIf { day.tight(now()) } }
         val week = weekStatus(reminder, occurrence.dueAt.atZone(zone).toLocalDate()) ?: return reminder.strictness
         // A promised start rings at least as strict as the reminder, also in a week already reached (7.13 C10c).
         return WeeklyGoals.strictness(reminder.strictness, week, isRescue(reminder, occurrence))
@@ -131,9 +151,11 @@ internal class AlarmViews(private val c: EngineContext) {
 
     /**
      * When an unanswered occurrence counts as missed: the end of the day, or of a deadline's window.
-     * Several times a day: at the latest when the next time starts (VS1).
+     * Several times a day: at the latest when the next time starts (VS1). A day goal: the end of its
+     * window; the end of the day in the settings does not matter for it.
      */
     fun missedAt(reminder: Reminder, occurrence: Occurrence): Instant {
+        (reminder.schedule as? Schedule.DayGoal)?.let { return DayPlan(it, dayOf(occurrence), zone).windowEnd(occurrence.currentAt) }
         val dayEnd = Escalation.missedAt(occurrence.currentAt, zone, c.settings())
         val d = reminder.schedule as? Schedule.Deadline
             ?: return ScheduleRules.nextTime(reminder.schedule, occurrence.dueAt, zone)?.let { minOf(it, dayEnd) } ?: dayEnd
@@ -157,6 +179,8 @@ internal class AlarmViews(private val c: EngineContext) {
     /** It got stuck [com.avlreminder.core.rules.AlertSettings.askBlockerAfter] times in a row and was not asked yet (S8). */
     suspend fun askBlocker(reminder: Reminder, occurrence: Occurrence): Boolean {
         if (reminder.character != Character.OVERCOME || reminder.prepFor != null) return false
+        // A day goal asks with its own card (7.37 F4).
+        if (reminder.schedule is Schedule.DayGoal) return false
         if (repo.events(occurrence.id).any { it.type == EventType.BLOCKER_ASKED }) return false
         val history = listOf(occurrence) + repo.recentResolved(reminder.id, ASK_HISTORY)
         val streak = Blockers.stuckStreak(history.map { o -> o to repo.events(o.id).count { it.type == EventType.SNOOZED } })
@@ -174,11 +198,13 @@ internal class AlarmViews(private val c: EngineContext) {
             minimumsLeft = Lifecycle.minimumsLeft(reminder, limits),
             canPostpone = Lifecycle.canPostpone(reminder, occurrence, limits),
             postponesLeft = Lifecycle.postponesLeft(reminder, occurrence, limits),
-            postponeAgainAt = PostponePeriods.range(reminder.postponePeriod, now(), zone)
+            postponeAgainAt = postponePeriod(reminder)
                 // With a limit of 0 a new period brings nothing back (Review 2026-11-18).
                 ?.takeIf { reminder.postponeLimit != 0 && !Lifecycle.canPostpone(reminder, occurrence, limits) }?.second,
             // At a promised start "Später" is a postponement and needs one left (7.13 C10c).
-            snooze = if (Lifecycle.canSnooze(reminder, occurrence, limits)) snoozeOptions(reminder, occurrence) else emptyList(),
+            snooze = snoozeOptions(reminder, occurrence).filter {
+                Lifecycle.canSnooze(reminder, occurrence, limits, now(), now().plus(Duration.ofMinutes(it.toLong())))
+            },
             prep = prep(reminder.id),
             lastProofText = limits.lastProofText,
             early = early,
@@ -193,6 +219,8 @@ internal class AlarmViews(private val c: EngineContext) {
             tomorrow = if (early) null else tomorrow(reminder, occurrence),
             deadline = limits.deadline,
             nextTime = limits.nextTime,
+            day = limits.day,
+            dayText = limits.day?.let { Digests.notice(it, now()) },
             blockers = repo.blockers(reminder.id).filter { it.isOpen },
             proofCarried = limits.proofCarried,
             missedAt = missedAt,

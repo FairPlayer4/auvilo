@@ -187,8 +187,9 @@ fun EditScreen(
                 listOf(
                     ScheduleKind.ONCE to "Einmalig", ScheduleKind.DAILY to "Täglich", ScheduleKind.WEEKDAYS to "Wochentage",
                     ScheduleKind.AFTER_DONE to "Nach Erledigung", ScheduleKind.ON_ARRIVAL to "Wenn ich ankomme",
-                    ScheduleKind.DEADLINE to "Frist",
-                ).filter { !sharedNow || it.first != ScheduleKind.ON_ARRIVAL },
+                    ScheduleKind.DEADLINE to "Frist", ScheduleKind.DAY_GOAL to "Tagesziel",
+                    // Neither can be shared (E-B3d-1, 7.37 F5).
+                ).filter { !sharedNow || (it.first != ScheduleKind.ON_ARRIVAL && it.first != ScheduleKind.DAY_GOAL) },
                 form.kind,
             ) { form = form.copy(kind = it) }
             ScheduleDetail(form) { form = it }
@@ -207,7 +208,8 @@ fun EditScreen(
             if (form.weeklyPossible) {
                 Fold("Wochenziel", weeklySummary(form), "foldWeek") { WeeklyGoalSection(form) { form = it } }
             }
-            Fold("Ziel und Minimum", goalSummary(form), "foldGoal") {
+            // A day goal has its own minimum, in times; the rest does not go with it yet (7.37 F5).
+            if (!form.isDayGoal) Fold("Ziel und Minimum", goalSummary(form), "foldGoal") {
                 Text("Ziel", color = c.text, fontSize = 14.sp)
                 GrowingField(form.goal, { form = form.copy(goal = it) }, Modifier.fillMaxWidth(), "z. B. 45 min")
                 Text("Minimum", Modifier.padding(top = 8.dp), color = c.text, fontSize = 14.sp)
@@ -219,13 +221,13 @@ fun EditScreen(
                     }
                 }
             }
-            if (form.kind != ScheduleKind.ON_ARRIVAL) {
+            if (form.kind != ScheduleKind.ON_ARRIVAL && !form.isDayGoal) {
                 Fold("Vorab-Reminder", preNoticeSummary(form), "foldPreNotice") { PreNoticeSection(form) { form = it } }
             }
             Fold("Blocker", blockerSummary(form, blockers), "foldBlocker") {
                 BlockerSection(form, blockers, blockerActions) { form = it }
             }
-            Fold("Sitzung mit Timer", sessionSummary(form), "foldSession") { SessionSection(form) { form = it } }
+            if (!form.isDayGoal) Fold("Sitzung mit Timer", sessionSummary(form), "foldSession") { SessionSection(form) { form = it } }
             Fold("Checkliste", checklistSummary(form), "foldChecklist", initiallyOpen = splitItem != null) {
                 StockSwitch(form, sharedNow) { form = it }
                 ChecklistSection(form, stock, splitItem, onReopenItem) { form = form.copy(checklist = it) }
@@ -256,7 +258,7 @@ fun EditScreen(
                 // Each occurrence anew, or over all of them in the calendar week or month (Z2b).
                 if (form.postponeLimit != null) {
                     Box(Modifier.padding(top = 4.dp).testTag("postponePeriod")) {
-                        Choice(PERIODS.map { it to periodLabel(it) }, form.postponePeriod) { form = form.copy(postponePeriod = it) }
+                        Choice(PERIODS.map { it to periodLabel(it, form) }, form.postponePeriod) { form = form.copy(postponePeriod = it) }
                     }
                 }
                 Text("Später-Knöpfe im Alarm", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
@@ -264,7 +266,7 @@ fun EditScreen(
                 ArrivalFine(form) { form = it }
             }
 
-            share?.let {
+            share?.takeIf { !form.isDayGoal || sharedNow }?.let {
                 Fold("Teilen", ShareTexts.with(it.shared) ?: "nicht geteilt", "foldShare", initiallyOpen = it.warning != null) {
                     ShareSection(it, unsaved = form != shown)
                 }
@@ -322,7 +324,7 @@ private fun presetText(s: Strictness) = when (s) {
 private val SNOOZE_SETS = listOf(listOf(10), listOf(15), listOf(30), listOf(10, 30), listOf(30, 60))
 
 @Composable
-private fun SwitchLine(label: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchLine(label: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = Avl.colors
     // The whole line toggles, not only the small switch.
     Row(
@@ -432,7 +434,7 @@ private fun PrepSection(form: ReminderForm, stored: Map<Int, PrepDraft>, onChang
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Choice(options: List<Pair<T, String>>, selected: T, color: @Composable (T) -> Color = { Avl.colors.accentFill }, onPick: (T) -> Unit) {
+internal fun <T> Choice(options: List<Pair<T, String>>, selected: T, color: @Composable (T) -> Color = { Avl.colors.accentFill }, onPick: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, label) ->
             FilterChip(
@@ -547,7 +549,7 @@ private fun WeeklyGoalSection(form: ReminderForm, onChange: (ReminderForm) -> Un
 /** "Vorrat" (7.13 C10a): only with a session; a shared list stays as it is (F6). */
 @Composable
 private fun StockSwitch(form: ReminderForm, shared: Boolean, onChange: (ReminderForm) -> Unit) {
-    if ((!form.session || shared) && !form.stock) return
+    if ((!form.session || shared || form.isDayGoal) && !form.stock) return
     Column(Modifier.testTag("stock")) {
         SwitchLine(
             "Vorrat – erledigte Punkte kommen nicht wieder",
@@ -619,16 +621,18 @@ private fun ChecklistSection(
 
 /** Offered values as chips plus "andere…" for a free one in [range] (Vorschlag 4). */
 @Composable
-private fun NumberChoice(values: List<Int>, selected: Int, range: IntRange, title: String, unit: String, onPick: (Int) -> Unit) {
+internal fun NumberChoice(
+    values: List<Int>, selected: Int, range: IntRange, title: String, unit: String, text: (Int) -> String = { label(it, unit) }, onPick: (Int) -> Unit,
+) {
     var other by remember { mutableStateOf(false) }
     val all = (values + selected).distinct().sorted()
-    Choice(all.map { it to label(it, unit) } + (OTHER to "andere…"), selected) { if (it == OTHER) other = true else onPick(it) }
+    Choice(all.map { it to text(it) } + (OTHER to "andere…"), selected) { if (it == OTHER) other = true else onPick(it) }
     if (other) NumberDialog(title, selected, range, unit, onDismiss = { other = false }, onPick = onPick)
 }
 
 /** Like the above with null as [unlimited]. */
 @Composable
-private fun NumberChoice(values: List<Int>, selected: Int?, range: IntRange, title: String, unit: String, unlimited: String, onPick: (Int?) -> Unit) {
+internal fun NumberChoice(values: List<Int>, selected: Int?, range: IntRange, title: String, unit: String, unlimited: String, onPick: (Int?) -> Unit) {
     var other by remember { mutableStateOf(false) }
     val all = (values + listOfNotNull(selected)).distinct().sorted()
     Choice(all.map<Int, Pair<Int?, String>> { it to label(it, unit) } + (null to unlimited) + (OTHER to "andere…"), selected) {
@@ -765,15 +769,16 @@ private fun SessionSection(form: ReminderForm, onChange: (ReminderForm) -> Unit)
 
 private val PERIODS = PostponePeriod.entries
 
-private fun periodLabel(p: PostponePeriod) = when (p) {
-    PostponePeriod.OCCURRENCE -> "pro Termin"
+/** An occurrence of a day goal is one time; its limit counts over the day (7.37 F2). */
+private fun periodLabel(p: PostponePeriod, form: ReminderForm) = when (p) {
+    PostponePeriod.OCCURRENCE -> if (form.isDayGoal) "pro Tag" else "pro Termin"
     PostponePeriod.WEEK -> "pro Woche"
     PostponePeriod.MONTH -> "pro Monat"
 }
 
 private fun fineSummary(form: ReminderForm) = listOfNotNull(
     "Verschieben " + (
-        form.postponeLimit?.let { "$it×" + if (form.postponePeriod == PostponePeriod.OCCURRENCE) "" else " " + periodLabel(form.postponePeriod) }
+        form.postponeLimit?.let { "$it×" + if (form.postponePeriod == PostponePeriod.OCCURRENCE && !form.isDayGoal) "" else " " + periodLabel(form.postponePeriod, form) }
             ?: "unbegrenzt"
         ),
     "Später " + form.snoozeMinutes.joinToString(" / ") { "+$it" },
@@ -829,12 +834,13 @@ private fun ScheduleDetail(form: ReminderForm, onChange: (ReminderForm) -> Unit)
                 )
             }
             ScheduleKind.DAILY -> {}
+            ScheduleKind.DAY_GOAL -> DayGoalSection(form.dayGoal) { onChange(form.copy(dayGoal = it)) }
             ScheduleKind.ON_ARRIVAL -> Text(
                 "Klingelt, sobald du ein paar Minuten zuhause bist – einmalig. Bist du beim Speichern schon da, sofort.",
                 color = c.muted, fontSize = 13.sp,
             )
         }
-        if (form.kind != ScheduleKind.ON_ARRIVAL) {
+        if (form.kind != ScheduleKind.ON_ARRIVAL && !form.isDayGoal) {
             val label = if (form.kind == ScheduleKind.DEADLINE) "Frist um" else "um"
             OutlinedButton(onClick = { pickTime = true }, Modifier.padding(top = 4.dp).testTag("time")) { Text("$label ${Format.time(form.time)}") }
         }
@@ -929,7 +935,7 @@ private fun BlockerSection(form: ReminderForm, blockers: List<Blocker>, actions:
     val c = Avl.colors
     var planning by remember { mutableStateOf<Blocker?>(null) }
     var text by remember { mutableStateOf("") }
-    SwitchLine(
+    if (!form.isDayGoal) SwitchLine(
         "Gelöster Blocker zählt als Minimum",
         "hast du seit dem letzten Mal einen Blocker gelöst, darfst du damit abschließen",
         form.solvedBlockerIsMinimum,
@@ -1014,5 +1020,5 @@ private fun preNoticeSummary(form: ReminderForm) = when (form.preNotice) {
 
 private fun blockerSummary(form: ReminderForm, blockers: List<Blocker>) = listOfNotNull(
     blockers.count { it.isOpen }.let { if (it == 0) "keine offen" else "$it offen" },
-    "gelöst zählt als Minimum".takeIf { form.solvedBlockerIsMinimum },
+    "gelöst zählt als Minimum".takeIf { form.solvedBlockerIsMinimum && !form.isDayGoal },
 ).joinToString(" · ")

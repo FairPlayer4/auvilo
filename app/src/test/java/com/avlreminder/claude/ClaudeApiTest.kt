@@ -14,6 +14,7 @@ import com.avlreminder.core.model.PostponePeriod
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Strictness
+import com.avlreminder.core.model.TimeWindow
 import com.avlreminder.core.ports.AlarmKind
 import com.avlreminder.core.ports.AlarmPort
 import com.avlreminder.core.rules.Presets
@@ -118,6 +119,28 @@ class ClaudeApiTest {
         val listed = call("reminders", "{}").getJSONArray("reminders").getJSONObject(0)
         assertEquals("WEEK", listed.getString("postponePeriod"))
         assertEquals(2, listed.getInt("postponeLimit"))
+    }
+
+    // V1.4a4 (Anf. 7.37): das Tagesziel geht hin und zurück; geteilt gibt es ihn nicht (F5).
+    @Test
+    fun aDayGoalGoesBothWays() = runTest {
+        val goal = """{"type": "daygoal", "count": 5, "minimum": 3, "gapMinutes": 180, "windows": ["07:00-12:00", "14:00-22:00"],
+            "weekend": ["09:00-23:00"], "warnMinutes": 45}"""
+        val saved = call("save", """{"reminder": {"title": "Creme", "schedule": $goal}}""")
+        assertTrue(saved.toString(), saved.getBoolean("ok"))
+        val id = saved.getLong("id")
+        val r = repo.reminder(id)!!
+        val windows = listOf(TimeWindow(LocalTime.of(7, 0), LocalTime.of(12, 0)), TimeWindow(LocalTime.of(14, 0), LocalTime.of(22, 0)))
+        assertEquals(Schedule.DayGoal(5, 3, 180, windows, listOf(TimeWindow(LocalTime.of(9, 0), LocalTime.of(23, 0))), 45), r.schedule)
+        val listed = call("reminders", "{}").getJSONArray("reminders").getJSONObject(0).getJSONObject("schedule")
+        assertEquals(JSONObject(goal).toString(), JSONObject(listed.toString()).toString())
+        val today = call("today").getJSONArray("dayGoals").getJSONObject(0)
+        assertEquals("Creme", today.getString("title"))
+        assertTrue(today.toString(), today.getString("text").startsWith("0 von 5 · "))
+
+        shared += call("save", testReminder).getLong("id")
+        assertFalse(call("save", """{"reminder": {"id": ${shared.first()}, "minimum": null, "schedule": $goal}}""").getBoolean("ok"))
+        assertFalse(call("save", """{"reminder": {"title": "x", "schedule": {"type": "daygoal", "count": 5, "gapMinutes": 180, "windows": ["7 bis 12"]}}}""").getBoolean("ok"))
     }
 
     // V1.4a3 (Anf. 7.13 C10): der Vorrat geht hin und zurück, mit Fortschritt; geteilt gibt es ihn nicht (F6).

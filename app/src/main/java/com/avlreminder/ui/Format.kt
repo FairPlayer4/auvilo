@@ -7,6 +7,7 @@ import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Strictness
+import com.avlreminder.core.model.TimeWindow
 import com.avlreminder.core.model.WhenAway
 import com.avlreminder.core.rules.SharedStalled
 import java.time.DayOfWeek
@@ -28,6 +29,8 @@ object Format {
 
     fun time(at: Instant, zone: ZoneId): String = TIME.format(at.atZone(zone))
     fun time(at: LocalTime): String = TIME.format(at)
+    /** The time of day as the clock dialog takes it, in whole minutes. */
+    fun localTime(at: Instant, zone: ZoneId): LocalTime = at.atZone(zone).let { LocalTime.of(it.hour, it.minute) }
     fun date(date: LocalDate): String = DATE.format(date)
     fun longDay(date: LocalDate): String = LONG_DAY.format(date)
     fun weekday(d: DayOfWeek): String = WEEKDAYS[d.value - 1]
@@ -109,8 +112,12 @@ object Format {
         }
         is Schedule.AfterDone -> "alle ${s.intervalDays} Tage nach Erledigung, ${time(s.time)}"
         Schedule.OnArrival -> "wenn ich zuhause bin"
+        is Schedule.DayGoal -> "${s.count}× am Tag, ${minutes(s.gapMinutes)} Abstand, ${windows(s.windows)}" + (s.weekend?.let { ", Sa–So ${windows(it)}" } ?: "")
         is Schedule.Deadline -> "bis ${shortDay(s.due.toLocalDate())} ${time(s.due.toLocalTime())} · ${days(s.days)} ${time(s.from)}–${time(s.until)}"
     }
+
+    /** "07:00–12:00 und 14:00–22:00". */
+    private fun windows(windows: List<TimeWindow>): String = windows.joinToString(" und ") { "${time(it.from)}–${time(it.until)}" }
 
     /** "Mo–Fr", "Mo, Mi, Fr", "täglich". */
     fun days(days: Set<DayOfWeek>): String {

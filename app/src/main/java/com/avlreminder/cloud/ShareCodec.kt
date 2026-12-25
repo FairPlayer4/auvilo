@@ -2,6 +2,7 @@ package com.avlreminder.cloud
 
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Termin
+import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.SharedChange
 import com.avlreminder.core.rules.SharedDone
 import com.avlreminder.core.rules.SharedItem
@@ -244,6 +245,7 @@ object ShareCodec {
             .put("von", s.from.toString()).put("ende", s.until.toString()).put("alle", s.intervalMinutes)
         // KRITISCH: a place never leaves the phone (E-B3d-1); Shared.problem keeps it from getting here.
         Schedule.OnArrival -> error("Takt mit Ort lässt sich nicht teilen")
+        is Schedule.DayGoal -> error(Shared.DAY_GOAL)
     }
 
     private fun readSchedule(o: JSONObject): Schedule? {

@@ -67,7 +67,7 @@ data class AlarmInfo(
             return AlarmInfo(
                 occurrenceId = view.occurrence.id,
                 title = reminder.title,
-                text = session?.let { sessionText(it, zone) } ?: StockTexts.start(view) ?: nextItem?.let { "Als Nächstes: ${it.title}" } ?: reminder.why ?: reminder.goal,
+                text = session?.let { sessionText(it, zone) } ?: dayText(view, nextItem) ?: StockTexts.start(view) ?: nextItem?.let { "Als Nächstes: ${it.title}" } ?: reminder.why ?: reminder.goal,
                 quickDone = quick,
                 snooze = if (session == null) view.snooze else emptyList(),
                 nextItem = nextItem?.takeIf { quick },
@@ -98,6 +98,10 @@ data class AlarmInfo(
                 null
             },
         )
+
+        /** "2 von 5 · spätestens 16:00", with the next point of a checklist (7.37). */
+        private fun dayText(view: AlarmView, next: ChecklistItem?): String? =
+            view.dayText?.let { listOfNotNull(it, next?.title).joinToString(" · ") }
 
         /** "Noch dran? · seit 18:42" or "Maximale Dauer erreicht · seit 18:42". */
         fun sessionText(s: SessionCheck, zone: ZoneId): String {

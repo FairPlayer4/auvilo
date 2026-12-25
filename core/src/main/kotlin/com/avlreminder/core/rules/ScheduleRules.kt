@@ -59,6 +59,9 @@ object ScheduleRules {
 
             is Schedule.Weekdays -> nextAtTimes(schedule.times, after, zone) { it.dayOfWeek in schedule.days }
 
+            // Depends on how often it was done today, which only the scheduler knows.
+            is Schedule.DayGoal -> error("a day goal is planned by DayGoals.nextDue")
+
             // Counts from the actual completion, even when it came before the planned time.
             is Schedule.AfterDone -> {
                 // Skipped or missed means not done: remind again the next possible day.

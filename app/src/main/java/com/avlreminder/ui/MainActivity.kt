@@ -204,6 +204,7 @@ class MainActivity : ComponentActivity() {
             val blockers by vm.blockers.collectAsStateWithLifecycle()
             val templates by vm.templates.collectAsStateWithLifecycle()
             val snoozeHints by vm.snoozeHints.collectAsStateWithLifecycle()
+            val dayGoalHints by vm.dayGoalHints.collectAsStateWithLifecycle()
             val claudeAccess by vm.claudeAccess.collectAsStateWithLifecycle()
             val cloud by vm.cloud.collectAsStateWithLifecycle()
             val contacts by vm.contacts.collectAsStateWithLifecycle()
@@ -230,7 +231,7 @@ class MainActivity : ComponentActivity() {
                             appVersion = graph.appVersion, arrivalHint = !arrivalHintSeen, dwellMinutes = dwell, itemsDone = itemsDone,
                             stocks = stocks, work = work,
                             reminderSort = reminderSort, suggestions = suggestions, shopping = shopping, overview = overview,
-                            blockers = blockers, templates = templates, snoozeHints = snoozeHints,
+                            blockers = blockers, templates = templates, snoozeHints = snoozeHints, dayGoalHints = dayGoalHints,
                             claudeAccess = claudeAccess, cloud = cloud.takeIf { CloudConfig.configured() }, local = local,
                             contacts = contacts, pasteCode = graph.debuggable, shares = shares,
                             // Only on a fresh install: never in front of existing reminders (Anf. 7.28 PS15).
@@ -385,6 +386,9 @@ class MainActivity : ComponentActivity() {
             override fun dismissExported() = graph.local.dismissExported()
         }
         override fun answerSnoozeHint(reminderId: Long, choice: SnoozeHintChoice) = vm.answerSnoozeHint(reminderId, choice)
+        override fun answerDayGoal(reminderId: Long, answer: com.avlreminder.core.rules.DayGoalAnswer, onDone: () -> Unit) =
+            vm.answerDayGoal(reminderId, answer, onDone)
+        override fun doneNow(occurrenceId: Long, onDone: () -> Unit) = vm.doneNow(occurrenceId, onDone)
         override fun setArchived(reminderId: Long, archived: Boolean) = vm.setArchived(reminderId, archived)
         override fun addSuggestion(text: String, important: Boolean, screen: String, reminderId: Long?) =
             vm.addSuggestion(text, important, screen, reminderId)

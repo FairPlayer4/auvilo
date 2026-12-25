@@ -8,6 +8,7 @@ import com.avlreminder.core.model.Place
 import com.avlreminder.core.model.PlaceWifi
 import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.Reminder
+import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Termin
 import com.avlreminder.core.ports.AlarmPort
 import com.avlreminder.core.ports.DeviceStatePort
@@ -21,6 +22,10 @@ import com.avlreminder.core.ports.PreNoticePort
 import com.avlreminder.core.ports.ReminderRepository
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.AlertSettings
+import com.avlreminder.core.rules.DayGoalAnswer
+import com.avlreminder.core.rules.DayGoalHint
+import com.avlreminder.core.rules.DayGoals
+import com.avlreminder.core.rules.DayStatus
 import com.avlreminder.core.rules.Limits
 import com.avlreminder.core.rules.SharedLocal
 import com.avlreminder.core.rules.SharedReminder
@@ -340,6 +345,21 @@ class ReminderEngine(
      */
     suspend fun answerSnoozeHint(reminderId: Long, choice: SnoozeHintChoice): SaveResult =
         command { changes.answerSnoozeHint(reminderId, choice) }
+
+    // --- Day goals (7.37) ---------------------------------------------------------------------
+
+    /** All active reminders with a day goal and where they stand today ("Heute", overview). */
+    suspend fun dayGoals(): List<Pair<Reminder, DayStatus>> = repo.reminders().filter { it.active }.mapNotNull { r ->
+        (r.schedule as? Schedule.DayGoal)?.let {
+            r to DayGoals.status(it, repo.openOccurrence(r.id), repo.recentResolved(r.id, DayGoals.DAY_HISTORY), c.now(), c.zone)
+        }
+    }
+
+    /** Day goals often not reached lately, for the card "Passt das Ziel noch?" on "Heute" (F4). */
+    suspend fun dayGoalHints(): List<DayGoalHint> = changes.dayGoalHints()
+
+    /** The card was answered; [DayGoalAnswer.TIMES] only keeps it quiet, the form follows. */
+    suspend fun answerDayGoal(reminderId: Long, answer: DayGoalAnswer): SaveResult = command { changes.answerDayGoal(reminderId, answer) }
 
     /** "Auf morgen" for a deadline; null if it is no deadline or no window before it is left. */
     fun tomorrow(reminder: Reminder, occurrence: Occurrence): Instant? = views.tomorrow(reminder, occurrence)

@@ -1,6 +1,7 @@
 package com.avlreminder.data
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -22,7 +23,19 @@ import java.time.LocalDateTime
 
 // Tables of the database (Room entities); the model lives in `:core`.
 
-enum class ScheduleType { ONCE, DAILY, WEEKDAYS, AFTER_DONE, ON_ARRIVAL, DEADLINE }
+enum class ScheduleType { ONCE, DAILY, WEEKDAYS, AFTER_DONE, ON_ARRIVAL, DEADLINE, DAY_GOAL }
+
+/** The columns of a day goal (Anf. 7.37), in a reminder and a template; all null for every other schedule. */
+data class DayGoalColumns(
+    val dayCount: Int?,
+    val dayMinimum: Int?,
+    val dayGapMinutes: Int?,
+    val dayWarnMinutes: Int?,
+    /** Allowed times in minutes after midnight, e.g. "420-720,840-1320". */
+    val dayWindows: String?,
+    /** Those of Saturday and Sunday; null = as on the other days. */
+    val dayWeekend: String?,
+)
 
 @Entity(tableName = "reminder")
 data class ReminderEntity(
@@ -92,6 +105,7 @@ data class ReminderEntity(
     /** Rounds, or a stock for sessions (7.13 C10) and since when it is one. */
     @ColumnInfo(defaultValue = "ROUND") val checklistKind: ChecklistKind = ChecklistKind.ROUND,
     val stockSince: Instant? = null,
+    @Embedded val dayGoal: DayGoalColumns? = null,
 )
 
 @Entity(
@@ -139,6 +153,7 @@ data class TemplateEntity(
     val snoozeMinutes: String,
     val moreTimes: String? = null,
     @ColumnInfo(defaultValue = "OCCURRENCE") val postponePeriod: PostponePeriod = PostponePeriod.OCCURRENCE,
+    @Embedded val dayGoal: DayGoalColumns? = null,
 )
 
 @Entity(tableName = "place")
@@ -249,6 +264,9 @@ data class OccurrenceEntity(
     /** The points of a stock chosen for the session, e.g. "7,3"; null = none (7.13 C10b). */
     val picked: String? = null,
     @ColumnInfo(defaultValue = "0") val startPromised: Boolean = false,
+    /** Goal and minimum of its day (7.37); a changed goal leaves the days before as they were. */
+    val dayCount: Int? = null,
+    val dayMinimum: Int? = null,
 )
 
 @Entity(

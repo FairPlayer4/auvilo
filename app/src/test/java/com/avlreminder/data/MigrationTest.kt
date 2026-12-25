@@ -21,6 +21,7 @@ import com.avlreminder.core.model.ProofType
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.WeeklyGoal
 import com.avlreminder.core.model.WhenAway
+import com.avlreminder.core.rules.DayGoals
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -234,6 +235,44 @@ class MigrationTest {
         createV14()
         val dir = File(context.filesDir, "backup-test-14").apply { deleteRecursively() }
         assertTrue(AvlDatabase.backupBeforeMigration(file, dir)!!.name.startsWith("avlreminder-v14-"))
+    }
+
+    // KRITISCH (V1.4a4): Bestehende Takte, Vorlagen und Termine bleiben, ohne Tagesziel.
+    private fun createV16() = create(16) { db ->
+        db.execSQL(
+            "INSERT INTO reminder (id, title, character, strictness, scheduleType, timeMinutes, weekdays, moreTimes, proof, postponeLimit, active, createdAt, " +
+                "proofPhoto, ignoreDnd, snoozeMinutes, solvedBlockerIsMinimum, arrivalLead, arrivalBuffer, arrivalCheck, postponePeriod, checklistKind) " +
+                "VALUES (1, 'Bad putzen', 'DOCUMENT', 'NORMAL', 'DAILY', 1080, 0, '1200', 'CONFIRM', 3, 1, 0, 0, 0, '10', 0, 90, 5, 20, 'OCCURRENCE', 'ROUND')",
+        )
+        db.execSQL("INSERT INTO occurrence (id, reminderId, dueAt, currentAt, state, postponeCount) VALUES (3, 1, 5000, 6000, 'PLANNED', 1)")
+        db.execSQL(
+            "INSERT INTO template (id, name, usedAt, character, strictness, scheduleType, timeMinutes, weekdays, proofKind, proofPhoto, proofWindowMinutes, ignoreDnd, snoozeMinutes) " +
+                "VALUES (2, 'Training', 0, 'DOCUMENT', 'NORMAL', 'DAILY', 1080, 0, 'CONFIRM', 0, 10, 0, '10')",
+        )
+    }
+
+    @Test
+    fun version16KeepsDataAndGetsDayGoals() = runTest {
+        createV16()
+        val db = open()
+        try {
+            val repo = RoomReminderRepository(db)
+            assertEquals(Schedule.Daily(listOf(LocalTime.of(18, 0), LocalTime.of(20, 0))), repo.reminder(1)!!.schedule)
+            val o = repo.openOccurrence(1)!!
+            assertEquals(listOf<Any?>(null, 1, Instant.ofEpochMilli(6000)), listOf<Any?>(o.dayTarget, o.postponeCount, o.currentAt))
+            assertNull(db.dao().observeTemplates().first().single().dayGoal)
+            repo.saveReminder(repo.reminder(1)!!.copy(schedule = DayGoals.DEFAULT))
+            assertEquals(DayGoals.DEFAULT, repo.reminder(1)!!.schedule)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun backupIsTakenBeforeTheUpgradeFromVersion16() {
+        createV16()
+        val dir = File(context.filesDir, "backup-test-16").apply { deleteRecursively() }
+        assertTrue(AvlDatabase.backupBeforeMigration(file, dir)!!.name.startsWith("avlreminder-v16-"))
     }
 
     // KRITISCH (V1.4a3): Bestehende Checklisten bleiben runde Listen, Termine sind keine Zusage; Haken bleiben.

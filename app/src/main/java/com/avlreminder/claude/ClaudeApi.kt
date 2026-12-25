@@ -7,6 +7,7 @@ import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.Stats
+import com.avlreminder.core.usecases.Digests
 import com.avlreminder.core.usecases.Entry
 import com.avlreminder.core.usecases.Overview
 import com.avlreminder.core.usecases.ReminderEngine
@@ -114,6 +115,10 @@ class ClaudeApi(private val access: Access) {
             .put("waiting", list(today.waiting))
             .put("upcoming", list(today.upcoming))
             .put("stocks", JSONArray(stocks))
+            // The same line as on the screen (7.37), e.g. "2 von 5 · noch 45 min Luft".
+            .put("dayGoals", JSONArray(access.withEngine { it.dayGoals() }.map { (r, s) ->
+                JSONObject().put("reminderId", r.id).put("title", r.title).put("done", s.plan.done).put("text", Digests.day(s, access.now()))
+            }))
     }
 
     private suspend fun history(days: Int): JSONObject {
@@ -142,7 +147,7 @@ class ClaudeApi(private val access: Access) {
                 all().firstOrNull { it.id == id } ?: throw Failure("Reminder $id nicht gefunden")
             }
             val reminder = json.reminder(data, base, isNew = id == 0L)
-            if (reminder.isStock && !base.isStock && id != 0L && access.shared(id)) throw Failure(Shared.STOCK)
+            if (id != 0L && access.shared(id)) Shared.notWhileShared(reminder)?.let { throw Failure(it) }
             val prep = o.optJSONArray("prep")?.let { json.prep(it, id, access.now()) }.orEmpty()
             engine.save(reminder, prep)
         }

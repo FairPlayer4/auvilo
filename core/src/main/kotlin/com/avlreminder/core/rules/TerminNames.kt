@@ -23,7 +23,8 @@ object TerminNames {
     fun of(schedule: Schedule, due: Instant, zone: ZoneId, open: Termin?, last: Occurrence?): Termin? {
         val day = due.atZone(zone).toLocalDate()
         return when (schedule) {
-            Schedule.OnArrival -> null
+            // Never shared: the times of a day goal have no name both phones would agree on (7.37 F5).
+            Schedule.OnArrival, is Schedule.DayGoal -> null
             is Schedule.Once, is Schedule.Deadline -> open as? Termin.Round ?: last?.termin as? Termin.Round ?: Termin.Round(1)
             is AtTimes -> Termin.Slot(day, number(schedule, due, zone))
             is Schedule.AfterDone -> {

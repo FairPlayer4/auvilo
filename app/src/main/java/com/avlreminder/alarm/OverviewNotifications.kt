@@ -108,8 +108,9 @@ class OverviewReceiver : BroadcastReceiver() {
                 val now = SystemZoneClock.instant()
                 val zone = graph.zone
                 val today = graph.today(now)
-                val digest = if (morning) Digests.morning(today, zone)
-                else Digests.evening(today, graph.withEngine { it.weekGoals() }, now, zone)
+                val goals = Digests.goalLines(graph.withEngine { it.dayGoals() }, now)
+                val digest = if (morning) Digests.morning(today, zone, goals)
+                else Digests.evening(today, graph.withEngine { it.weekGoals() }, now, zone, goals)
                 OverviewNotifications.show(context, digest)
                 Diag.log("overview ${if (morning) "morning" else "evening"} shown: ${digest.title} (${digest.lines.size} lines)")
                 OverviewNotifications.schedule(context, graph.settings.overview.first())
