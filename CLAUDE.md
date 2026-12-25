@@ -88,6 +88,16 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
   *Debugging über WLAN* auszuschalten. Mehrere Geräte: `adb -s <serial>`; die Uhr startet
   mit `am start -n com.avlreminder/com.avlreminder.wear.WatchActivity`.
 - Starten mit `adb shell am start -n com.avlreminder/.ui.MainActivity`, **nie mit `adb shell monkey`** (schaltet die Auto-Rotation ein, 2026-11-08).
+- **Gerätetests führt Claude selbst aus** (Kevin, 2026-12-24), mit `tools/geraet.py` und zuerst im
+  Emulator (docs/geraetetest.md F). adb immer mit `-s <serial>`, denn Kevins Geräte können
+  gleichzeitig verbunden sein.
+- **Test-App `com.avlreminder.test`** auf Handy und Uhr: Nach Kevins Go für die Sitzung darf Claude
+  sie installieren, bedienen, leeren und entfernen und Bildschirmfotos von ihr machen (nur im
+  Scratchpad, danach löschen). „Nicht stören“, Bluetooth und WLAN nur nach Ansage, danach
+  zurücksetzen, denn sie treffen auch Kevins echte Reminder. Die Uhrzeit dort nie verstellen.
+- **Kevins App `com.avlreminder`**: nur lesen, nie tippen.
+- **Nie `connectedDebugAndroidTest`** starten, solange Handy oder Uhr verbunden sind: Gradle nimmt
+  alle verbundenen Geräte und deinstalliert die App danach, Kevins Daten wären weg.
 - Bei Gerätetests genau sagen, wann Kevin sperren, entsperren oder etwas tun soll.
   Simulationen danach zurücksetzen.
 - Diagnose: `adb exec-out run-as com.avlreminder cat files/diag/diag.log` und

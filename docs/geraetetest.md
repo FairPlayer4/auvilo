@@ -114,3 +114,37 @@ löscht oder ein zweites Gerät braucht, läuft im **Emulator** mit einem eigene
 ## E. Nach dem Test
 - Claude liest `adb logcat -d -s AvlDiag` und `files/diag/diag.log` (per `run-as`) und
   gleicht sie mit den Erwartungen ab. Simulationen (DND, Standort, Zeit) zurücksetzen.
+
+## F. Selbst ausgeführte Tests (Claude)
+
+Kevin, 2026-12-24: Die manuellen Tests sind fehleranfällig und kosten Zeit, Claude soll sie selbst
+ausführen. Dafür gibt es `tools/geraet.py` (Aufruf und Regeln im Kopf des Skripts, die Abläufe
+nennt `--list`) und eine eigene **Test-App** „AuViLo Test“ (`com.avlreminder.test`, Build-Variante
+`geraetetest`): derselbe Code, eigene Daten, neben Kevins App installierbar, ohne Cloud-Backup.
+
+```bash
+./gradlew -q :app:assembleGeraetetest :wear:assembleGeraetetest
+python -I -X utf8 tools/geraet.py start
+python -I -X utf8 tools/geraet.py installieren
+python -I -X utf8 tools/geraet.py K4 K57
+python -I -X utf8 tools/geraet.py --gegenprobe
+python -I -X utf8 tools/geraet.py stop
+```
+
+- **Emulator zuerst:** Nur dort stellt das Skript die Uhr vor, setzt eine PIN und startet neu.
+  Der Emulator läuft mit `-read-only`, sein Abbild bleibt unverändert. Immer nur einer, und nicht
+  neben einem Gradle-Lauf: Der Rechner ist sonst überlastet, und Abläufe werden grundlos rot.
+- **Echte Geräte** (S24 und Uhr) nur für das, was sie brauchen: Uhr (K45, K46, K60), Darstellung
+  von Samsung, echte Kamera. Nach Kevins Go für die Sitzung, Regeln in CLAUDE.md.
+- **Kevins App** wird dabei nur gelesen: K1 bis K3 und K56 nach dem Update, Ankunft (K24 bis K26)
+  aus dem Diagnose-Log des Alltags. Welchen Stand die Uhr zuletzt bekam, steht dort in
+  `shared_prefs/watch.xml` (Base64, `WatchCodec`).
+- **Bei Kevin bleiben:** sprechen (K43), QR-Code scannen (K51), seine echte Sicherung (C2 bis C4),
+  Lesbarkeit, Vibration und Ton beurteilen.
+- Ein roter Ablauf ist erst ein Fund, wenn klar ist, dass es nicht am Werkzeug oder am Emulator
+  liegt. Ein neuer Ablauf muss einmal rot gewesen sein.
+- **Was die Abläufe nicht prüfen**, obwohl es in den Tabellen oben steht: K5 Lesbarkeit; K13
+  Foto und Audio; K18 „entfällt, wenn schon erledigt“; K27 und K58 die Anzeige auf der Uhr; K34
+  das Speichern danach; K41 „nach dem Update kein Einstieg von selbst“; K42 *Lauter* lang halten
+  und die Lautstärkeanzeige; K49 abhaken und *Erledigte entfernen*.
+- **Nicht gelöst:** Die Ankunft über das WLAN (K24) kam im Emulator nicht an, Ursache offen.

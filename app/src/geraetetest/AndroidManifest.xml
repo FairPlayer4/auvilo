@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The separate test app for device tests (docs/geraetetest.md F): own applicationId, own data. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:label="AuViLo Test"
+        tools:replace="android:label">
+        <!-- As in src/debug: only the adb shell holds DUMP. -->
+        <provider
+            android:name="com.avlreminder.claude.ClaudeProvider"
+            android:authorities="${applicationId}.claude"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

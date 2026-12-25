@@ -77,7 +77,20 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("upload")
         }
+        // Eigene Test-App "AuViLo Test" für Gerätetests durch Claude (docs/geraetetest.md F):
+        // com.avlreminder.test mit eigenen Daten neben Kevins App. Nur mit tools/geraet.py benutzen.
+        create("geraetetest") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".test"
+            matchingFallbacks += "debug"
+            // Ohne Cloud: Die Google-Anmeldung hängt am Paketnamen, und Testdaten gehören nicht dorthin.
+            buildConfigField("String", "CLOUD_SERVER_URL", "\"\"")
+            buildConfigField("String", "CLOUD_WEB_CLIENT_ID", "\"\"")
+        }
     }
+
+    // Die Schnittstelle für Claude gibt es auch in der Test-App.
+    sourceSets.getByName("geraetetest") { kotlin.directories += "src/debug/java" }
 
     buildFeatures {
         compose = true

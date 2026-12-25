@@ -45,6 +45,13 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("upload")
         }
+        // Eigene Test-App "AuViLo Test" für Gerätetests durch Claude (docs/geraetetest.md F):
+        // com.avlreminder.test mit eigenen Daten neben Kevins App. Nur mit tools/geraet.py benutzen.
+        create("geraetetest") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".test"
+            matchingFallbacks += "debug"
+        }
     }
 
     buildFeatures {

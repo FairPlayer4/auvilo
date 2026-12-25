@@ -42,6 +42,11 @@ Kevins privater Rechner (Windows 11 Pro), eingerichtet am 2026-10-31.
 | Google Play-Dienste | 26.40.32 (Geofencing, Fused Location verfügbar) |
 
 ## Emulator
+- Gerätetests: `tools/geraet.py start` und `stop` (geraetetest.md F), Port 5590, `-read-only`.
+  Es darf nur einer laufen: Zwei auf demselben Port zeigt `adb devices` als einen, und Befehle
+  landen beim falschen (2026-12-24).
+- Kurz nach dem Start meldet er oft „System UI isn't responding“: *Wait* tippen und warten, bis
+  `/proc/loadavg` sinkt; das Skript macht das selbst.
 - adb im Emulator: Der Dialog „USB-Debugging zulassen“ lässt sich nur per
   Touch-Ereignis der Konsole bestätigen (Koordinaten auf 0–32767 skaliert);
   `-skip-adb-auth` wirkt bei Play-Abbildern nicht.

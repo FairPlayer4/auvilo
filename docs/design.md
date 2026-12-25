@@ -841,8 +841,11 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
   Ankunft), geschlossene haben keinen, laut erst ab *laut ab* des Tages. Ein Fehler aus der echten
   Nutzung wird zuerst als Tag in `DayScenarioTest` nachgestellt. Tests mit „(open point)“
   im Namen halten das heutige Verhalten fest, über das noch entschieden wird.
-- **Emulator** nur gezielt (der Rechner ist langsam): exakte Alarme im Doze-Modus, Vollbild
-  auf dem Sperrbildschirm, echte Geofences, Neustart. Noch nicht eingerichtet.
+- **Emulator und Test-App:** `tools/geraet.py` bedient die Test-App `com.avlreminder.test`
+  (Build-Variante `geraetetest`, für `:app` und `:wear`) per adb und prüft Klingeln, Vollbild
+  über der Sperre, Neustart und Sitzung in der echten Oberfläche; Ablauf und Grenzen in
+  geraetetest.md F. Nur gezielt, der Rechner ist langsam. Der Provider aus Kap. 15 heißt dort
+  `com.avlreminder.test.claude`. Nicht in der CI.
 - **Fake wie Room:** Fälle, deren Ergebnis davon abhängt, wie das Repository speichert
   (`scenarios/RepositoryCases` in den Testhilfen), laufen in `core` gegen das
   Fake-Repository und in `:app` gegen Room.
@@ -888,7 +891,8 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
 ## 15. Schnittstelle für Claude (Anf. 7.26 AG11)
 
 - **Weg:** `ContentProvider` `com.avlreminder.claude`, nur im Debug-Source-Set
-  (`app/src/debug`), geschützt mit `android.permission.DUMP` (hat nur die adb-Shell).
+  (`app/src/debug`, die Test-App `geraetetest` benutzt dieselbe Klasse mit eigener Adresse),
+  geschützt mit `android.permission.DUMP` (hat nur die adb-Shell).
   `call()` prüft die Berechtigung selbst, weil das Manifest sie dort nicht erzwingt.
   Antwort als Bundle-Extra `json`.
   ```bash

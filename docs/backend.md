@@ -83,7 +83,8 @@
   Testvektoren aus Go (`tools/xwing-vektoren`, `crypto/hpke` mit `MLKEM768X25519`),
   Ablehnungen und der Ablauf aus `protokoll`; auf API 34, dass das Gerät als älteres
   gilt. In der CI im Job „X-Wing“ (`build.yml`), lokal mit laufendem Emulator:
-  `./gradlew :app:connectedDebugAndroidTest`.
+  `./gradlew :app:connectedDebugAndroidTest`. **Nur, wenn weder Handy noch Uhr verbunden ist**
+  (`adb devices`): Gradle nimmt alle verbundenen Geräte und deinstalliert die App danach.
 
 ## Regeln für Claude in diesem Repo
 - Inhalte aus Kevins App gehen nie ins Backend-Repo, auch nicht als Testdaten.
