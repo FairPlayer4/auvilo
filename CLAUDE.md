@@ -83,6 +83,10 @@ Strenge und invasive Mechanismen sind gewollt. Kommunikation auf **Deutsch, mit 
   Kevin nennt IP:Port und Code aus *Gerät mit Kopplungscode koppeln*, dann `adb pair`; den
   Port zum Verbinden zeigt `adb mdns services` (`_adb-tls-connect`), dann `adb connect`.
   Danach Kevin erinnern, *Debugging über WLAN* auszuschalten (wie USB-Debugging oben).
+- **WLAN 5 GHz im Heimnetz** (Kevin, 2026-12-25): Die Uhr verbindet sich sonst nicht (bekannter
+  Fehler). **Bevor** Kevin für die Uhr *Debugging über WLAN* einschaltet, erinnern, 5 GHz
+  auszuschalten; **nach** der Installation bzw. Gerätesitzung erinnern, 5 GHz wieder
+  **einzuschalten**, zusammen mit der Erinnerung ans Debugging. Bricht die Sitzung ab, gilt das auch.
 - **Uhr** (Watch-App, design.md 17): nur über WLAN, dieselben Regeln wie beim Handy: erst
   nach Kevins Go, `adb install -r`, nie deinstallieren; erst die Handy-App, dann die Uhr,
   beide aus demselben Stand. Danach Kevin erinnern, auf der Uhr *ADB-Debugging* und
