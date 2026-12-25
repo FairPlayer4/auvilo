@@ -113,5 +113,7 @@
  "M115": "app:com.avlreminder.alarm.ProofCameraStartTest#whileTheCameraStartsTheVolumeKeyIsTakenWithoutAPhoto",
  "M116": "app:com.avlreminder.alarm.PhotoShutterTest#onlyAReadyCameraTakesAPhoto",
  "M117": "app:com.avlreminder.alarm.PhotoShutterTest#anErrorOnReleaseIsReportedAndTheNextPressWorks",
- "M118": "app:com.avlreminder.alarm.ProofCameraStartTest#withoutACameraTheScreenSaysSoAndTheKeyIsStillTaken"
+ "M118": "app:com.avlreminder.alarm.ProofCameraStartTest#withoutACameraTheScreenSaysSoAndTheKeyIsStillTaken",
+ "M119": "wear:com.avlreminder.wear.TileAndActivityTest#geht das Handy bei offener App weg, sucht die Uhr es wieder[34]",
+ "M120": "wear:com.avlreminder.wear.TileAndActivityTest#im Hintergrund sucht die Uhr nicht, beim Zurueckkommen gleich[34]"
 }

@@ -1084,7 +1084,10 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
 - **Zustand** (`/avl/state`): `WatchSync.push` nach jedem Befehl, an derselben Stelle wie
   `SessionService.show` (`AppGraph.refresh`), nur wenn sich die Bytes geändert haben;
   außerdem, wenn die Uhr wieder in der Nähe ist (`onCapabilityChanged`) oder mit
-  `/avl/hello` fragt (App geöffnet, Kachel sichtbar). Nach einem Sendefehler wird der
+  `/avl/hello` fragt (App geöffnet, Kachel sichtbar). Findet die offene App das Handy nicht oder
+  geht es weg, sucht sie alle `Watch.SEARCH_PAUSE_MS` (z. B. 3 s) weiter, nur im Vordergrund
+  (`WearGraph.stayInTouch`; bis 2026-12-25 nur einmal beim Öffnen, dann blieb „Keine Verbindung“
+  stehen). Nach einem Sendefehler wird der
   nächste Zustand wieder geschickt. Die Uhr behält den letzten Stand in ihren
   SharedPreferences (kein Backup) und zeigt sein Alter.
 - **Befehle** (`/avl/act`): Termin-Id, `WatchAction` (`START`, `STILL_ON`, `DONE`,
@@ -1122,7 +1125,7 @@ Nachfrage und ihr Ende, Spiegelung mit und ohne Watch-App. `:wear` (Robolectric)
 `PhoneListenerTest` durch den echten Dienst, `WatchRouteTest` (Knöpfe, Doppeltipp,
 ohne Verbindung, keine Antwort, abgelehnt, *Rückgängig*, *Ich starte jetzt*),
 `TileAndActivityTest` (Kachel je Fall; Start von der Kachel und Erlaubnis durch die echte
-Activity, mit Neuaufbau). Mutanten M17–M25 in `tools/mutate.py`.
+Activity, mit Neuaufbau; Suche nach dem Handy). Mutanten M17–M25, M119 und M120 in `tools/mutate.py`.
 
 **Uhr als Gerät:** Installieren per adb über WLAN (auf der Uhr *Entwickleroptionen →
 ADB-Debugging* und *Debugging über WLAN*, *Neues Gerät koppeln*; am Rechner `adb pair` und

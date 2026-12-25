@@ -109,10 +109,11 @@ für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapsho
 der Kamera-Korrektur, Gegenprobe (Alarme pausiert) rot wie gewollt. Test-App am 2026-12-25 auf Handy
 und Uhr installiert (Kevins Go), beide finden sich. Dort bestanden: K27, K45 (Start, *Abbruch*,
 *Rückgängig*, *Fertig* von der Uhr), K46 (Nachfrage, *Noch dran*), K60 (Vorrat, Wechsel am Handy).
-**Offen, Fehler der Watch-App:** Beim Öffnen bleibt manchmal „Keine Verbindung zum Handy“ stehen,
-bis man sie neu startet (Kevin, 2026-12-25, auch in seiner App; mit der Test-App einmal gesehen,
-direkt nach dem Leeren). `WatchActivity.onResume` fragt nur einmal (`WearGraph.hello`, höchstens
-5 s) und versucht es nicht erneut, solange die App offen ist.
+**Fehler der Watch-App behoben am 2026-12-25, noch nicht installiert:** Beim Öffnen blieb manchmal
+„Keine Verbindung zum Handy“ stehen, bis man sie neu startete (Kevin, auch in seiner App). Sie
+suchte nur einmal, jetzt sucht sie im Vordergrund weiter (design.md 17). **Am Gerät prüfen:** Uhr
+mit offener App vom Handy trennen (z. B. Bluetooth kurz aus) und zurück, sie verbindet sich ohne
+Neustart; ebenso mehrere Kaltstarts.
 
 ## Offen
 0. **Gerätetests zu V1.3c0–V1.3c11** (alle installiert, siehe oben): ein verpasster Termin

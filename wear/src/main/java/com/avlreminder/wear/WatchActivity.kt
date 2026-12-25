@@ -8,7 +8,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 
 /**
@@ -33,17 +35,14 @@ class WatchActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && savedInstanceState == null) {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        // Only in the foreground, there from every return on anew.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { wear.stayInTouch() } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.startId()?.let { start.value = it }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        lifecycleScope.launch { runCatching { wear.hello() } }
     }
 
     private fun Intent.startId(): Long? = getLongExtra(EXTRA_START, NONE).takeIf { it != NONE }

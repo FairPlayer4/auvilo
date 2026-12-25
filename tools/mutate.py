@@ -672,6 +672,16 @@ MUTANTS = [
            "else CameraStart.UNAVAILABLE",
            "else CameraStart.READY",
            ("app:com.avlreminder.alarm.ProofCameraStartTest",)),
+    Mutant("M119", "Watch-App: sucht das Handy beim Öffnen nur einmal (Kevin, 2026-12-25)",
+           WEAR + "WearGraph.kt",
+           "if (!asked || !connected.value) asked = hello()",
+           "if (!asked) { hello(); asked = true }",
+           ("wear:com.avlreminder.wear.TileAndActivityTest",)),
+    Mutant("M120", "Watch-App: sucht das Handy im Hintergrund weiter (Akku)",
+           WEAR + "WatchActivity.kt",
+           "repeatOnLifecycle(Lifecycle.State.RESUMED)",
+           "repeatOnLifecycle(Lifecycle.State.CREATED)",
+           ("wear:com.avlreminder.wear.TileAndActivityTest",)),
 ]
 
 

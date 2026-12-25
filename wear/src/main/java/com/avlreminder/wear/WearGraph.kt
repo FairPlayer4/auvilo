@@ -12,6 +12,7 @@ import com.avlreminder.core.usecases.WatchState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -80,6 +81,19 @@ class WearGraph(context: Context, private val link: PhoneLink, val clock: Clock)
     suspend fun hello(): Boolean {
         val phone = phone() ?: return false
         return link.send(phone, Watch.PATH_HELLO, ByteArray(0))
+    }
+
+    /**
+     * While the app is open: asks for the state, and without the phone looks for it again every
+     * [Watch.SEARCH_PAUSE_MS]. A single look on opening is not enough: right after a start Play
+     * services often do not know the phone yet or answer too late. With the phone it is quiet (battery).
+     */
+    suspend fun stayInTouch() {
+        var asked = false
+        while (true) {
+            if (!asked || !connected.value) asked = hello()
+            delay(Watch.SEARCH_PAUSE_MS)
+        }
     }
 
     /** Sends [action] for [occurrenceId] and waits for the phone's answer. */

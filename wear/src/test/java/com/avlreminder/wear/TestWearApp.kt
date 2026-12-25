@@ -35,12 +35,16 @@ class FakePhoneLink(private val context: Context) : PhoneLink {
 
     @Volatile var phone: String? = PHONE
     @Volatile var answer: ((WatchCommand) -> WatchResult?)? = { WatchResult(it.requestId, true) }
+    /** The phone is nearby, but no message goes out. */
+    @Volatile var deaf: Boolean = false
+    /** How often the watch looked for the phone. */
+    @Volatile var looks: Int = 0
     val sent: MutableList<Sent> = Collections.synchronizedList(mutableListOf())
 
-    override suspend fun nearbyPhone(): String? = phone
+    override suspend fun nearbyPhone(): String? = phone.also { looks++ }
 
     override suspend fun send(nodeId: String, path: String, data: ByteArray): Boolean {
-        if (phone == null) return false
+        if (phone == null || deaf) return false
         sent += Sent(nodeId, path, data)
         if (path == Watch.PATH_ACT) {
             val command = WatchCodec.decodeCommand(data)!!
@@ -54,6 +58,8 @@ class FakePhoneLink(private val context: Context) : PhoneLink {
 
     fun reset() {
         phone = PHONE
+        deaf = false
+        looks = 0
         answer = { WatchResult(it.requestId, true) }
         sent.clear()
     }

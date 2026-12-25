@@ -99,6 +99,9 @@ object Watch {
     /** Without an answer from the phone the button is free again after this (design.md 17). */
     const val ANSWER_TIMEOUT_MS = 10_000L
 
+    /** While the watch app is open without the phone it looks for it again after this pause. */
+    const val SEARCH_PAUSE_MS = 3_000L
+
     /** "Rückgängig" on the watch, as long as on the phone (`Undo.TIMEOUT_MS`, 7.31). */
     const val UNDO_MS = 60_000L
 

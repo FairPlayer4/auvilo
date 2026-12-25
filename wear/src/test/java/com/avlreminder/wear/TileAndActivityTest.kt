@@ -2,6 +2,7 @@ package com.avlreminder.wear
 
 import android.Manifest
 import android.content.Intent
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.protolayout.DeviceParametersBuilders
@@ -19,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 /** Die Kachel (G8) und der Weg von ihr in die App, durch die echte Activity (design.md 17). */
 @Config(sdk = [34, 36])
@@ -101,6 +103,68 @@ class TileAndActivityTest {
             scenario.recreate()
             scenario.onActivity { assertEquals(null, shadowOf(it).lastRequestedPermission) }
             assertTrue(app.link.commands().isEmpty())
+        }
+    }
+
+    private fun hellos() = app.link.sent.count { it.path == Watch.PATH_HELLO }
+
+    /** Lets [n] pauses of the search pass. */
+    private fun pauses(n: Int) = repeat(n) { ShadowLooper.idleMainLooper(Watch.SEARCH_PAUSE_MS, TimeUnit.MILLISECONDS) }
+
+    /** Kevin, 2026-12-25: Vorher blieb „Keine Verbindung zum Handy“ stehen, bis man die App neu startete. */
+    @Test
+    fun `ohne Handy beim Oeffnen sucht die Uhr weiter, bis es da ist, und dann nicht mehr`() {
+        app.link.phone = null
+        launch(start = null).use {
+            pauses(2)
+            assertFalse(app.wear.connected.value)
+            app.link.phone = FakePhoneLink.PHONE
+            pauses(2)
+            assertTrue(app.wear.connected.value)
+            assertEquals(1, hellos())
+            val looks = app.link.looks
+            pauses(5)
+            assertEquals("connected: no more looking (battery)", looks, app.link.looks)
+        }
+    }
+
+    @Test
+    fun `geht das Handy bei offener App weg, sucht die Uhr es wieder`() {
+        launch(start = null).use {
+            pauses(1)
+            assertEquals(1, hellos())
+            app.wear.connected(false)
+            pauses(2)
+            assertTrue(app.wear.connected.value)
+            assertEquals(2, hellos())
+        }
+    }
+
+    @Test
+    fun `geht die Frage nach dem Stand nicht hinaus, fragt die Uhr noch einmal`() {
+        app.link.deaf = true
+        launch(start = null).use {
+            pauses(1)
+            assertEquals(0, hellos())
+            app.link.deaf = false
+            pauses(2)
+            assertEquals(1, hellos())
+        }
+    }
+
+    @Test
+    fun `im Hintergrund sucht die Uhr nicht, beim Zurueckkommen gleich`() {
+        app.link.phone = null
+        launch(start = null).use { scenario ->
+            pauses(1)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            val looks = app.link.looks
+            pauses(5)
+            assertEquals(looks, app.link.looks)
+            app.link.phone = FakePhoneLink.PHONE
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            ShadowLooper.idleMainLooper()
+            assertEquals(1, hellos())
         }
     }
 }
