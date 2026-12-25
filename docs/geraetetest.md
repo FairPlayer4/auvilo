@@ -91,6 +91,7 @@ löscht oder ein zweites Gerät braucht, läuft im **Emulator** mit einem eigene
 | K62 | Tagesziel: still, dann Alarm (design.md 10.3) **[P]** | „Test Creme“ mit Tagesziel 3×, Abstand 15 min, erlaubte Zeit so, dass das erste Mal in etwa 20 min *spätestens* ist, Alarm 5 min vorher; Handy gesperrt liegen lassen, nicht reagieren | erst nur eine stille Benachrichtigung mit Stand und „spätestens …“, kein Wecker in der Statusleiste; 5 min vorher (wirksam höchstens der halbe Abstand) der Alarm, auf die Minute; ab *spätestens* wieder still, „heute höchstens 2“ |
 | K63 | Tagesziel: Ruhephase **[P]** | „Test Creme“ mit einer Ruhephase, die in wenigen Minuten beginnt; Hinweis stehen lassen, Handy gesperrt | der Hinweis verschwindet mit Beginn der Ruhephase und kommt an ihrem Ende wieder |
 | K64 | Tagesziel: Knöpfe | auf *Heute* *Jetzt gemacht*, gleich noch einmal; *Mehr* → *Schieben oder auslassen*, *Dieses Mal auslassen*; danach *Heute nicht mehr* mit Grund, dann unter *Erledigt* *Zurücknehmen* | beim zweiten Mal „Erst … her, trotzdem zählen?“; der Knopf nennt vorher, was es kostet; nach *Heute nicht mehr* steht der nächste Termin morgen, nach dem Zurücknehmen wieder heute |
+| K65 | Tagesziel im Formular, ein ganzer Tag | „Test Creme“ im Formular als *Tagesziel* 3× mit 1 h Abstand anlegen; dreimal *Jetzt gemacht*, dazwischen das Display aus und nach mehr als 1 h gleich nach dem Entsperren tippen | Vorschau „Erstes Mal 08:00 bis 20:00, letztes spätestens 22:00.“; keine Frage nach dem Abstand; danach „geschafft“, Ruhe bis zum Morgen, dann still und wieder ab 0 |
 | K49 | Einkaufsliste (7.23 E0, V1.4a2) | Tab *Einkauf*; „Test Milch“ eintragen, *Fertig* auf der Tastatur, gleich „Test Brot“ mit *+*; „test milch“ noch einmal eintragen; „Test Milch“ antippen, schnell zweimal; „Test Milch“ eintippen; „Test Brot“ abhaken, ×; *Erledigte entfernen*, erst *Abbrechen*, dann *Entfernen* | Tastatur bleibt offen, beide stehen oben, neuester zuerst; „steht schon auf der Liste“; abgehakt unter *Erledigt*, durchgestrichen, auch nach dem Doppeltipp; „ist wieder auf der Liste“ und oben; × entfernt nur „Test Brot“; nach *Entfernen* ist *Erledigt* leer. `diag.log` ohne die Artikel |
 | K48 | Watch-App mit Nachweis am Handy (G4) | Reminder mit Sitzung und Foto-Nachweis auf der Uhr starten, nach dem Minimum auf die Uhr schauen | *Fertig* und *Teilschritt* fehlen, die Uhr sagt „Fertig am Handy“; am Handy geht *Fertig* mit Foto wie bisher |
 | K23 | Orte (7.29) | *Einstellungen → Orte*, zuhause im WLAN *Hier festlegen* | „Standort übernommen · WLAN „…“ übernommen“, Zugangspunkte gezählt; `diag.log` ohne WLAN-Namen und BSSIDs |
@@ -154,4 +155,12 @@ python -I -X utf8 tools/geraet.py stop
   Foto und Audio; K18 „entfällt, wenn schon erledigt“; K27 und K58 die Anzeige auf der Uhr; K34
   das Speichern danach; K41 „nach dem Update kein Einstieg von selbst“; K42 *Lauter* lang halten
   und die Lautstärkeanzeige; K49 abhaken und *Erledigte entfernen*.
+- **Update prüfen (K61):** Vor dem Bau der neuen Version die alte `app-geraetetest.apk` beiseitelegen
+  und mit `--alt <apk>` angeben; beide müssen auf diesem Rechner gebaut sein (gleiche Signatur).
+- **Doze:** K62 und K63 erzwingen den Tiefschlaf (`dumpsys deviceidle force-idle`). Kurz vor einem
+  Wecker lässt Android ihn nicht zu, geprüft wird er deshalb vor den stillen Wechseln.
+- **K12 bricht manchmal ab** („Emulator nicht wieder da“): Der Emulator-Prozess beendet sich dann beim
+  Neustart selbst (2026-12-25, 4 von 5 Läufen, Ursache offen; ohne die Test-App nicht beobachtet).
+  Neu starten und K12 allein wiederholen. Danach fehlt der Emulator auch allen folgenden Abläufen,
+  K12 also zuletzt.
 - **Nicht gelöst:** Die Ankunft über das WLAN (K24) kam im Emulator nicht an, Ursache offen.

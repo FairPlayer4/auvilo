@@ -129,5 +129,6 @@
  "M131": "app:com.avlreminder.alarm.DayGoalGlueTest#die Übersicht hat eine Zeile für das Tagesziel",
  "M132": "app:com.avlreminder.alarm.DayGoalGlueTest#die Benachrichtigung nennt Stand und spätestens, Erledigt plant einen Abstand später",
  "M133": "app:com.avlreminder.ui.DayGoalUiTest#das Formular lässt weg, was nicht geht, und behält es für den anderen Takt",
- "M134": "app:com.avlreminder.ui.DayGoalUiTest#Keine Zeit gehabt öffnet nach dem Speichern der Antwort das Formular"
+ "M134": "app:com.avlreminder.ui.DayGoalUiTest#Keine Zeit gehabt öffnet nach dem Speichern der Antwort das Formular",
+ "M135": "app:com.avlreminder.alarm.DayGoalGlueTest#nach dem Schlafen kennt Heute die Zeit und fragt nicht nach dem Abstand"
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,6 +29,7 @@ import com.avlreminder.ui.MainActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -162,6 +164,41 @@ class DayGoalGlueTest {
         }
         graph.settle()
         assertEquals(180, minutesFromNow(next(id)!!.dueAt))
+    }
+
+    // KRITISCH: Schläft das Handy, steht delay() still; beim Entsperren muss der Bildschirm die Zeit neu lesen (K65).
+    @Test
+    fun `nach dem Schlafen kennt Heute die Zeit und fragt nicht nach dem Abstand`() {
+        val id = creme()
+        done(id, clock(10))
+        val o = open(id, clock(13), OccurrenceState.PLANNED)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            waitFor("doneNow$id")
+            scenario.moveToState(Lifecycle.State.CREATED)
+            TestClock.advance(Duration.ofMinutes(90))
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            tap("doneNow$id")
+            compose.waitUntil(5_000) { stored(o).state == OccurrenceState.DONE || shown("tooSoonOk") }
+            assertFalse(shown("tooSoonOk"))
+        }
+        assertEquals(OccurrenceState.DONE, stored(o).state)
+    }
+
+    @Test
+    fun `nach dem Schlafen kennt auch der Alarm die Zeit`() {
+        val id = creme()
+        done(id, clock(10))
+        val o = open(id, clock(11))
+        ActivityScenario.launch<AlarmActivity>(AlarmActivity.intent(context, o)).use { scenario ->
+            waitFor("complete")
+            scenario.moveToState(Lifecycle.State.CREATED)
+            TestClock.advance(Duration.ofMinutes(90))
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            tap("complete")
+            compose.waitUntil(5_000) { stored(o).state == OccurrenceState.DONE || shown("tooSoonOk") }
+            assertFalse(shown("tooSoonOk"))
+        }
+        assertEquals(OccurrenceState.DONE, stored(o).state)
     }
 
     @Test

@@ -689,8 +689,9 @@ warnen (doppelt) oder eine Stufe strenger, *Passt so*. Danach 14 Tage Ruhe (`hin
 wird neu gezählt. Sie ersetzt den Hinweis zu *Später* (10.2).
 
 Tests: `DayGoalsTest`, `DayGoalEngineTest`, `RepositoryCases` (Fake und Room), `DayGoalUiTest`,
-`DayGoalGlueTest`; Mutanten M121–M134; Gerätetests K61–K64. **[P]** Hinweis verschwindet in der
-Ruhephase und kommt wieder, auch im Doze; der Wechsel von still zu Alarm ist pünktlich.
+`DayGoalGlueTest`; Mutanten M121–M134; Gerätetests K61–K65. Im Emulator am 2026-12-25 bestätigt: Der
+Hinweis verschwindet in der Ruhephase und kommt wieder, auch im Doze, und jeder Wechsel zwischen still
+und Alarm ist auf die Minute. **[P]** Dasselbe auf dem S24.
 
 ## 11. Bedienung
 
@@ -730,6 +731,9 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
 - **Einkauf:** Einkaufsliste (11.7).
 - **Einstellungen:** Vorschläge, Darstellung, Alarmzeiten, Nachfragen, Vorlagen,
   Übersicht, Zuhause, Berechtigungen. Zahnrad auf allen vier Tabs.
+- **Uhrzeit im Bildschirm** (`WhileShown`): *Heute* und der Alarm lesen sie alle 30 bzw. 15 s und sofort,
+  wenn sie wieder sichtbar sind. `delay()` steht still, solange das Handy schläft; vorher zeigte ein
+  offen gelassener Bildschirm nach dem Entsperren bis zu 30 s die alte Zeit (V1.4a4, M135).
 - **Knöpfe mit Engine-Aufruf** (*Probealarm stellen*, *Hier festlegen*) sperren mit
   `rememberBusy`, bis das Ergebnis da ist; der Mutex in `withEngine` reiht einen zweiten
   Tipp nur ein (E31, V1.3c14).

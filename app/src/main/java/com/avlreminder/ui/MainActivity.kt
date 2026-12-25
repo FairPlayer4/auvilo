@@ -52,7 +52,6 @@ import com.avlreminder.ui.screens.LocationDisclosureDialog
 import com.avlreminder.ui.screens.PermissionItem
 import com.avlreminder.ui.theme.AvlTheme
 import com.avlreminder.ui.theme.isDark
-import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 
@@ -212,12 +211,9 @@ class MainActivity : ComponentActivity() {
             val local by vm.local.collectAsStateWithLifecycle()
             var now by androidx.compose.runtime.remember { mutableStateOf(graph.now()) }
             var dnd by androidx.compose.runtime.remember { mutableStateOf(device.isDoNotDisturb()) }
-            LaunchedEffect(Unit) {
-                while (true) {
-                    delay(30_000)
-                    now = graph.now()
-                    dnd = device.isDoNotDisturb()
-                }
+            WhileShown(every = 30_000) {
+                now = graph.now()
+                dnd = device.isDoNotDisturb()
             }
             // The DND exception is only needed once a reminder asks for it.
             LaunchedEffect(reminders) { refreshPermissions() }

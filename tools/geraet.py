@@ -92,6 +92,7 @@ class Geraet:
         self.serial = serial
         self.pausiert = pausiert
         self.uhr: Geraet | None = None
+        self.alt: str | None = None
         self.funk = "_adb-tls-connect" in serial
         self.start = time.time()
         self.fehler: list[str] = []
@@ -251,6 +252,30 @@ class Geraet:
             raise Abbruch(f"anlegen abgelehnt: {r.get('error')}")
         self.sag(f"angelegt „{titel}“ um {um:%H:%M}")
         return r["id"], um
+
+    def neu_ziel(self, titel: str, **ziel) -> int:
+        """Legt ein Tagesziel an (design.md 10.3)."""
+        r = self.api("save", {"reminder": {"title": titel, "schedule": {"type": "daygoal", **ziel}, "strictness": "NORMAL", "character": "DOCUMENT"}})
+        if not r.get("ok"):
+            raise Abbruch(f"anlegen abgelehnt: {r.get('error')}")
+        self.sag(f"angelegt „{titel}“, {ziel['count']}× am Tag")
+        return r["id"]
+
+    def stand(self) -> str:
+        """„1 von 3 · nächstes ab 11:00“, der Stand des einzigen Tagesziels."""
+        return (self.api("today").get("dayGoals") or [{}])[0].get("text", "")
+
+    def doze(self, an: bool):
+        """Tiefschlaf wie nachts auf dem Tisch: Display aus, ohne Ladekabel."""
+        self.nur_emulator("Doze")
+        if an:
+            self.sh("dumpsys battery unplug; input keyevent 223; dumpsys deviceidle enable all")
+            self.sag("Doze: " + self.sh("dumpsys deviceidle force-idle").strip())
+        else:
+            self.sh("dumpsys deviceidle unforce; dumpsys battery reset")
+
+    def im_doze(self) -> bool:
+        return self.sh("dumpsys deviceidle get deep").strip() == "IDLE"
 
     def diag(self, zeilen: int = 40) -> list[str]:
         return self.adb("exec-out", f"run-as {PAKET} tail -n {zeilen} files/diag/diag.log").splitlines()
@@ -674,6 +699,175 @@ def k59(g: Geraet):
     g.pruefe("nach dem neuen Punkt steht wieder ein Termin", g.bis(lambda: g.reminder(nr)["next"], 6))
 
 
+@ablauf("K61", "Update von V1.4a3 (--alt): Sicherung, Reminder und Verlauf unverändert, Alarme neu")
+def k61(g: Geraet):
+    g.nur_emulator("Ältere Version installieren")
+    g.adb("uninstall", PAKET)
+    print("  " + g.adb("install", str(g.alt), t=240).strip())
+    try:
+        g.leer()
+        um = BEGINN + timedelta(hours=3)
+        g.neu("Test Täglich", um=um, minimum="ein Glas", why="Test Warum")
+        g.neu("Test Streng", um=um + timedelta(hours=1), strictness="STRICT", proof={"kind": "EVIDENCE", "photo": True})
+        g.neu("Test Doku", um=um + timedelta(hours=2), **VORRAT)
+        nr, jetzt = g.neu("Test Erledigt")
+        g.sperren()
+        g.klingelt(jetzt)
+        g.tippe("Erledigt")
+        g.bis(lambda: g.reminder(nr)["recent"], 5)
+
+        def alles():
+            return [g.reminder(n) for n in range(1, 5)]
+        vorher, version = alles(), g.sh(f"dumpsys package {PAKET} | grep versionName").strip()
+        print("  " + g.adb("install", "-r", str(APK), t=240).strip())
+        g.oeffne()
+        g.bis(lambda: g.api("status").get("enabled"), 15)
+        neu = g.sh(f"dumpsys package {PAKET} | grep versionName").strip()
+        g.pruefe("die Version ist neu", neu != version, (version, neu))
+        g.pruefe("Sicherung avlreminder-v16-… liegt da", "avlreminder-v16-" in g.sh(f"run-as {PAKET} ls files/backup"))
+        nachher = alles()
+        g.pruefe("vier Reminder mit Verlauf vorher", all(r.get("ok") for r in vorher) and vorher[3]["recent"])
+        g.pruefe("Reminder, Termine und Verlauf unverändert", nachher == vorher,
+                 [(k, a.get(k), b.get(k)) for a, b in zip(vorher, nachher) for k in a if a.get(k) != b.get(k)][:3])
+        g.sperren()
+        g.pruefe("ein alter Reminder klingelt weiter", g.klingelt(um) == "FULLSCREEN")
+    finally:
+        g.adb("install", "-r", str(APK), t=240)
+
+
+@ablauf("K62", "Tagesziel: still, dann Alarm, dann wieder still; Wechsel pünktlich, auch im Doze")
+def k62(g: Geraet):
+    g.leer()
+    # 3 Mal mit 1 h Abstand bis 14:00: das erste spätestens 12:00, Alarm ab 11:30.
+    nr = g.neu_ziel("Test Creme", count=3, minimum=2, gapMinutes=60, windows=["09:00-14:00"], warnMinutes=30)
+    g.pruefe("gleich ein stiller Hinweis mit Stand", g.bis(lambda: "0 von 3 · spätestens 12:00" in g.meldungen(), 90, 2), g.stand())
+    stufen = [z for z in g.diag() if " ring occ=" in z]
+    g.pruefe("ohne zu klingeln", stufen and all("level=SILENT" in z for z in stufen), stufen)
+    g.pruefe("nächster Alarm ist der um 11:30", "11:30" in g.sh("dumpsys alarm | grep -A3 'Next alarm clock'") or
+             any("alarm set" in z and "kind=ALARM_CLOCK" in z for z in g.diag(4)), g.diag(3))
+    g.doze(True)
+    try:
+        ab = BEGINN.replace(hour=11, minute=30)
+        # Hier schläft es nicht tief: Vor einem Wecker (ALARM_CLOCK) lässt Android das nicht zu.
+        g.pruefe("30 min vorher klingelt es", g.klingelt(ab) == "FULLSCREEN")
+        g.pruefe("auf die Minute", puenktlich(g, ab), g.diag(3))
+        for minute in (40, 50):
+            g.sh("input keyevent 223")
+            g.klingelt(ab.replace(minute=minute), vollbild=False)
+        um = BEGINN.replace(hour=12)
+        g.sh("input keyevent 223")
+        g.vor_termin(um, 8)
+        g.sh("dumpsys deviceidle force-idle")  # das Stellen der Uhr kann es wecken
+        g.pruefe("vor dem stillen Wechsel schläft das Handy", g.im_doze())
+        g.pruefe("ab „spätestens“ wieder still", g.klingelt(um, vollbild=False) == "SILENT")
+        g.pruefe("auch das auf die Minute", puenktlich(g, um), g.diag(3))
+    finally:
+        g.doze(False)
+    g.pruefe("der Hinweis sagt, was noch geht", g.bis(lambda: "0 von 3 · spätestens 13:00 · heute höchstens 2" in g.meldungen(), 6), g.stand())
+    g.oeffne()
+    g.sh("cmd statusbar expand-notifications")
+    g.tippe("Erledigt")
+    g.sh("cmd statusbar collapse")
+    g.pruefe("Erledigt aus der Benachrichtigung zählt", g.bis(lambda: g.stand().startswith("1 von 3 · nächstes ab 13:0"), 6), g.stand())
+
+
+def puenktlich(g: Geraet, um: datetime) -> bool:
+    zeilen = [z for z in g.diag(12) if " ring occ=" in z]
+    return bool(zeilen) and 0 <= (datetime.fromisoformat(zeilen[-1][:19]) - um).total_seconds() < 5
+
+
+@ablauf("K63", "Tagesziel: Hinweis verschwindet in der Ruhephase und kommt wieder, auch im Doze")
+def k63(g: Geraet):
+    g.leer()
+    # 2 Mal mit 1 h Abstand: das erste spätestens 13:00, die Ruhephase liegt davor.
+    nr = g.neu_ziel("Test Creme", count=2, minimum=1, gapMinutes=60, windows=["09:00-11:00", "12:00-14:00"], warnMinutes=30)
+    g.pruefe("stiller Hinweis steht da", g.bis(lambda: "Test Creme" in g.meldungen(), 90, 2))
+    g.doze(True)
+    try:
+        g.vor_termin(BEGINN.replace(hour=11), 8)
+        g.sh("dumpsys deviceidle force-idle")  # das Stellen der Uhr kann es wecken
+        g.pruefe("das Handy schläft", g.im_doze())
+        weg = g.bis(lambda: "Test Creme" not in g.meldungen(), 20, 0.5)
+        g.pruefe("verschwindet zu Beginn der Ruhephase", weg and g.jetzt() < BEGINN.replace(hour=11, minute=0, second=20), g.jetzt())
+        g.pruefe("der Termin steht am Ende der Ruhephase", g.termin(nr)["currentAt"].startswith("2026-12-28T12:00"), g.termin(nr))
+        um = BEGINN.replace(hour=12)
+        g.pruefe("danach wieder da, still", g.klingelt(um, vollbild=False) == "SILENT" and g.bis(lambda: "Test Creme" in g.meldungen(), 5))
+        g.pruefe("auf die Minute", puenktlich(g, um), g.diag(3))
+    finally:
+        g.doze(False)
+
+
+@ablauf("K64", "Tagesziel: Jetzt gemacht, Nachfrage, auslassen, Heute nicht mehr, Zurücknehmen")
+def k64(g: Geraet):
+    g.leer()
+    nr = g.neu_ziel("Test Creme", count=3, minimum=2, gapMinutes=60, windows=["09:00-13:00"], warnMinutes=30)
+    g.oeffne()
+    g.tippe("Jetzt gemacht")
+    g.pruefe("zählt sofort", g.bis(lambda: g.stand().startswith("1 von 3 · nächstes ab 11:0"), 6), g.stand())
+    g.tippe("Jetzt gemacht")
+    g.pruefe("vor dem Abstand fragt es nach", g.warte("her, trotzdem zählen?", 6, teil=True))
+    g.tippe("Abbrechen")
+    g.pruefe("Abbrechen zählt nicht", g.stand().startswith("1 von 3"), g.stand())
+    g.tippe("Mehr")
+    g.tippe("Schieben oder auslassen")
+    b = g.warte("Dieses Mal auslassen")
+    g.pruefe("der Knopf nennt vorher, was es kostet", g.finde(b, "dann höchstens 2 von 3", teil=True), g.texte(b))
+    g.tippe("Dieses Mal auslassen")
+    g.pruefe("das nächste Mal ist einen Abstand später", g.bis(lambda: g.stand().startswith("1 von 3 · nächstes ab 12:0"), 6), g.stand())
+    g.oeffne()
+    g.tippe("Mehr")
+    g.tippe("Heute nicht mehr")
+    g.schreibe("Test Grund")
+    g.sh("input keyevent 4")
+    b = g.baum()
+    x, y = g.mitte([a for a in g.finde(b, "Heute nicht mehr")][-1])
+    g.sh(f"input tap {x} {y}")
+    g.pruefe("der nächste Termin ist morgen früh", g.bis(lambda: g.termin(nr)["currentAt"].startswith("2026-12-29T09:00"), 6), g.termin(nr))
+    g.oeffne()
+    g.rolle_zu("ERLEDIGT")
+    # Oben steht das zuletzt Beendete.
+    g.tippe("Zurücknehmen")
+    b = g.baum()
+    x, y = g.mitte(g.finde(b, "Zurücknehmen")[-1])
+    g.sh(f"input tap {x} {y}")
+    g.pruefe("nach dem Zurücknehmen geht es heute weiter", g.bis(lambda: g.termin(nr)["currentAt"].startswith("2026-12-28T"), 6), g.termin(nr))
+
+
+@ablauf("K65", "Tagesziel im Formular anlegen, bis zum Ziel erledigen, am nächsten Morgen wieder")
+def k65(g: Geraet):
+    g.leer()
+    g.tippe("Neuer Reminder")
+    g.schreibe("Test Formular")
+    g.sh("input keyevent 4")
+    g.rolle_zu("Tagesziel")
+    g.tippe("Tagesziel")
+    g.rolle_zu("So oft am Tag")
+    g.tippe("3×")
+    g.rolle_zu("Mindestabstand")
+    g.tippe("1 h")
+    g.pruefe("die Vorschau rechnet", g.rolle_zu("Erstes Mal 08:00 bis 20:00, letztes spätestens 22:00.", oben=False))
+    g.tippe("Speichern")
+    ziel = g.bis(lambda: g.reminder(1).get("reminder"), 6) or {}
+    takt = ziel.get("schedule", {})
+    g.pruefe("gespeichert wie eingegeben", (takt.get("type"), takt.get("count"), takt.get("gapMinutes"), takt.get("windows")) == ("daygoal", 3, 60, ["08:00-22:00"]), takt)
+    g.oeffne()
+    for mal in (1, 2, 3):
+        g.tippe("Jetzt gemacht")
+        g.pruefe(f"{mal} von 3", g.bis(lambda: g.stand().startswith(f"{mal} von 3"), 6), g.stand())
+        if mal < 3:
+            # Display aus, Zeit vergeht, gleich nach dem Einschalten tippen: Heute muss die Zeit kennen.
+            g.sh("input keyevent 223")
+            time.sleep(1)
+            g.uhr_auf(g.jetzt() + timedelta(minutes=61))
+            g.oeffne()
+    g.pruefe("geschafft", "geschafft" in g.stand() and g.termin(1)["currentAt"].startswith("2026-12-29T08:00"), g.stand())
+    vorher = sum(" ring occ=" in z for z in g.diag(200))
+    g.vor_termin(BEGINN.replace(day=29, hour=7, minute=59))
+    g.pruefe("bis zum Morgen ist Ruhe", sum(" ring occ=" in z for z in g.diag(200)) == vorher)
+    g.pruefe("am Morgen kommt der stille Hinweis", g.klingelt(BEGINN.replace(day=29, hour=8), vollbild=False) == "SILENT")
+    g.pruefe("und zählt wieder ab 0", "0 von 3" in g.meldungen(), g.stand())
+
+
 # Mit der Uhr: nur auf den echten Geräten, in echter Zeit.
 
 def an_der_uhr(g: Geraet, titel: str, **felder) -> tuple[Geraet, int]:
@@ -755,7 +949,11 @@ def emulator_starten():
     # Direkt nach dem Start ist er überlastet, dann hängt die Oberfläche („System UI isn't responding“).
     while time.time() < ende:
         if float(g.sh("cat /proc/loadavg").split()[0]) < 6:
-            b = g.baum()
+            try:
+                b = g.baum()
+            except Abbruch:  # noch keine Oberfläche
+                time.sleep(2)
+                continue
             if not g.finde(b, "isn't responding", teil=True):
                 print("Emulator bereit")
                 return
@@ -769,6 +967,7 @@ def main() -> int:
     p.add_argument("was", nargs="*", help="start, installieren, stop oder K-Nummern")
     p.add_argument("--serial", default=f"emulator-{PORT}")
     p.add_argument("--uhr", help="Seriennummer der Uhr, für K45, K46 und K60")
+    p.add_argument("--alt", help="Test-App von V1.4a3 (Schema 16), für K61")
     p.add_argument("--list", action="store_true")
     p.add_argument("--gegenprobe", action="store_true", help="K4 mit pausierten Alarmen; muss rot werden")
     a = p.parse_args()
@@ -780,6 +979,7 @@ def main() -> int:
         emulator_starten()
         return 0
     g = Geraet(a.serial, pausiert=a.gegenprobe)
+    g.alt = a.alt
     if a.uhr:
         g.uhr = Geraet(a.uhr)
     if a.was == ["stop"]:
@@ -818,6 +1018,9 @@ def main() -> int:
         if f in (k45, k46, k60) and g.uhr is None:
             ergebnis[nr] = "übersprungen (braucht --uhr)"
             continue
+        if f is k61 and g.alt is None:
+            ergebnis[nr] = "übersprungen (braucht --alt)"
+            continue
         g.fehler, g.geprueft, g.start = [], 0, time.time()
         print(f"{nr} {titel}", flush=True)
         try:
@@ -833,6 +1036,9 @@ def main() -> int:
             ziel.sh(f"pm clear {PAKET}")  # sonst klingelt ein Test-Reminder alle 10 min weiter
     print("\n" + "\n".join(f"{nr:4} {e}" for nr, e in ergebnis.items()))
     rot = any("ROT" in e for e in ergebnis.values())
+    if a.gegenprobe and any("übersprungen" in e for e in ergebnis.values()):
+        print("Gegenprobe NICHT GELAUFEN: kein Emulator")
+        return 1
     if a.gegenprobe:
         print("Gegenprobe " + ("bestanden: ohne Klingeln wird K4 rot" if rot else "GESCHEITERT: K4 blieb grün"))
         return 0 if rot else 1

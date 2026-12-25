@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
@@ -25,9 +26,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Strictness
 import com.avlreminder.ui.theme.Avl
+import kotlinx.coroutines.delay
 
 private val Pill = RoundedCornerShape(999.dp)
 
@@ -136,5 +141,23 @@ class Busy internal constructor(private val state: MutableState<Boolean>) {
 }
 
 /** A [Busy] for one button; after a rebuild of the screen it starts unlocked. */
+/**
+ * Runs [tick] now, every [every] ms and at once when the screen is shown again. KRITISCH: delay()
+ * stands still while the phone sleeps. Without the last a screen left open for hours still had the
+ * old time after unlocking, and "Jetzt gemacht" asked "Erst 5 min her?" (V1.4a4, found by K65).
+ */
+@Composable
+fun WhileShown(every: Long, tick: () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                tick()
+                delay(every)
+            }
+        }
+    }
+}
+
 @Composable
 fun rememberBusy(): Busy = remember { Busy(mutableStateOf(false)) }

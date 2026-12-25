@@ -752,6 +752,11 @@ MUTANTS = [
            'if (answer == DayGoalAnswer.TIMES) go(',
            'if (false) go(',
            ("app:com.avlreminder.ui.DayGoalUiTest",)),
+    Mutant("M135", "Heute und Alarm behalten nach dem Schlafen die alte Uhrzeit",
+           APP + "ui/Components.kt",
+           "        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {\n",
+           "        run {\n",
+           ("app:com.avlreminder.alarm.DayGoalGlueTest",)),
 ]
 
 

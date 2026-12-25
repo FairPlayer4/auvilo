@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,12 +40,12 @@ import com.avlreminder.core.usecases.AlarmView
 import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.graph
 import com.avlreminder.system.Diag
+import com.avlreminder.ui.WhileShown
 import com.avlreminder.ui.screens.AlarmContent
 import com.avlreminder.ui.screens.AlarmDevices
 import com.avlreminder.ui.screens.NoteStep
 import com.avlreminder.ui.theme.Avl
 import com.avlreminder.ui.theme.AvlTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Duration
@@ -162,12 +163,8 @@ class AlarmActivity : ComponentActivity() {
                 }
             }
         }
-        val now by produceState(graph.now()) {
-            while (true) {
-                delay(15_000)
-                value = graph.now()
-            }
-        }
+        var now by remember { mutableStateOf(graph.now()) }
+        WhileShown(every = 15_000) { now = graph.now() }
         val shares by graph.shares.view.collectAsStateWithLifecycle(SharesView())
         // Another alarm (switchTo): nothing of the old one's screen stays – view, photo, text (Review-Lauf 5).
         val current = ui?.takeIf { it.occurrence.id == id } ?: return

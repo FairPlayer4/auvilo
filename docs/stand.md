@@ -163,7 +163,10 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
 11. **V1.4a4 Tagesziel** (Anf. 7.37, design.md 10.3), gebaut am 2026-12-25 auf `develop`, noch
     nicht installiert (`versionCode` 40): mindestens X Mal am Tag mit Mindestabstand und Ruhephasen.
     Migration auf Schema 17, nur neue Spalten. An der Watch-App ändert sich nichts, sie bekommt nur
-    dieselbe Version. Nach Kevins Go installieren, dann Gerätetests K61–K64.
+    dieselbe Version. Im Emulator bestanden am 2026-12-25: K61 (Update von V1.4a3 mit Migration) bis
+    K65, auch im Tiefschlaf. Dabei gefunden und behoben: Nach dem Entsperren rechnete *Heute* bis zu
+    30 s mit der alten Uhrzeit und fragte fälschlich nach dem Mindestabstand (design.md 11.1).
+    Nach Kevins Go installieren, dann K62 und K63 über Nacht bzw. im Alltag auf dem S24.
 12. **Absturz beim Foto-Nachweis behoben** (2026-12-25, installiert mit `f53726e`): Wer auslöste,
     bevor die Kamera bereit war, beendete die App mitten im Alarm. Betrifft alle Versionen bis
     V1.4a3; gefunden und nachgeprüft im Emulator, auf dem Handy nicht nachgestellt. Jetzt

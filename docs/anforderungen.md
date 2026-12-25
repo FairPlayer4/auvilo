@@ -1801,7 +1801,7 @@ Was schon umgesetzt ist, steht in 10.1.
      für fremde Orte (7.30); dazu Geschäftstyp pro Artikel und Abhaken auf der Uhr (E3).
      Nicht festgelegt.
    - Vorgezogen: **V1.4a4 Tagesziel** (7.37) ist gebaut (10.1, design.md 10.3), Installation und
-     Gerätetests K61–K64 stehen aus.
+     Gerätetests auf dem S24 stehen aus (im Emulator bestanden: K61–K65).
 5. GPS für die Ortsprüfung (7.30), wenn WLAN im Alltag nicht reicht.
    - Kandidat zum Vorziehen: **Schnellerinnerung** (7.35 SR1–SR6), klein und rein
      lokal; die Cloud-KI (SR7) erst mit Backend-Etappe B5.
