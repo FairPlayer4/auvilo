@@ -1602,8 +1602,8 @@ Was schon umgesetzt ist, steht in 10.1.
 **Fokus seit 2026-12-25** (Kap. 9): das Vorhandene besser machen, neue Funktionen nur, wenn
 sie direkt sehr helfen.
 
-1. **V1.4a4 Tagesziel** (7.37) ist gebaut und im Emulator bestanden. Es fehlen Kevins Go zur
-   Installation und K62, K63 auf dem S24.
+1. **V1.4a4 Tagesziel** (7.37) ist gebaut, im Emulator bestanden und seit 2026-12-25 auf Handy
+   und Uhr installiert. Es fehlen K62 und K63 auf dem S24.
 2. **UX-Etappe** (Version offen), vor allen neuen Funktionen:
    - **Nutzung auswerten** (7.27 NT1): Welche Funktionen nutzt Kevin oft, selten, nie? Bei den
      seltenen klären: nicht gebraucht oder zu umständlich? *Vorschlag:* dafür das Zählen (NT4)

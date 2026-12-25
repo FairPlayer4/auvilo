@@ -4,6 +4,11 @@ Stand: 2026-12-25. Bei jedem größeren Schritt aktualisieren. Erledigtes steht 
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
+- **V1.4a4, Stand `338a8f0`** (`versionCode` 40), auf Handy (USB) und Uhr (WLAN) installiert am
+  2026-12-25 über V1.4a3: Tagesziel (Anf. 7.37, design.md 10.3). Migration auf Schema 17, Sicherung
+  `avlreminder-v16-20261225-185148.db`; alle alten Zeilen unverändert (mit der Sicherung verglichen),
+  neue Spalten leer, Alarme neu geplant, Berechtigungen weiter erteilt, Start auf beiden ohne Fehler,
+  Uhr in der Nähe. Damit K61 auch auf dem S24 bestanden, bis auf das Klingeln eines alten Reminders.
 - **V1.4a3, Stand `f53726e`** (`versionCode` weiter 39), auf Handy und Uhr installiert am
   2026-12-25 über V1.4a3: Foto-Nachweis stürzt beim Kamerastart nicht mehr ab, Watch-App sucht das
   Handy weiter. Keine Migration. Alle 19 gestellten Alarme vorher und nachher gleich, Berechtigungen
@@ -121,7 +126,7 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
 
 ## Offen
 0. **Fokus seit 2026-12-25** (Kevin, anforderungen.md Kap. 9 und 10.2): das Vorhandene besser
-   machen statt neuer Funktionen. Als Nächstes V1.4a4 installieren (Punkt 11), dann die
+   machen statt neuer Funktionen. V1.4a4 ist installiert (Punkt 11), als Nächstes die
    **UX-Etappe**: Nutzung auswerten, die häufigsten Wege vereinfachen, Checklisten (7.13 C9).
    Die Abläufe (V1.4b) sind nur noch Kandidat. Von Kevin zu bestätigen: die Begriffe zu
    „Pause“ ([glossar.md](glossar.md)) und *Auslassen* bei Remindern mit nur einem Termin (Kap. 11).
@@ -130,7 +135,7 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
    K45, K46, K57, K59, K60. Was die Abläufe dabei auslassen, steht in geraetetest.md F.
    - **S24 im Alltag:** Ankunft K15, K24–K26 (vorher *Zuhause* in *Orte* mit WLAN neu festlegen; im
      `diag.log` keine Ankunft direkt nach „app start“, erste Prüfung pünktlich, `late=`),
-     echte Kamera K42, Sprache K43, Tagesziel K62 und K63 (nach der Installation).
+     echte Kamera K42, Sprache K43, Tagesziel K62 und K63.
    - **S24, kurz von Hand:** K31–K33, K35, K36, K38 (nur das Antippen), K39 (nur, falls die
      Erlaubnis einmal fehlt), K40.
    - **Uhr:** K28 (zeigt sie den Chronometer?), K44, K47, K48, K58 (Knöpfe auf der Uhr).
@@ -166,13 +171,13 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
     aktive Wahl, Vorschau, ehrlicher Hinweis (nicht Ende-zu-Ende, teilweise von KI
     ausgewertet), später verschlüsselt. Nur festgehalten; Stufe 1 (Vorschläge per E-Mail
     mit Vorschau) geht ohne Backend ([rueckmeldung-entwurf.md](rueckmeldung-entwurf.md)).
-11. **V1.4a4 Tagesziel** (Anf. 7.37, design.md 10.3), gebaut am 2026-12-25 auf `develop`, noch
-    nicht installiert (`versionCode` 40): mindestens X Mal am Tag mit Mindestabstand und Ruhephasen.
+11. **V1.4a4 Tagesziel** (Anf. 7.37, design.md 10.3), gebaut und installiert am 2026-12-25
+    (`versionCode` 40): mindestens X Mal am Tag mit Mindestabstand und Ruhephasen.
     Migration auf Schema 17, nur neue Spalten. An der Watch-App ändert sich nichts, sie bekommt nur
     dieselbe Version. Im Emulator bestanden am 2026-12-25: K61 (Update von V1.4a3 mit Migration) bis
     K65, auch im Tiefschlaf. Dabei gefunden und behoben: Nach dem Entsperren rechnete *Heute* bis zu
     30 s mit der alten Uhrzeit und fragte fälschlich nach dem Mindestabstand (design.md 11.1).
-    Nach Kevins Go installieren, dann K62 und K63 über Nacht bzw. im Alltag auf dem S24.
+    Offen: K62 und K63 über Nacht bzw. im Alltag auf dem S24, dann der PR nach `main`.
 12. **Absturz beim Foto-Nachweis behoben** (2026-12-25, installiert mit `f53726e`): Wer auslöste,
     bevor die Kamera bereit war, beendete die App mitten im Alarm. Betrifft alle Versionen bis
     V1.4a3; gefunden und nachgeprüft im Emulator, auf dem Handy nicht nachgestellt. Jetzt
