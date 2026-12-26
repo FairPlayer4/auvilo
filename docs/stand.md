@@ -1,6 +1,6 @@
 # Stand und nächste Schritte
 
-Stand: 2026-12-25. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
+Stand: 2026-12-26. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
@@ -119,6 +119,8 @@ für B4: dritte Person, Verlassen, Herabstufen in der Oberfläche, Push, Snapsho
 der Kamera-Korrektur, Gegenprobe (Alarme pausiert) rot wie gewollt. Test-App am 2026-12-25 auf Handy
 und Uhr installiert (Kevins Go), beide finden sich. Dort bestanden: K27, K45 (Start, *Abbruch*,
 *Rückgängig*, *Fertig* von der Uhr), K46 (Nachfrage, *Noch dran*), K60 (Vorrat, Wechsel am Handy).
+Am 2026-12-26 auf dem Stand V1.4a4 erneut im Emulator: 23 Abläufe grün (alle
+außer K45, K46, K60 mit der Uhr und K61), Gegenprobe rot wie gewollt.
 **Fehler der Watch-App behoben am 2026-12-25:** Beim Öffnen blieb manchmal „Keine Verbindung zum
 Handy“ stehen, bis man sie neu startete (Kevin). Sie suchte nur einmal, jetzt sucht sie im
 Vordergrund weiter (design.md 17). Mit der Test-App auf den Geräten bestanden: zwei Kaltstarts nach
@@ -127,8 +129,10 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
 ## Offen
 0. **Fokus seit 2026-12-25** (Kevin, anforderungen.md Kap. 9 und 10.2): das Vorhandene besser
    machen statt neuer Funktionen. V1.4a4 ist installiert (Punkt 11), als Nächstes die
-   **UX-Etappe**: Nutzung auswerten, die häufigsten Wege vereinfachen, Checklisten (7.13 C9).
-   Die Abläufe (V1.4b) sind nur noch Kandidat. Von Kevin zu bestätigen: die Begriffe zu
+   **UX-Etappe** in vier Teilen (anforderungen.md 7.38, Plan in 10.2). Grundlage vom 2026-12-26:
+   Kevins Punkte, seine Nutzung in Anzahlen und ein Durchgang durch die Oberfläche im Emulator.
+   Gebaut ist davon noch nichts. Die Abläufe (V1.4b) sind nur noch Kandidat. Von Kevin zu
+   bestätigen: die Vorschläge in 7.38, die Begriffe zu
    „Pause“ ([glossar.md](glossar.md)) und *Auslassen* bei Remindern mit nur einem Termin (Kap. 11).
 1. **Gerätetests, die noch offen sind** (Tests: [geraetetest.md](geraetetest.md)). Mit der
    Test-App bestanden und deshalb nicht mehr hier (2026-12-25): K23, K27, K29, K30, K34, K37, K41,
@@ -148,8 +152,8 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
      „Nachweis läuft“ bleibt stehen (Lauf 6, E26).
 2. Offen aus V1.3c: Vorlagen mit Sitzung.
 3. **Nutzung beobachten und trimmen** (7.27): Reminder werden manchmal zu streng angelegt
-   und mehrfach um 10 min geschoben; Cheats bekommen später Rückfragen. Zählen erst vor V2
-   mit einer neuen Testsession (NT4); Vorschlag vom 2026-12-25: für die UX-Etappe vorziehen.
+   und mehrfach um 10 min geschoben; Cheats bekommen später Rückfragen. Ausgezählt am
+   2026-12-26 für die UX-Etappe (7.38), vor V2 noch einmal mit einer Testsession (NT4).
 4. **Vorschläge in der App:** 1, 4, 5, 6, 7 und 9 sind umgesetzt (Kevin markiert sie);
    offen VS3 (7.25).
 5. **Später, stört aktuell nicht:** Kevin beschreibt die Szenarien zu Checklisten mit

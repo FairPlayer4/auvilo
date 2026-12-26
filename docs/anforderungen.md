@@ -20,9 +20,8 @@ solange der Nutzer sie selbst konfiguriert.
 **Kern (Kevin, 2026-12-25):** Der größte Mehrwert im Alltag ist, dass ein Reminder **nie
 vergessen wird** und sich je nach Priorität **deutlich meldet**. Daran misst sich alles andere.
 
-Langfristig entwickelt sich die App ein Stück **Richtung Lebensplanung** (z. B.
-Einkaufsliste, 7.23) – immer im Dienst der Reminder, nicht als eigenständige
-Verwaltungs-App.
+Langfristig entwickelt sich die App ein Stück **Richtung Lebensplanung** – immer im
+Dienst der Reminder, nicht als eigenständige Verwaltungs-App.
 
 ## 2. Ausgangslage (Problem)
 
@@ -318,6 +317,11 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
 **Positiv (Schwerpunkt):**
 - P1 **Statistik, Serien, Fortschritt** – Erfolg über die Zeit sichtbar machen,
   Zeiträume **Woche, Monat, Jahr, gesamt** ("was habe ich alles erledigt") **[V1]**
+- P1c **Nur, wo sie etwas sagt** (Kevin, 2026-12-26: „eigentlich nur für bestimmte Reminder
+  relevant“) **[UX-Etappe]**: Statistik und Serie stehen nicht mehr bei jedem Reminder oben.
+  *Vorschlag:* von selbst bei *Überwindung*, Wochenziel, Tagesziel und Sitzung, sonst ein
+  Schalter in den Feineinstellungen. Gezählt wird weiter überall, es geht nur um die Anzeige;
+  einmalige Reminder haben keine.
 - P1b **Serienregeln:** Serie bleibt bei Minimum erhalten; **ein Aussetzer pro
   Woche/Monat** ist erlaubt ("Joker"): 1 pro Woche bei täglichen, 1 pro Monat bei
   wöchentlichen Remindern. Auslassen zählt neutral. Später einstellbar. **[V1]**
@@ -530,6 +534,14 @@ schafft oder schaffen will. **[V1.1]**
     ein Vorrat lässt sich vorerst nicht teilen.
   - **[V1.4a3]**, umgesetzt (design.md 8.1), vor den Abläufen (Kap. 9, 2026-12-08).
 
+- C11 **Punkte schon auf *Heute* sehen** (Kevin, 2026-12-26: „damit ich in der Tagesansicht
+  schon sehe was zu tun ist und nicht erst bei Auslösen des Reminders“) **[UX-Etappe]**: Die
+  Karte zeigt die offenen Punkte selbst, nicht nur „0 von 4“. *Vorschlag:* die ersten drei und
+  „+2 weitere“ zum Aufklappen, erledigte durchgestrichen am Ende; Antippen hakt direkt ab (wie
+  C8, der Termin bleibt), mit Nachweis pro Punkt öffnet es den Nachweis. Ein Fehltipp lässt sich
+  sofort zurücknehmen. Beim Vorrat (C10) nur ansehen, abgehakt wird dort in der Sitzung. Die
+  Punkte stehen auch in der Liste *Reminder*.
+
 ### 7.14 Galaxy Watch
 Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
 **Benachrichtigungen**, eigene Watch-App nur wenn nötig. **[V1.3]**
@@ -718,40 +730,15 @@ aber mit viel echtem Mehrwert. **[V2 – Kandidat zum Vorziehen]**
   Wecker 2 ist der ehrliche Fallback. Motivations-Audio (P7) passt hier besonders.
 - Später mit mehreren Personen (V3): Wecker 1 rücksichtsvoll nur auf der Uhr.
 
-### 7.23 Einkaufsliste
-Das Haushaltsinventar (I1–I7), bis dahin Teil dieses Abschnitts, ist gestrichen (Kap. 9,
-2026-12-25).
-- **Einkaufsliste:**
-  - E0 **Einfache Fassung vorgezogen** (Kevin, 2026-11-28: „würde mir aktuell sehr
-    helfen“) **[V1.4a2]**: eine Liste nur für einen selbst, ohne Geschäfte,
-    Uhr und Teilen. Eigener Tab *Einkauf*.
-    - E0a **Schnell eintragen:** ein Feld oben; Enter oder *+* trägt ein, das Feld
-      bleibt offen für den nächsten Artikel. Menge steht im Text („2× Milch“).
-    - E0b **Abhaken statt löschen:** Antippen hakt ab, der Artikel rutscht nach unten
-      unter *Erledigt* (zuletzt abgehakt zuerst). Ein Fehltipp ist mit einem zweiten
-      Tipp behoben: Antippen unter *Erledigt* setzt ihn wieder auf die Liste.
-    - E0c **Kein Artikel doppelt:** Ist ein Artikel mit gleichem Text schon offen,
-      kommt er nicht noch einmal dazu; steht er unter *Erledigt*, kommt er von dort
-      zurück. Groß- und Kleinschreibung und Leerzeichen zählen nicht. So werden die
-      erledigten Artikel zur Liste der häufigen Einkäufe.
-    - E0d **Löschen:** einzeln unter *Erledigt* (×) oder alle erledigten mit
-      *Erledigte entfernen* nach Rückfrage.
-    - Artikel sind privat wie Reminder-Inhalte (8.4): nicht ins Diagnose-Log, nicht in
-      die exportierten Testdaten; im Cloud-Backup und in der Sicherungsdatei sind sie
-      dabei.
-  - E1 Einkaufsliste in der App; Artikel kommen von Hand oder aus Remindern.
-  - E2 **Geschäfts-Trigger** (wie der Trigger für Zuhause, T2): Ankunft in einem
-    Geschäft erinnert an die Liste. Eigene Geschäfte werden markiert (keine
-    Filialsuche über Online-Kartendaten); **Geschäftstyp pro Artikel** (Supermarkt,
-    Drogerie, Baumarkt); Verweildauer ca. 1–2 min, damit Vorbeifahren nicht
-    auslöst; nur bei nicht leerer Liste für diesen Typ.
-  - E3 Abhaken im Geschäft schnell, auch auf der Uhr.
-  - E4 **Teilen mit Haushaltsmitgliedern.** Eine Einkaufsliste braucht Abgleich **aus der
-    Ferne** (einer im Geschäft, einer zuhause). Die Grundlage gibt es seit dem Teilen von
-    Remindern über das Backend (7.18); der Umweg über Home Assistant entfällt damit. Wann sie
-    kommt, ist offen.
-- **Keine Anbindung an externe Listen-Apps** (z. B. Bring!, Google Tasks) – der
-  Datenschutz wäre dann nicht mehr gewährleistet.
+### 7.23 Einkaufsliste: kommt aus der App (2026-12-26)
+Kevin: „Die Einkaufsliste kann erstmal raus, das braucht mehr Feinabstimmung und ist eher eine
+eigene App.“ **[UX-Etappe]**
+- Der Tab *Einkauf* (E0, gebaut in V1.4a2) verschwindet. Die Tabelle `shopping_item`
+  bleibt vorerst samt Einträgen in der Datenbank: Es braucht keine Migration, ältere
+  Sicherungen bleiben lesbar. Was noch offen ist, überträgt Kevin vorher selbst.
+- Geschäfts-Trigger, Uhr und Teilen der Liste (E1–E4) sind gestrichen. Wird es eine eigene App,
+  steht der Wortlaut im Git-Verlauf; E0 beschreibt design.md 11.7 bis zum Ausbau.
+- Das Haushaltsinventar (I1–I7) ist schon seit 2026-12-25 gestrichen.
 
 ### 7.24 Verbesserung vorschlagen
 Bei der Nutzung fallen oft Kleinigkeiten auf, meist zur Bedienung und teils
@@ -885,9 +872,9 @@ dazugekommen; Kevin sammelt jetzt erst einmal mit aktiver Nutzung.
   („Willst du wirklich …?“). Welche Stellen das sind und wie stark die Bremse sein
   soll, ergibt sich aus der Nutzung.
 - Ergebnisse fließen als Vorschläge (7.24) oder hier ein; danach Entwurf.
-- NT4 **Nutzung zählen erst vor V2**, zusammen mit einer Testsession (wird vor V2 neu
-  geschrieben): nur Anzahlen aus der Datenbank (welche Funktionen eingestellt sind, wie oft
-  Später, Verschieben, Minimum), keine Titel oder Inhalte.
+- NT4 **Nutzung zählen:** nur Anzahlen aus der Datenbank (welche Funktionen eingestellt sind, wie
+  oft Später, Verschieben, Minimum), keine Titel oder Inhalte. Vorgezogen und ausgewertet am
+  2026-12-26, Ergebnis in 7.38. Vor V2 noch einmal, zusammen mit einer Testsession.
 
 ### 7.28 Play-Store-Release und Backend
 Ziel ist, einmal den kompletten Weg zu gehen: eine offizielle App im Play Store mit
@@ -1115,8 +1102,8 @@ genaue Ortsprüfung per GPS ist nach **7.30** ausgelagert und kommt später.
     Ankunft (Prüfungen im Prüfabstand) und klingelt dann; ohne Ankunft ist er zur
     Tagesgrenze **verpasst**, nie *entfällt*. Damit klingelt *unklar* nicht mehr auf
     dem Heimweg.
-- OZ6 **Weitere Orte:** Orte sind allgemein (Zuhause, Arbeit, Fitnessstudio, später
-  Geschäfte, 7.23 E2), jeder mit Mittelpunkt, Radius und WLANs. Ein Reminder wählt
+- OZ6 **Weitere Orte:** Orte sind allgemein (Zuhause, Arbeit, Fitnessstudio),
+  jeder mit Mittelpunkt, Radius und WLANs. Ein Reminder wählt
   seinen Ort. Für den Anfang reicht die Oberfläche für Zuhause plus ein weiterer Ort.
   Ein Ort ohne WLAN funktioniert weiter wie bisher über den Geofence.
 - OZ7 **Strom:** Kein GPS (7.30). WLAN-Zustand und Ergebnisse der WLAN-Suche zu lesen
@@ -1284,6 +1271,9 @@ später vergessen. Festhalten muss in Sekunden gehen, mit einem Tipp.
   oder bei einem Fehler bleibt die lokale Erinnerung, wie sie ist. Kommt mit der
   Backend-Etappe B5.
 - SR8 Lokale KI (N8, z. B. Gemini Nano) erst, wenn der Parser im Alltag oft scheitert.
+- SR9 **Auch in der App** (Kevin, 2026-12-26) **[UX-Etappe]**: derselbe Bildschirm wie im Widget,
+  erreichbar über einen Mikrofon-Knopf neben *+* auf *Heute* und *Reminder*. *Vorschlag dazu:*
+  Die Zusammenfassung bekommt *Bearbeiten* und öffnet damit das Formular mit Titel und Zeit.
 - Offen: welche Strenge-Stufe eine Schnellerinnerung bekommt (Vorschlag: *normal*,
   einmalig, ohne Nachweis).
 - **Einfachste Fassung zum Ausprobieren (V1.3c11, 2026-11-16):** eigenes Widget, ein
@@ -1379,7 +1369,62 @@ späten Erledigung nicht nach, und ein Termin ist verpasst, sobald der nächste 
   jeder Tag beginnt bei 0 (F4).
 - TZ12 **Erste Fassung ohne** Sitzung, Vorrat und Teilen, auch ohne Ankunft, Vorab-Reminder und
   Wochenziel (F5).
+- TZ13 **Vorschlag für die Uhrzeiten des Tages** (Kevin, 2026-12-26: „Vorschläge zu den Uhrzeiten
+  …, die man schieben kann, z.B. Ich stehe später auf oder ich bin eine längere Zeit nicht
+  zuhause. Der Vorschlag kann jeden Tag neu kommen“) **[UX-Etappe]**. *Vorschlag:*
+  - TZ13a Die Karte auf *Heute* zeigt für jedes Mal eine Uhrzeit, gleichmäßig über die erlaubten
+    Zeiten verteilt („8:00 · 11:30 · 15:00 · 18:30 · 22:00“). Gemachte sind abgehakt.
+  - TZ13b **Schieben:** Antippen ändert eine Uhrzeit, die späteren rücken mit Mindestabstand nach.
+    Passt danach ein Mal nicht mehr, steht es vorher da (wie TZ5).
+  - TZ13c **Später los** und **Nicht zuhause von … bis …** gelten nur für heute und verteilen den
+    Rest neu. Während man weg ist, kommt kein Hinweis.
+  - TZ13d Jeden Morgen ein neuer Vorschlag aus den Einstellungen. Bestätigen muss man ihn nicht.
+  - TZ13e Zur vorgeschlagenen Uhrzeit kommt der stille Hinweis (bisher ab *frühestens*). Der Alarm
+    bleibt, wie er ist: erst wenn ein Mal verloren zu gehen droht (TZ4).
 - F1–F5 hat Kevin am 2026-12-25 bestätigt; Technik in [design.md](design.md) 10.3.
+
+### 7.38 UX-Etappe: einfacher und angenehmer bedienen (2026-12-26) [Version offen]
+Kevin: „Es ist alles hochfunktional aber macht nicht viel Spaß beim Bedienen.“ Grundlage sind seine
+Punkte, die ausgezählte Nutzung (7.27 NT4) und ein Durchgang durch alle Hauptbildschirme im Emulator
+in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* noch nicht bestätigt.
+
+**Was die Nutzung zeigt** (nur Anzahlen, ohne Inhalte):
+- Neue Reminder sind meist einmalig. Erledigt wird öfter über die Benachrichtigung als im Vollbild.
+- Mehrere Reminder klingeln oft fast gleichzeitig, und viele werden erst lange nach dem ersten
+  Klingeln erledigt. Wenige lockere Reminder mit mehreren Uhrzeiten machen die meisten Runden.
+- Gar nicht oder kaum eingestellt: Wochenziel, Vorlagen, Botschaft, Blocker, Vorabend-Hinweis, Ziel
+  und Minimum als Text, Vorrat. Zu klären: nicht gebraucht oder zu umständlich (NT1)?
+
+**Teil 1: kurze Wege**
+- UX1 *[Kevin]* Ein neuer Reminder steht auf **Einmalig**. Vorlagen behalten ihren Takt.
+- UX2 *[Kevin]* **Einstellungen klappbar**, mit dem aktuellen Wert in der Kopfzeile wie im Formular.
+  *[Vorschlag]* fünf Gruppen: Notaus (immer offen), Alarme und Zeiten, Orte und Berechtigungen,
+  Sicherung und Teilen, App (Darstellung, Vorlagen, Verbesserungen, Hilfe). Fehlt eine
+  Berechtigung, ist ihre Gruppe offen.
+- UX3 *[Kevin]* Sprach-Reminder in der App (7.35 SR9), Einkauf raus (7.23), Statistik nur bei
+  passenden Remindern (7.7 P1c).
+- UX4 *[Vorschlag]* **Nichts Getipptes geht verloren:** *Zurück* verwirft einen halb angelegten
+  Reminder heute ohne Rückfrage. Künftig fragt die App bei geändertem Formular nach.
+- UX5 *[Vorschlag]* **Kurzes Formular:** Titel, Wann, Wie streng und Checkliste sind sichtbar, alles
+  andere steckt hinter *Mehr*. Was eingestellt ist, bleibt sichtbar. *Charakter* wandert dorthin.
+- UX6 *[Vorschlag]* **Kopfzeile bleibt frei:** Glühbirne und Zahnrad liegen beim Scrollen über den
+  Karten und verdecken *Vorab* und die Schalter. Sie bekommen eine eigene Leiste.
+
+**Teil 2: *Heute***
+- UX7 *[Kevin]* Checklisten-Punkte auf der Karte (7.13 C11).
+- UX8 *[Vorschlag]* **Fälliges direkt erledigen:** *Erledigt* und *+10 min* an der Karte, wie in der
+  Benachrichtigung. Mit Nachweis öffnet *Erledigt* den Nachweis.
+- UX9 *[Vorschlag]* **Ruhigere Karten:** keine doppelten Angaben („11:00 … einmalig Mo 28.12. 11:00“),
+  die Strenge nur, wenn sie von *normal* abweicht. Der gewonnene Platz gehört Titel und Punkten;
+  heute schneidet die Karte den Listenstand bei langem Takt sogar ab.
+
+**Teil 3: Alarme**
+- UX10 *[Vorschlag]* **Ein Vollbild zur Zeit, +1 wartet** (7.3): Klingeln zwei zusammen, zeigt das
+  Vollbild nur einen und nennt den anderen nicht. Künftig steht dort „+1 wartet“, und nach *Erledigt*
+  kommt gleich der nächste statt *Heute*.
+
+**Teil 4: Tagesziel**
+- UX11 *[Kevin]* Vorschlag für die Uhrzeiten des Tages (7.37 TZ13).
 
 ## 8. Zielplattform und Technik
 
@@ -1451,9 +1496,12 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-26 | **UX-Etappe, Kevins Punkte** (Kevin: „Generell muss UX etwas verbessert werden. Es ist alles hochfunktional aber macht nicht viel Spaß beim Bedienen.“): neuer Reminder steht auf *Einmalig* statt *Täglich*, Einstellungen klappbar (7.38), Checklisten-Punkte schon auf *Heute* (7.13 C11), Sprach-Reminder auch in der App (7.35 SR9), Vorschlag für die Uhrzeiten beim Tagesziel (7.37 TZ13), Statistik und Serie nur bei passenden Remindern (7.7 P1c) |
+| 2026-12-26 | **Einkaufsliste kommt aus der App** (Kevin: „kann erstmal raus, das braucht mehr Feinabstimmung und ist eher eine eigene App“): Tab weg, Geschäfts-Trigger, Uhr und Teilen der Liste gestrichen (7.23). Ersetzt „Die Einkaufsliste bleibt“ vom 2026-12-25 |
+| 2026-12-26 | **Nutzung ausgezählt und App im Emulator durchgesehen** (Kevin: „dass du mit Emulator und wenn sinnvoll mit Debugging einen größeren Gerätetest machst … und dabei kannst du die UI und UX aus deiner Perspektive bewerten“): Funde und Vorschläge in 7.38. NT4 damit vorgezogen (7.27) |
 | 2026-12-25 | **Uhr nur bei Bedarf aktualisieren** (Kevin: „Ja, Regel ändern“): Handy und Uhr dürfen verschiedene Versionen haben, solange sich für die Uhr nichts geändert hat; Claude prüft das vor jeder Installation (CLAUDE.md, design.md 17) |
 | 2026-12-25 | **Fokus auf das Vorhandene** (Kevin: „Ein Reminder wird nie vergessen und meldet sich je nach Priorität deutlich. … ich möchte den Fokus mehr auf das legen was schon da ist und weniger neue Features bauen (außer es wäre direkt sehr hilfreich)“): Als Nächstes eine UX-Etappe statt der Abläufe (10.2). Was am häufigsten genutzt wird, muss einfacher gehen, Checklisten werden weiter verbessert, und es wird herausgearbeitet, welche Funktionen nur wegen der Bedienung ungenutzt bleiben (Kap. 1, Leitprinzip 11, 7.27 NT1) |
-| 2026-12-25 | **16 Anforderungen gestrichen** (Kevin: „Du kannst alle 16 streichen“): Vorschläge für passende Tage (7.2), Checkliste beim Start auf Tage verteilen (7.13 C4), Trigger über Bluetooth und Ladegerät (T3), Kalender (T4) und App-Nutzung (T5), Overlay (W3), Sprachausgabe (W5), NFC und QR als Nachweis (7.15, N3), Ortsnachweis (N4), Quiz gegen Wegdrücken (N5), Apps sperren (P2), Wenn-dann-Vorsätze (P4), dritte Person informieren (P5), Routen per GPS (7.17), Haushaltsinventar (7.23 I1–I7), Forschung zu Bewegungsdaten (7.16). Die Einkaufsliste bleibt. Kennungen werden nicht neu vergeben; der Wortlaut steht im Git-Verlauf |
+| 2026-12-25 | **16 Anforderungen gestrichen** (Kevin: „Du kannst alle 16 streichen“): Vorschläge für passende Tage (7.2), Checkliste beim Start auf Tage verteilen (7.13 C4), Trigger über Bluetooth und Ladegerät (T3), Kalender (T4) und App-Nutzung (T5), Overlay (W3), Sprachausgabe (W5), NFC und QR als Nachweis (7.15, N3), Ortsnachweis (N4), Quiz gegen Wegdrücken (N5), Apps sperren (P2), Wenn-dann-Vorsätze (P4), dritte Person informieren (P5), Routen per GPS (7.17), Haushaltsinventar (7.23 I1–I7), Forschung zu Bewegungsdaten (7.16). Die Einkaufsliste bleibt (→ ersetzt 2026-12-26). Kennungen werden nicht neu vergeben; der Wortlaut steht im Git-Verlauf |
 | 2026-12-25 | **Randfälle bewusst nicht behandelt** (Kevin: „Zeitumstellung ignorieren“, „Handy aus auch ignorieren, wir gehen davon aus, dass das Handy immer an ist und nur vielleicht mal neugestartet wird“): Kap. 11, *Bekannte Grenzen* |
 | 2026-12-25 | **Auslassen gilt nur für einen Termin**, vorläufig (Kevin: „bin da noch etwas unsicher, Auslassen sollte die Ausnahme sein und nur minimalen Schaden am Reminder System verursachen“): 7.4. Bei Remindern mit nur einem Termin beendet es heute den ganzen Reminder, das ist offen (Kap. 11) |
 | 2026-12-25 | **Tagesziel, F1–F5 wie vorgeschlagen** (7.37; Kevin: „Ja, alle fünf“): (F1) Minimum mit gut der Hälfte vorbelegt, Serie in Tagen, kein eigenes Wochenziel; (F2) *Dieses Mal auslassen* ist ein Schieben um einen Abstand, ohne eigenen Eintrag; (F3) *Heute nicht mehr*: Serie hält, Erfolg nur ab dem Minimum; (F4) nichts nachholen, Frage ab 3 nicht geschafften von 7 Tagen; (F5) erste Fassung ohne Sitzung, Vorrat und Teilen. Gebaut als V1.4a4, vor den Abläufen (V1.4b) |
@@ -1605,19 +1653,18 @@ sie direkt sehr helfen.
 
 1. **V1.4a4 Tagesziel** (7.37) ist gebaut, im Emulator bestanden und seit 2026-12-25 auf Handy
    und Uhr installiert. Es fehlen K62 und K63 auf dem S24.
-2. **UX-Etappe** (Version offen), vor allen neuen Funktionen:
-   - **Nutzung auswerten** (7.27 NT1): Welche Funktionen nutzt Kevin oft, selten, nie? Bei den
-     seltenen klären: nicht gebraucht oder zu umständlich? *Vorschlag:* dafür das Zählen (NT4)
-     vorziehen, das bisher erst vor V2 geplant war.
-   - **Die häufigsten Wege einfacher machen**, nach dem Ergebnis.
-   - **Checklisten** (7.13 C9), Entwurf nach Kevins Gedanken dazu.
-   - *Vorschlag, passt zum Kern „nie vergessen“:* ein Vollbild zur Zeit mit *+1 wartet* (7.3),
-     Auslassen bei Remindern mit nur einem Termin (Kap. 11), einheitliche Begriffe
-     ([glossar.md](glossar.md)).
+2. **UX-Etappe** (7.38), vor allen neuen Funktionen. Nutzung ausgezählt und App durchgesehen am
+   2026-12-26. *Vorschlag:* vier Teile, jeder für sich installierbar:
+   - **Teil 1, kurze Wege:** *Einmalig* als Standard, klappbare Einstellungen, Sprechen in der App,
+     Einkauf raus, Rückfrage bei *Zurück*, kurzes Formular, freie Kopfzeile
+   - **Teil 2, *Heute*:** Checklisten-Punkte auf der Karte (7.13 C11), direkt erledigen
+   - **Teil 3, Alarme:** ein Vollbild zur Zeit mit *+1 wartet* (7.3); dazu, wenn Kevin zustimmt,
+     *Verwerfen* bei Remindern mit nur einem Termin (Kap. 11) und die Begriffe aus
+     [glossar.md](glossar.md)
+   - **Teil 4, Tagesziel:** Vorschlag für die Uhrzeiten (7.37 TZ13)
 3. **Kandidaten danach**, je nur, wenn sie direkt sehr helfen; Reihenfolge offen:
    - Abläufe für Training (7.12, V1.4b; Skizze am Ende von design.md), dazu *Rest später* (7.4)
    - Schnellerinnerung, Rest: sofort anlegen mit *Rückgängig*, Zeitknöpfe (7.35 SR1, SR4, SR5)
-   - Einkaufsliste teilen (7.23 E4), auf der Uhr (E3), Geschäfts-Trigger (E2, braucht 7.30)
    - Aufsteh-Wecker (7.22) als einfache Fassung mit Schritten
    - Uhr: Checklisten-Punkte (G7), Audio-Nachweis (G8b)
    - Teilen ausbauen (7.18, Backend B4), ältere Cloud-Fassung holen (R-4)

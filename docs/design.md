@@ -819,6 +819,9 @@ läuft weiter). Gespeichert mit Bildschirm, Reminder, App-Version; Status offen 
 umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
 
 ### 11.7 Einkaufsliste (V1.4a2, Anf. 7.23 E0)
+**Wird mit der UX-Etappe ausgebaut** (Kevin, 2026-12-26; Anf. 7.23): Tab, Regeln und Tests weg, die
+Tabelle bleibt vorerst.
+
 Vierter Tab *Einkauf*, nur für einen selbst. Außerhalb der Engine: Kein Alarm hängt daran,
 deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Regeln stehen in
 `:core` (`ShoppingList`, Test `ShoppingTest`).
@@ -838,8 +841,6 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
 - **Privat** wie Reminder-Inhalte: kein Eintrag im Diagnose-Log, `export_testdata.py`
   lässt die Tabelle weg. Cloud-Backup und Sicherungsdatei enthalten sie (die ganze
   Datenbank), der Vergleich vor dem Wiederherstellen zählt sie als *Einkaufsliste*.
-- Später (7.23): Geschäfts-Trigger (E2, braucht GPS für fremde Orte, 7.30), Geschäftstyp pro
-  Artikel, Abhaken auf der Uhr (E3), *Als Text teilen*, Schnittstelle für Claude.
 
 ## 12. Android-Anbindung
 
