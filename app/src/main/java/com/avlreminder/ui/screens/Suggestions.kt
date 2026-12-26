@@ -56,12 +56,17 @@ fun SuggestButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Light bulb and settings, top right on the three tabs (Vorschlag 9). */
+/** Title with light bulb and settings on the three tabs, above the list: it covers no card while scrolling (UX6). */
 @Composable
-fun TopActions(modifier: Modifier, onSuggest: () -> Unit, onSettings: () -> Unit) {
-    Row(modifier.padding(8.dp)) {
+fun TabHeader(title: String, onSuggest: () -> Unit, onSettings: () -> Unit, above: String? = null) {
+    val c = Avl.colors
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).testTag("tabHeader"), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            above?.let { Text(it, color = c.muted, fontSize = 14.sp) }
+            Text(title, color = c.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        }
         SuggestButton(onSuggest)
-        IconButton(onClick = onSettings) { Icon(AvlIcons.Settings, "Einstellungen", tint = Avl.colors.text) }
+        IconButton(onClick = onSettings) { Icon(AvlIcons.Settings, "Einstellungen", tint = c.text) }
     }
 }
 

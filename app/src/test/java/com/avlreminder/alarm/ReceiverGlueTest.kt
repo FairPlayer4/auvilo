@@ -257,7 +257,7 @@ class ReceiverGlueTest {
         val pause = notifications.activeNotifications.single { it.notification.channelId == "pause" }.notification
         assertTrue(graph.settings.alert.first().alarmsPaused(TestClock.now()))
 
-        pause.actions.single { it.title == "Wieder einschalten" }.actionIntent.send()
+        pause.actions.single { it.title == "Notaus ausschalten" }.actionIntent.send()
         ShadowLooper.idleMainLooper()
         graph.settle()
 

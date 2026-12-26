@@ -101,4 +101,18 @@ class BlockersTest {
         assertTrue("Vorab-Reminder braucht eine Uhrzeit" in Validation.problems(reminder(Schedule.OnArrival).copy(preNotice = PreNotice.Before(30))))
         assertThrows<IllegalArgumentException> { AlertSettings(askBlockerAfter = 0) }
     }
+
+    // Kevin, 2026-12-26: Verwerfen statt Auslassen, wenn danach nichts mehr kommt.
+    @Test
+    fun `verworfen ist nur, was von Hand endet und nicht wiederkommt`() {
+        val once = reminder().copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 26, 18, 0)))
+        val daily = reminder().copy(schedule = Schedule.Daily(LocalTime.of(18, 0)))
+        val byHand = occurrence(Resolution.SKIPPED, note = "schon geliefert")
+        assertTrue(SkipReasons.discarded(once, byHand))
+        assertTrue(SkipReasons.discarded(once.copy(schedule = Schedule.OnArrival), byHand))
+        assertFalse(SkipReasons.discarded(daily, byHand))
+        assertFalse(SkipReasons.discarded(once, occurrence(Resolution.SKIPPED, note = SkipReasons.EMERGENCY)))
+        assertTrue(SkipReasons.discarded(once, occurrence(Resolution.SKIPPED, note = SkipReasons.DISCARDED)))
+        assertFalse(SkipReasons.discarded(once, occurrence(Resolution.MISSED)))
+    }
 }

@@ -206,6 +206,7 @@ class EverydayUiTest {
         val actions = FakeActions()
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(), actions, now, zone, startRoute = Routes.SETTINGS) } }
 
+        compose.openFold("setAlarms")
         compose.onNodeWithTag("weekend").performScrollTo().performClick()
         assertEquals(DayTimes(LocalTime.of(18, 0), LocalTime.of(23, 0)), actions.chosenAlert!!.weekend)
         assertEquals(OverviewTimes(), actions.chosenOverview!!.weekend)
@@ -228,7 +229,7 @@ class EverydayUiTest {
         val until = now.plus(Duration.ofHours(1))
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(AlertSettings(alarmsPausedUntil = until)), actions, now, zone) } }
 
-        compose.onNodeWithText("Alle Alarme pausiert bis 15:00").assertExists()
+        compose.onNodeWithText("Notaus an bis 15:00").assertExists()
         compose.onNodeWithTag("resumeAlarms").performClick()
         assertEquals(listOf<Instant?>(null), actions.paused)
     }
@@ -257,6 +258,7 @@ class EverydayUiTest {
         val actions = FakeActions()
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state().copy(claudeAccess = false), actions, now, zone, startRoute = Routes.SETTINGS) } }
 
+        compose.openFold("setApp")
         compose.onNodeWithTag("claudeAccess").performScrollTo().performClick()
         assertTrue(actions.claude.isEmpty())
         compose.onNodeWithTag("claudeOk").performClick()
@@ -266,6 +268,8 @@ class EverydayUiTest {
     @Test
     fun noInterfaceForClaudeInARelease() {
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(), FakeActions(), now, zone, startRoute = Routes.SETTINGS) } }
+        compose.openFold("setApp")
+        compose.onNodeWithTag("showIntro").assertExists()
         compose.onNodeWithTag("claudeAccess").assertDoesNotExist()
     }
 
@@ -284,7 +288,7 @@ class EverydayUiTest {
     fun thePauseSaysWhenItEnds() {
         // When it ends: PauseLength in core (TimeRulesFromAppTest).
         assertEquals("bis morgen 06:00", AlarmPause.untilText(Instant.parse("2026-10-30T05:00:00Z"), now, zone))
-        assertEquals("bis du sie wieder einschaltest", AlarmPause.untilText(AlertSettings.PAUSED_FOR_GOOD, now, zone))
+        assertEquals("bis du ihn ausschaltest", AlarmPause.untilText(AlertSettings.PAUSED_FOR_GOOD, now, zone))
         assertEquals("bis 01.11. 10:00", AlarmPause.untilText(Instant.parse("2026-11-01T09:00:00Z"), now, zone))
     }
 

@@ -1,5 +1,6 @@
 package com.avlreminder.ui.screens
 
+import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.PostponePeriod
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -296,7 +297,7 @@ fun AlarmContent(
                         // A single time of a day goal is left out by shifting; this ends its day (7.37 F3).
                         OutlinedButton(
                             onClick = { view = View.SKIP }, enabled = ui.day == null || ui.canEndDay(now), modifier = Modifier.weight(1f).testTag("skip"),
-                        ) { Text(if (ui.day != null) "Heute nicht\nmehr" else "Auslassen\nmit Grund") }
+                        ) { Text(if (ui.day != null) "Heute nicht\nmehr" else SkipText.button(ui.reminder)) }
                     }
                     // Unobtrusive at the very end, so it does not distract from reacting (Anf. 7.24, VV1).
                     TextButton(onClick = { suggesting = true }, Modifier.padding(top = 24.dp).testTag("suggest")) {
@@ -326,7 +327,7 @@ fun AlarmContent(
                     null -> PostponeStep(ui, now, zone, onPostpone, onBack = { view = View.MAIN })
                     else -> ShiftStep(ui, day, now, onPostpone, onBack = { view = View.MAIN })
                 }
-                else -> SkipStep(ui.day, onSkip, onBack = { view = View.MAIN })
+                else -> SkipStep(ui.reminder, ui.day, onSkip, onBack = { view = View.MAIN })
             }
         }
     }
@@ -424,7 +425,7 @@ private fun ProofStep(
     val evidence = Evidence(photo, text.ifBlank { null }, audio?.first, audio?.second)
     val problems = ProofCheck.problems(spec, evidence, ui.lastProofText)
 
-    val pause = if (ui.early) "" else " · Alarm pausiert ${spec.windowMinutes} min"
+    val pause = if (ui.early) "" else " · Alarm still für ${spec.windowMinutes} min"
     StepHeader("Nachweis", "${ui.reminder.title} · $subtitle$pause")
 
     if (spec.photo) {
@@ -536,7 +537,7 @@ private fun PostponeStep(ui: AlarmView, now: Instant, zone: ZoneId, onPostpone: 
     OutlinedButton(onClick = { pickDate = true }, Modifier.fillMaxWidth().padding(vertical = 4.dp)) { Text("Datum und Uhrzeit wählen …") }
     if (left == 1) {
         Text(
-            "Danach bleiben${PostponeText.period(ui.reminder.postponePeriod)} nur noch Erledigt, Minimum oder Auslassen.",
+            "Danach bleiben${PostponeText.period(ui.reminder.postponePeriod)} nur noch Erledigt, Minimum oder ${SkipText.name(ui.reminder)}.",
             Modifier.padding(top = 12.dp), color = c.muted, fontSize = 13.sp,
         )
     }
@@ -585,14 +586,21 @@ private fun ConfirmEarlyPostpone(at: Instant?, zone: ZoneId, today: java.time.Lo
     )
 }
 
+/** A reminder with only one occurrence ends with it: that is giving it up, not leaving one out (Kevin, 2026-12-26). */
+private object SkipText {
+    fun name(r: Reminder): String = if (r.schedule.single) "Verwerfen" else "Auslassen"
+    fun button(r: Reminder): String = name(r) + "\n" + if (r.schedule.single) "kommt nicht wieder" else "mit Grund"
+}
+
 @Composable
-private fun SkipStep(day: DayPlan?, onSkip: (String) -> Unit, onBack: () -> Unit) {
+private fun SkipStep(reminder: Reminder, day: DayPlan?, onSkip: (String) -> Unit, onBack: () -> Unit) {
     val c = Avl.colors
     var reason by remember { mutableStateOf("") }
-    val name = if (day == null) "Auslassen" else "Heute nicht mehr"
+    val name = if (day == null) SkipText.name(reminder) else "Heute nicht mehr"
     StepHeader(
         name,
         when {
+            day == null && reminder.schedule.single -> "Dieser Reminder ist damit zu Ende und kommt nicht wieder. Soll er nur später kommen, nimm „Verschieben“."
             day == null -> "Zählt neutral, nicht als verpasst."
             day.done >= day.goal.target.success -> "Das Minimum ist geschafft, der Tag zählt."
             else -> "Der Tag zählt nicht als geschafft, die Serie hält aber."

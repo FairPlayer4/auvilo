@@ -36,6 +36,7 @@ import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.rules.DayGoalAnswer
 import com.avlreminder.core.rules.DayGoalHint
 import com.avlreminder.core.rules.Lifecycle
+import com.avlreminder.core.rules.SkipReasons
 import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.rules.Stock
@@ -125,12 +126,6 @@ fun TodayScreen(
     var reopening by remember { mutableStateOf<Entry?>(null) }
     val waiting = if (doNotDisturb) today.dueNow.count { !it.reminder.ignoreDnd } + dayGoals.count { it.tight(now) && !it.reminder.ignoreDnd } else 0
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
-        item {
-            Column(Modifier.padding(top = 8.dp)) {
-                Text(Format.longDay(date), color = c.muted, fontSize = 14.sp)
-                Text("Heute", color = c.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            }
-        }
         if (pausedUntil != null) item { PausedBanner(pausedUntil, onResume) }
         items(shares.invitations, key = { "invitation${it.id}" }) { InvitationCard(it, onAccept, onDecline) }
         if (arrivalHint) {
@@ -273,7 +268,7 @@ fun TodayScreen(
                     dimmed = true,
                 ) {
                     Column(horizontalAlignment = Alignment.End) {
-                        e.occurrence.resolution?.let { ResultBadge(it, by = shares.byReminder[e.reminder.id]?.name) }
+                        e.occurrence.resolution?.let { ResultBadge(it, discarded = SkipReasons.discarded(e.reminder, e.occurrence), by = shares.byReminder[e.reminder.id]?.name) }
                         if (Lifecycle.canReopen(e.reminder, e.occurrence, now)) {
                             TextButton(onClick = { reopening = e }, Modifier.testTag("reopen${e.occurrence.id}")) {
                                 Text("Zurücknehmen", fontSize = 13.sp)
@@ -307,7 +302,7 @@ fun TodayScreen(
         AlertDialog(
             onDismissRequest = { discarding = null },
             title = { Text("„${e.reminder.title}“ verwerfen?") },
-            text = { Text("Die Frist ist vorbei. Verworfen erinnert die App nicht mehr daran; im Verlauf steht es als übersprungen.") },
+            text = { Text("Die Frist ist vorbei. Verworfen erinnert die App nicht mehr daran; im Verlauf steht er als verworfen.") },
             confirmButton = {
                 TextButton(onClick = { onDiscard(e); discarding = null }, Modifier.testTag("discardOk")) { Text("Verwerfen", color = c.strict) }
             },
@@ -329,7 +324,7 @@ private fun proofHint(r: Reminder): String {
     return " · Nachweis: " + parts.joinToString(" + ")
 }
 
-/** All alarms paused by hand (PS7): impossible to overlook, one tap to switch them on again. */
+/** "Notaus" (PS7): impossible to overlook, one tap to switch the alarms on again. */
 @Composable
 private fun PausedBanner(until: String, onResume: () -> Unit) {
     val c = Avl.colors
@@ -337,9 +332,9 @@ private fun PausedBanner(until: String, onResume: () -> Unit) {
         Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.strict)
             .padding(horizontal = 16.dp, vertical = 10.dp).testTag("pausedBanner"),
     ) {
-        Text("Alle Alarme pausiert $until", color = c.onStrict, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("Notaus an $until", color = c.onStrict, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text("Fällige Reminder kommen nur still. Offen Gebliebenes zählt als ausgelassen (Notaus).", color = c.onStrict, fontSize = 13.sp)
-        TextButton(onClick = onResume, Modifier.testTag("resumeAlarms")) { Text("Wieder einschalten", color = c.onStrict) }
+        TextButton(onClick = onResume, Modifier.testTag("resumeAlarms")) { Text("Notaus ausschalten", color = c.onStrict) }
     }
 }
 

@@ -64,7 +64,7 @@ object Intro {
         "direkt eine Mail an ${Contact.EMAIL}; der Knopf steht auch unter Einstellungen → Hilfe."
 
     /** On the test alarm's page while *Notaus* is on: the test alarm would stay silent (Review 2026-11-18). */
-    const val PAUSED = "Notaus ist an: Alle Alarme sind pausiert, auch der Probealarm bliebe stumm."
+    const val PAUSED = "Notaus ist an: Alle Alarme sind aus, auch der Probealarm bliebe stumm."
 
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
     fun probeAt(at: LocalDateTime) = "Klingelt um ${TIME.format(at)}."
@@ -114,7 +114,7 @@ fun IntroScreen(
                     Body(Intro.PROBE)
                     if (paused) {
                         Text(Intro.PAUSED, Modifier.padding(top = 12.dp).testTag("introPaused"), color = c.strict, fontSize = 15.sp)
-                        TextButton(onClick = onResume, Modifier.testTag("introResume")) { Text("Wieder einschalten", color = c.accent) }
+                        TextButton(onClick = onResume, Modifier.testTag("introResume")) { Text("Notaus ausschalten", color = c.accent) }
                     }
                     val probing = rememberBusy()
                     OutlinedButton(

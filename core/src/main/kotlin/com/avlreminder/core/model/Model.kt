@@ -101,6 +101,9 @@ enum class EventType {
 
 /** When a reminder is due. */
 sealed interface Schedule {
+    /** Only one occurrence: over once it ends, however it ends (Anf. 7.4, "Verwerfen"). */
+    val single: Boolean get() = this is Once || this is Deadline || this == OnArrival
+
     data class Once(val at: LocalDateTime) : Schedule
     /** Every day at [times] (VS1: several a day, ascending). */
     data class Daily(override val times: List<LocalTime>) : Schedule, AtTimes {

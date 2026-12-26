@@ -1,5 +1,8 @@
 package com.avlreminder.voice
 
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import com.avlreminder.ui.MainActivity
 import android.Manifest
 import android.app.Application
 import android.os.Bundle
@@ -117,6 +120,19 @@ class VoiceActivityTest {
             ShadowLooper.idleMainLooper()
             compose.onNodeWithText("Höre zu …").assertExists()
             compose.onNodeWithText("in 20 min").assertDoesNotExist()
+        }
+    }
+
+    // SR9: Bearbeiten öffnet das Formular mit Titel und Zeit und macht diesen Bildschirm zu.
+    @Test
+    fun `Bearbeiten oeffnet das Formular mit dem Gesagten`() {
+        open().use { scenario ->
+            finishListening("Zeit in 20 Minuten Name Tee")
+            compose.onNodeWithText("Bearbeiten").performClick()
+            val next = shadowOf(context).nextStartedActivity
+            assertEquals(MainActivity::class.java.name, next.component!!.className)
+            assertEquals("Tee", next.getStringExtra("spoken"))
+            scenario.onActivity { assertTrue(it.isFinishing) }
         }
     }
 }

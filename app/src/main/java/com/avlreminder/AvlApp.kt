@@ -44,7 +44,6 @@ import com.avlreminder.core.usecases.Overview
 import com.avlreminder.data.AvlDatabase
 import com.avlreminder.data.RoomReminderRepository
 import com.avlreminder.data.Settings
-import com.avlreminder.data.ShoppingStore
 import com.avlreminder.data.SuggestionEntity
 import com.avlreminder.location.AndroidGeofences
 import com.avlreminder.system.Diag
@@ -140,8 +139,6 @@ class AppGraph(private val context: Context, watchLink: WatchLink) : ClaudeApi.A
         .getOrElse { e -> Diag.log("restore: swap crashed (${e::class.simpleName})"); SwapOutcome.None }
     val db = AvlDatabase.create(context)
     val repository = RoomReminderRepository(db)
-    /** The shopping list (Anf. 7.23 E0), outside the engine: no alarms depend on it. */
-    val shopping by lazy { ShoppingStore(db) { now() } }
     val settings = Settings(context)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var alert = AlertSettings()
@@ -315,7 +312,7 @@ class AppGraph(private val context: Context, watchLink: WatchLink) : ClaudeApi.A
     }
 
     /**
-     * "Alle Alarme pausieren" (PS7) until [until], or on again with null. A ringing alarm stops;
+     * "Notaus" (PS7) until [until], or on again with null. A ringing alarm stops;
      * [sync] plans the open occurrences for the end of the pause.
      */
     suspend fun setAlarmsPaused(until: Instant?) {

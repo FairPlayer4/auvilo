@@ -26,6 +26,7 @@ class VoiceScreenTest {
             VoiceScreen(
                 state = state, needsPermission = needsPermission, onDevice = true,
                 onAllow = { clicks += "erlauben" }, onFinish = { clicks += "fertig" }, onSave = { spoken, _ -> saves += spoken },
+                onEdit = { clicks += "bearbeiten: ${it.title}" },
                 onRetry = { clicks += "nochmal" }, onCancel = { clicks += "abbrechen" },
             )
         }
@@ -54,6 +55,14 @@ class VoiceScreenTest {
         show(VoiceState.Heard("Zeit in 5 Minuten Name Tee"))
         repeat(2) { compose.onNodeWithText("Anlegen").performClick() }
         assertEquals(1, saves.size)
+    }
+
+    @Test
+    fun `Bearbeiten gibt das Gesagte weiter und legt nichts an`() {
+        show(VoiceState.Heard("Zeit in 20 Minuten Name Tee"))
+        compose.onNodeWithText("Bearbeiten").performClick()
+        assertEquals(listOf("bearbeiten: Tee"), clicks)
+        assertEquals(0, saves.size)
     }
 
     @Test

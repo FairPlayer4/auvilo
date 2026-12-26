@@ -154,7 +154,7 @@ fun LocalRestoreSetting(status: LocalStatus, actions: LocalActions, zone: ZoneId
         status.failed?.let {
             Text(
                 "Wiederherstellen fehlgeschlagen: ${it.text()}. Die Daten sind unverändert. Automatisches Cloud-Sichern " +
-                    "ruht, bis das bestätigt ist.",
+                    "ist angehalten, bis das bestätigt ist.",
                 Modifier.testTag("localFailed"), color = c.strict, fontSize = 14.sp,
             )
             TextButton(onClick = actions::dismiss, Modifier.testTag("localFailedOk")) { Text("Verstanden") }

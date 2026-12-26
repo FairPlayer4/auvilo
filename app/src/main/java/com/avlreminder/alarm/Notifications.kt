@@ -211,7 +211,7 @@ object Notifications {
         val notification = Notification.Builder(context, CHANNEL_SILENT)
             .setSmallIcon(R.drawable.ic_bell)
             .setContentTitle(info.title)
-            .setContentText("Nachweis läuft – Alarm pausiert bis $time")
+            .setContentText("Nachweis läuft – Alarm still bis $time")
             .setContentIntent(openAlarm(context, info.occurrenceId))
             .setCategory(Notification.CATEGORY_REMINDER)
             .build()

@@ -1,5 +1,6 @@
 package com.avlreminder.alarm
 
+import com.avlreminder.core.rules.SkipReasons
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
@@ -40,6 +41,7 @@ object Undo {
         val what = when {
             occurrence.state == OccurrenceState.DONE -> "erledigt"
             occurrence.resolution == Resolution.ABORTED -> "abgebrochen"
+            SkipReasons.discarded(reminder, occurrence) -> "verworfen"
             else -> "ausgelassen"
         }
         notify(context, occurrence.id, "„$title“ $what", "Verklickt? Hier zurücknehmen.", undo = true)

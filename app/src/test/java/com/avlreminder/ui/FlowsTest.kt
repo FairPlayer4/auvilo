@@ -56,6 +56,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -153,7 +154,7 @@ class FlowsTest {
         compose.onNodeWithText("Erledigt").performClick()
         // The alarm pauses while the proof is open; "Zurück" lets it ring again.
         assertEquals(1, started)
-        compose.onNodeWithText("Alarm pausiert 10 min", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Alarm still für 10 min", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Abschließen").assertIsNotEnabled()
         compose.onNodeWithText("Zurück").performScrollTo().performClick()
         assertEquals(1, aborted)
@@ -373,7 +374,8 @@ class FlowsTest {
         compose.onNodeWithContentDescription("Neuer Reminder").performClick()
         compose.onNodeWithTag("title").performTextInput("Steuererklärung")
         // "Überwindung" makes the questions required and opens them.
-        compose.onNodeWithText("Überwindung").performClick()
+        compose.openMore()
+        compose.onNodeWithText("Überwindung").performScrollTo().performClick()
         compose.onNodeWithTag("prep1").performScrollTo().performTextInput("Ruhe im Kopf")
         compose.onNodeWithText("Ja, sofort").performScrollTo().performClick()
         compose.onNodeWithText("Speichern").performClick()
@@ -429,8 +431,10 @@ class FlowsTest {
         val actions = FakeActions()
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(emptyState, actions, now, zone) } }
         compose.onNodeWithContentDescription("Einstellungen").performClick()
+        compose.openFold("setApp")
         compose.onNodeWithText("Dunkel").performScrollTo().performClick()
         assertEquals(ThemeMode.DARK, actions.chosenTheme)
+        compose.openFold("setAlarms")
         compose.onNodeWithTag("loudFrom").performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("19")
         compose.onNodeWithTag("timeOk").performClick()
@@ -493,6 +497,27 @@ class FlowsTest {
         compose.onNodeWithText("Wirklich jetzt schon auf", substring = true).assertExists()
         compose.onNodeWithTag("postponeOk").performClick()
         assertEquals(Instant.parse("2026-10-24T20:30:00Z"), postponed)
+    }
+
+    // Kevin, 2026-12-26: Auslassen beendet einen Reminder mit nur einem Termin; der Knopf sagt das vorher.
+    @Test
+    fun aOneOffIsDiscardedAndSaysItDoesNotComeBack() {
+        var skipped: String? = null
+        val once = strict.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 24, 18, 0)))
+        compose.setContent {
+            AvlTheme(dark = true) {
+                AlarmContent(
+                    ui = alarmUi(reminder = once), now = now, zone = zone, onComplete = { _, _, _ -> }, onSnooze = {},
+                    onPostpone = {}, onSkip = { skipped = it }, onStartProof = {}, onAbortProof = {}, devices = devices,
+                )
+            }
+        }
+        compose.onNodeWithText("Auslassen", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Verwerfen\nkommt nicht wieder").performScrollTo().performClick()
+        compose.onNodeWithText("kommt nicht wieder", substring = true).assertExists()
+        compose.onNodeWithText("Grund").performTextInput("schon geliefert")
+        compose.onNodeWithTag("skipOk").performClick()
+        assertEquals("schon geliefert", skipped)
     }
 
     @Test

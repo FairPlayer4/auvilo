@@ -28,6 +28,13 @@ object SkipReasons {
     const val LIST_EMPTY = "Liste leer"
 
     val SYSTEM = setOf(GOAL_REACHED, PAUSED, SCHEDULE_CHANGED, DISCARDED, EMERGENCY, LIST_EMPTY)
+
+    /**
+     * "Verworfen" instead of "ausgelassen" (Kevin, 2026-12-26): given up by hand with nothing after it.
+     * What the app itself skipped (e.g. "Notaus") stays "ausgelassen".
+     */
+    fun discarded(reminder: Reminder, occurrence: Occurrence): Boolean = occurrence.resolution == Resolution.SKIPPED &&
+        (occurrence.note == DISCARDED || (reminder.schedule.single && occurrence.note !in SYSTEM))
 }
 
 /** Blockers as tasks (S5), solved as the minimum (S7) and asking when it gets stuck (S8). */

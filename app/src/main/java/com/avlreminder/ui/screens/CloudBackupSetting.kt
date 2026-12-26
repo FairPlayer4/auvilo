@@ -151,12 +151,12 @@ fun CloudBackupSetting(status: CloudStatus, actions: CloudActions, onSharing: ()
                 )
                 when {
                     phase.braked -> Text(
-                        "Automatisches Sichern pausiert: Seit der letzten Sicherung fehlen viele Reminder. „Jetzt sichern“ " +
+                        "Automatisches Sichern angehalten: Seit der letzten Sicherung fehlen viele Reminder. „Jetzt sichern“ " +
                             "fragt nach, ob das so stimmt.",
                         Modifier.testTag("cloudBraked"), color = c.strict, fontSize = 13.sp,
                     )
                     phase.paused -> Text(
-                        "Automatisches Sichern pausiert: Ein anderes Gerät hat zuletzt gesichert. „Jetzt sichern“ fragt, " +
+                        "Automatisches Sichern angehalten: Ein anderes Gerät hat zuletzt gesichert. „Jetzt sichern“ fragt, " +
                             "ob seine Sicherung ersetzt werden soll.",
                         Modifier.testTag("cloudPaused"), color = c.strict, fontSize = 13.sp,
                     )

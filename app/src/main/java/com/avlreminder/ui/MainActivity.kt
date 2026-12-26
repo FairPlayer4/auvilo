@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.avlreminder.core.usecases.ReminderSort
 import com.avlreminder.data.OverviewTimes
-import com.avlreminder.core.rules.ShoppingAdd
 import com.avlreminder.data.SuggestionEntity
 import com.avlreminder.AndroidDeviceState
 import com.avlreminder.alarm.AlarmActivity
@@ -62,12 +61,19 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_NEW = "new"
         private const val EXTRA_EDIT = "edit"
+        private const val EXTRA_SPOKEN = "spoken"
+        private const val EXTRA_SPOKEN_AT = "spokenAt"
         private const val EXTRA_SETTINGS = "settings"
         private const val EXTRA_TODAY = "today"
 
         /** Opens "Neuer Reminder" directly (widget). */
         fun newReminder(context: Context): Intent =
             Intent(context, MainActivity::class.java).putExtra(EXTRA_NEW, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+        /** Opens the form with what was said (7.35 SR9). */
+        fun spokenReminder(context: Context, title: String, at: java.time.LocalDateTime): Intent =
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_SPOKEN, title).putExtra(EXTRA_SPOKEN_AT, at.toString())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
         private const val STATE_LAUNCH = "launch"
@@ -199,7 +205,6 @@ class MainActivity : ComponentActivity() {
             val reminderSort by vm.reminderSort.collectAsStateWithLifecycle()
             val overview by vm.overview.collectAsStateWithLifecycle()
             val suggestions by vm.suggestions.collectAsStateWithLifecycle()
-            val shopping by vm.shopping.collectAsStateWithLifecycle()
             val blockers by vm.blockers.collectAsStateWithLifecycle()
             val templates by vm.templates.collectAsStateWithLifecycle()
             val snoozeHints by vm.snoozeHints.collectAsStateWithLifecycle()
@@ -226,7 +231,7 @@ class MainActivity : ComponentActivity() {
                             places = places.orEmpty(), formReady = reminders != null && prep != null && places != null,
                             appVersion = graph.appVersion, arrivalHint = !arrivalHintSeen, dwellMinutes = dwell, itemsDone = itemsDone,
                             stocks = stocks, work = work,
-                            reminderSort = reminderSort, suggestions = suggestions, shopping = shopping, overview = overview,
+                            reminderSort = reminderSort, suggestions = suggestions, overview = overview,
                             blockers = blockers, templates = templates, snoozeHints = snoozeHints, dayGoalHints = dayGoalHints,
                             claudeAccess = claudeAccess, cloud = cloud.takeIf { CloudConfig.configured() }, local = local,
                             contacts = contacts, pasteCode = graph.debuggable, shares = shares,
@@ -295,6 +300,14 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_NEW, false) == true) {
             intent.removeExtra(EXTRA_NEW)
             startRoute = Routes.CHOOSE
+            launch++
+        }
+        intent?.getStringExtra(EXTRA_SPOKEN)?.let { title ->
+            // The activity is exported: a broken time from elsewhere must not crash it.
+            val at = runCatching { java.time.LocalDateTime.parse(intent.getStringExtra(EXTRA_SPOKEN_AT)) }.getOrNull()
+            intent.removeExtra(EXTRA_SPOKEN)
+            intent.removeExtra(EXTRA_SPOKEN_AT)
+            startRoute = if (at == null) Routes.NEW else Routes.spoken(title, at)
             launch++
         }
         if (intent?.getBooleanExtra(EXTRA_TODAY, false) == true) {
@@ -381,6 +394,7 @@ class MainActivity : ComponentActivity() {
             override fun dismiss() = graph.local.dismiss()
             override fun dismissExported() = graph.local.dismissExported()
         }
+        override fun speak() = startActivity(com.avlreminder.voice.VoiceActivity.intent(this@MainActivity))
         override fun answerSnoozeHint(reminderId: Long, choice: SnoozeHintChoice) = vm.answerSnoozeHint(reminderId, choice)
         override fun answerDayGoal(reminderId: Long, answer: com.avlreminder.core.rules.DayGoalAnswer, onDone: () -> Unit) =
             vm.answerDayGoal(reminderId, answer, onDone)
@@ -390,10 +404,6 @@ class MainActivity : ComponentActivity() {
             vm.addSuggestion(text, important, screen, reminderId)
         override fun updateSuggestion(suggestion: SuggestionEntity) = vm.updateSuggestion(suggestion)
         override fun deleteSuggestion(id: Long) = vm.deleteSuggestion(id)
-        override fun addShopping(text: String, onResult: (ShoppingAdd) -> Unit) = vm.addShopping(text, onResult)
-        override fun setShoppingDone(id: Long, done: Boolean) = vm.setShoppingDone(id, done)
-        override fun deleteShopping(id: Long) = vm.deleteShopping(id)
-        override fun deleteShoppingDone() = vm.deleteShoppingDone()
         override fun discard(occurrenceId: Long) = vm.discard(occurrenceId)
         override fun reopen(occurrenceId: Long) = vm.reopen(occurrenceId) { result ->
             android.widget.Toast.makeText(this@MainActivity, com.avlreminder.alarm.Undo.message(result), android.widget.Toast.LENGTH_LONG).show()

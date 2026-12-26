@@ -352,13 +352,17 @@ class MigrationTest {
         assertTrue(AvlDatabase.backupBeforeMigration(file, dir)!!.name.startsWith("avlreminder-v13-"))
     }
 
+    private fun shoppingTexts(db: AvlDatabase): List<String> =
+        db.openHelper.readableDatabase.query("SELECT text FROM shopping_item").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+
     @Test
     fun version12KeepsDataAndGetsAnEmptyContactList() = runTest {
         createV12()
         val db = open()
         try {
             assertEquals("Training", RoomReminderRepository(db).reminder(1)!!.title)
-            assertEquals(listOf("Milch"), db.shopping().all().map { it.text })
+            // The list left the app (Anf. 7.23), its rows stay.
+            assertEquals(listOf("Milch"), shoppingTexts(db))
             assertTrue(db.contacts().all().isEmpty())
             val contact = ContactEntity(account = "konto-a", fingerprint = "f", bundle = byteArrayOf(1), name = "Anna", addedAt = Instant.EPOCH)
             db.contacts().insert(contact)
@@ -385,10 +389,7 @@ class MigrationTest {
             val training = RoomReminderRepository(db).reminder(1)!!
             assertEquals("Training", training.title)
             assertEquals(PostponePeriod.WEEK, training.postponePeriod)
-            assertTrue(db.shopping().all().isEmpty())
-            val store = ShoppingStore(db) { Instant.parse("2026-11-28T09:00:00Z") }
-            store.add("Milch")
-            assertEquals(listOf("Milch"), db.shopping().all().map { it.text })
+            assertEquals(emptyList<String>(), shoppingTexts(db))
         } finally {
             db.close()
         }

@@ -234,8 +234,10 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
     Reminder läuft danach normal weiter.
   - So ist es umgesetzt: täglich und Wochentage zur nächsten Uhrzeit, *nach Erledigung* schon
     am nächsten möglichen Tag.
-  - **Lücke, noch offen** (Kap. 11): Bei *einmalig*, *wenn ich zuhause bin* und einer Frist
-    gibt es keinen nächsten Termin. Auslassen beendet dort den ganzen Reminder.
+  - **Verwerfen statt Auslassen** (Kevin, 2026-12-26) **[V1.4a5]**: Bei *einmalig*, *wenn ich
+    zuhause bin* und einer Frist gibt es keinen nächsten Termin. Dort heißt der Knopf *Verwerfen*
+    und sagt „kommt nicht wieder“; der nächste Schritt verweist auf *Verschieben*. Im Verlauf
+    steht *verworfen*. Für die Zählung bleibt es ein Auslassen.
 - **Drei Knöpfe in der Benachrichtigung** (2026-11-05): Android zeigt höchstens drei.
   Welche, hängt an der Art des Reminders:
   - mit Durchführung (7.11): *Ich starte jetzt* · ein *Später* · *Erledigt*
@@ -318,10 +320,10 @@ Erster Satz, wird mit der Nutzung angepasst: **[V1]**
 - P1 **Statistik, Serien, Fortschritt** – Erfolg über die Zeit sichtbar machen,
   Zeiträume **Woche, Monat, Jahr, gesamt** ("was habe ich alles erledigt") **[V1]**
 - P1c **Nur, wo sie etwas sagt** (Kevin, 2026-12-26: „eigentlich nur für bestimmte Reminder
-  relevant“) **[UX-Etappe]**: Statistik und Serie stehen nicht mehr bei jedem Reminder oben.
-  *Vorschlag:* von selbst bei *Überwindung*, Wochenziel, Tagesziel und Sitzung, sonst ein
-  Schalter in den Feineinstellungen. Gezählt wird weiter überall, es geht nur um die Anzeige;
-  einmalige Reminder haben keine.
+  relevant“) **[V1.4a5]**: Statistik und Serie stehen nicht mehr bei jedem Reminder oben, sondern
+  nur bei *Überwindung*, Wochenziel, Tagesziel und Sitzung. Bei anderen wiederkehrenden steht der
+  Link unter *Mehr* (statt eines eigenen Schalters: nichts einzustellen, keine Migration),
+  Reminder mit nur einem Termin haben keine. Gezählt wird weiter überall, es geht nur um die Anzeige.
 - P1b **Serienregeln:** Serie bleibt bei Minimum erhalten; **ein Aussetzer pro
   Woche/Monat** ist erlaubt ("Joker"): 1 pro Woche bei täglichen, 1 pro Monat bei
   wöchentlichen Remindern. Auslassen zählt neutral. Später einstellbar. **[V1]**
@@ -732,12 +734,12 @@ aber mit viel echtem Mehrwert. **[V2 – Kandidat zum Vorziehen]**
 
 ### 7.23 Einkaufsliste: kommt aus der App (2026-12-26)
 Kevin: „Die Einkaufsliste kann erstmal raus, das braucht mehr Feinabstimmung und ist eher eine
-eigene App.“ **[UX-Etappe]**
-- Der Tab *Einkauf* (E0, gebaut in V1.4a2) verschwindet. Die Tabelle `shopping_item`
+eigene App.“ **[ausgebaut in V1.4a5]**
+- Der Tab *Einkauf* (E0, gebaut in V1.4a2) ist weg. Die Tabelle `shopping_item`
   bleibt vorerst samt Einträgen in der Datenbank: Es braucht keine Migration, ältere
   Sicherungen bleiben lesbar. Was noch offen ist, überträgt Kevin vorher selbst.
 - Geschäfts-Trigger, Uhr und Teilen der Liste (E1–E4) sind gestrichen. Wird es eine eigene App,
-  steht der Wortlaut im Git-Verlauf; E0 beschreibt design.md 11.7 bis zum Ausbau.
+  steht der Wortlaut im Git-Verlauf, ebenso der Aufbau von E0 (design.md 11.7 bis 2026-12-26).
 - Das Haushaltsinventar (I1–I7) ist schon seit 2026-12-25 gestrichen.
 
 ### 7.24 Verbesserung vorschlagen
@@ -1271,9 +1273,9 @@ später vergessen. Festhalten muss in Sekunden gehen, mit einem Tipp.
   oder bei einem Fehler bleibt die lokale Erinnerung, wie sie ist. Kommt mit der
   Backend-Etappe B5.
 - SR8 Lokale KI (N8, z. B. Gemini Nano) erst, wenn der Parser im Alltag oft scheitert.
-- SR9 **Auch in der App** (Kevin, 2026-12-26) **[UX-Etappe]**: derselbe Bildschirm wie im Widget,
-  erreichbar über einen Mikrofon-Knopf neben *+* auf *Heute* und *Reminder*. *Vorschlag dazu:*
-  Die Zusammenfassung bekommt *Bearbeiten* und öffnet damit das Formular mit Titel und Zeit.
+- SR9 **Auch in der App** (Kevin, 2026-12-26) **[V1.4a5]**: derselbe Bildschirm wie im Widget,
+  erreichbar über einen Mikrofon-Knopf neben *+* auf *Heute* und *Reminder*. Die Zusammenfassung
+  hat dazu *Bearbeiten* und öffnet damit das Formular mit Titel und Zeit (auch vom Widget aus).
 - Offen: welche Strenge-Stufe eine Schnellerinnerung bekommt (Vorschlag: *normal*,
   einmalig, ohne Nachweis).
 - **Einfachste Fassung zum Ausprobieren (V1.3c11, 2026-11-16):** eigenes Widget, ein
@@ -1383,10 +1385,10 @@ späten Erledigung nicht nach, und ein Termin ist verpasst, sobald der nächste 
     bleibt, wie er ist: erst wenn ein Mal verloren zu gehen droht (TZ4).
 - F1–F5 hat Kevin am 2026-12-25 bestätigt; Technik in [design.md](design.md) 10.3.
 
-### 7.38 UX-Etappe: einfacher und angenehmer bedienen (2026-12-26) [Version offen]
+### 7.38 UX-Etappe: einfacher und angenehmer bedienen (2026-12-26) [Teil 1 in V1.4a5]
 Kevin: „Es ist alles hochfunktional aber macht nicht viel Spaß beim Bedienen.“ Grundlage sind seine
 Punkte, die ausgezählte Nutzung (7.27 NT4) und ein Durchgang durch alle Hauptbildschirme im Emulator
-in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* noch nicht bestätigt.
+in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* noch nicht bestätigt. Teil 1 ist bestätigt (Kevin: „Teil 1 bauen“).
 
 **Was die Nutzung zeigt** (nur Anzahlen, ohne Inhalte):
 - Neue Reminder sind meist einmalig. Erledigt wird öfter über die Benachrichtigung als im Vollbild.
@@ -1395,20 +1397,22 @@ in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* n
 - Gar nicht oder kaum eingestellt: Wochenziel, Vorlagen, Botschaft, Blocker, Vorabend-Hinweis, Ziel
   und Minimum als Text, Vorrat. Zu klären: nicht gebraucht oder zu umständlich (NT1)?
 
-**Teil 1: kurze Wege**
+**Teil 1: kurze Wege** **[V1.4a5]** (Verhalten: design.md 11.1)
 - UX1 *[Kevin]* Ein neuer Reminder steht auf **Einmalig**. Vorlagen behalten ihren Takt.
-- UX2 *[Kevin]* **Einstellungen klappbar**, mit dem aktuellen Wert in der Kopfzeile wie im Formular.
-  *[Vorschlag]* fünf Gruppen: Notaus (immer offen), Alarme und Zeiten, Orte und Berechtigungen,
-  Sicherung und Teilen, App (Darstellung, Vorlagen, Verbesserungen, Hilfe). Fehlt eine
-  Berechtigung, ist ihre Gruppe offen.
+- UX2 *[Kevin]* **Einstellungen klappbar** in Gruppen, mit dem aktuellen Wert in der Kopfzeile wie
+  im Formular: Alarme und Zeiten, Orte und Berechtigungen, Sicherung und Teilen, App. *Notaus*
+  steht immer offen darüber. Braucht etwas eine Antwort (fehlende Berechtigung, Frage oder Fehler
+  der Sicherung), ist seine Gruppe von selbst offen.
 - UX3 *[Kevin]* Sprach-Reminder in der App (7.35 SR9), Einkauf raus (7.23), Statistik nur bei
   passenden Remindern (7.7 P1c).
-- UX4 *[Vorschlag]* **Nichts Getipptes geht verloren:** *Zurück* verwirft einen halb angelegten
-  Reminder heute ohne Rückfrage. Künftig fragt die App bei geändertem Formular nach.
-- UX5 *[Vorschlag]* **Kurzes Formular:** Titel, Wann, Wie streng und Checkliste sind sichtbar, alles
+- UX4 **Nichts Getipptes geht verloren:** Ist das Formular geändert, fragt die App nach, bevor
+  *Zurück*, *Statistik*, *Archivieren* oder *Kontakt hinzufügen* es verlassen.
+  Bekannte Grenze: Ein Tipp auf Widget oder Benachrichtigung ersetzt das offene Formular weiter
+  ohne Frage.
+- UX5 **Kurzes Formular:** Titel, Wann, Wie streng und Checkliste sind sichtbar, alles
   andere steckt hinter *Mehr*. Was eingestellt ist, bleibt sichtbar. *Charakter* wandert dorthin.
-- UX6 *[Vorschlag]* **Kopfzeile bleibt frei:** Glühbirne und Zahnrad liegen beim Scrollen über den
-  Karten und verdecken *Vorab* und die Schalter. Sie bekommen eine eigene Leiste.
+- UX6 **Kopfzeile bleibt frei:** Titel, Glühbirne und Zahnrad haben auf den Tabs eine eigene
+  Leiste über der Liste und verdecken beim Scrollen nichts mehr.
 
 **Teil 2: *Heute***
 - UX7 *[Kevin]* Checklisten-Punkte auf der Karte (7.13 C11).
@@ -1496,6 +1500,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-26 | **UX-Etappe Teil 1 bestätigt, dazu *Verwerfen* und die Wörter zu „Pause“** (Kevin: „Teil 1 bauen, "Verwerfen" statt "Auslassen" ist ok und die neuen Begriffe zu "Pause" passen.“): 7.38 UX1–UX6, 7.4, [glossar.md](glossar.md). Umgesetzt in V1.4a5. Bei der Umsetzung festgelegt: Statistik sonst als Link unter *Mehr* statt eines Schalters (7.7 P1c) |
 | 2026-12-26 | **UX-Etappe, Kevins Punkte** (Kevin: „Generell muss UX etwas verbessert werden. Es ist alles hochfunktional aber macht nicht viel Spaß beim Bedienen.“): neuer Reminder steht auf *Einmalig* statt *Täglich*, Einstellungen klappbar (7.38), Checklisten-Punkte schon auf *Heute* (7.13 C11), Sprach-Reminder auch in der App (7.35 SR9), Vorschlag für die Uhrzeiten beim Tagesziel (7.37 TZ13), Statistik und Serie nur bei passenden Remindern (7.7 P1c) |
 | 2026-12-26 | **Einkaufsliste kommt aus der App** (Kevin: „kann erstmal raus, das braucht mehr Feinabstimmung und ist eher eine eigene App“): Tab weg, Geschäfts-Trigger, Uhr und Teilen der Liste gestrichen (7.23). Ersetzt „Die Einkaufsliste bleibt“ vom 2026-12-25 |
 | 2026-12-26 | **Nutzung ausgezählt und App im Emulator durchgesehen** (Kevin: „dass du mit Emulator und wenn sinnvoll mit Debugging einen größeren Gerätetest machst … und dabei kannst du die UI und UX aus deiner Perspektive bewerten“): Funde und Vorschläge in 7.38. NT4 damit vorgezogen (7.27) |
@@ -1641,6 +1646,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.4a2-teilen1 | 2026-12-23 | Teilen mit einer zweiten Person: Kontakte per QR, Einladung, geteilter Reminder mit Erledigen für beide (Backend B3d und B3e, design.md 18); Schema 13 bis 15 |
 | V1.4a3 | 2026-12-24 | Checkliste als Vorrat für Sitzungen (7.13 C10): Auswahl beim Start, Zeit und Notiz je Punkt, Fortschritt, „Punkt teilen?“; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung (design.md 8.1, 3.1); Schema 16 |
 | V1.4a4 | – | Tagesziel (7.37): mindestens X Mal am Tag mit Mindestabstand und Ruhephasen, Alarm erst, wenn es knapp wird, Schieben mit Angabe der Kosten, *Heute nicht mehr*, *Jetzt gemacht*, Karte „Passt das Ziel noch?“ (design.md 10.3); Schema 17 |
+| V1.4a5 | – | UX-Etappe Teil 1, kurze Wege (7.38 UX1–UX6): *Einmalig* als Standard, Rückfrage vor dem Verlassen des geänderten Formulars, *Mehr* im Formular, Einstellungen in Gruppen, feste Kopfzeile, Sprechen in der App mit *Bearbeiten* (7.35 SR9), Statistik nur bei passenden (7.7 P1c), Einkauf raus (7.23); *Verwerfen* bei nur einem Termin (7.4), Wörter statt „Pause“ (glossar.md). Keine Migration |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
@@ -1654,13 +1660,10 @@ sie direkt sehr helfen.
 1. **V1.4a4 Tagesziel** (7.37) ist gebaut, im Emulator bestanden und seit 2026-12-25 auf Handy
    und Uhr installiert. Es fehlen K62 und K63 auf dem S24.
 2. **UX-Etappe** (7.38), vor allen neuen Funktionen. Nutzung ausgezählt und App durchgesehen am
-   2026-12-26. *Vorschlag:* vier Teile, jeder für sich installierbar:
-   - **Teil 1, kurze Wege:** *Einmalig* als Standard, klappbare Einstellungen, Sprechen in der App,
-     Einkauf raus, Rückfrage bei *Zurück*, kurzes Formular, freie Kopfzeile
+   2026-12-26. Vier Teile, jeder für sich installierbar:
+   - **Teil 1, kurze Wege:** gebaut als **V1.4a5**, noch nicht installiert
    - **Teil 2, *Heute*:** Checklisten-Punkte auf der Karte (7.13 C11), direkt erledigen
-   - **Teil 3, Alarme:** ein Vollbild zur Zeit mit *+1 wartet* (7.3); dazu, wenn Kevin zustimmt,
-     *Verwerfen* bei Remindern mit nur einem Termin (Kap. 11) und die Begriffe aus
-     [glossar.md](glossar.md)
+   - **Teil 3, Alarme:** ein Vollbild zur Zeit mit *+1 wartet* (7.3)
    - **Teil 4, Tagesziel:** Vorschlag für die Uhrzeiten (7.37 TZ13)
 3. **Kandidaten danach**, je nur, wenn sie direkt sehr helfen; Reihenfolge offen:
    - Abläufe für Training (7.12, V1.4b; Skizze am Ende von design.md), dazu *Rest später* (7.4)
@@ -1677,13 +1680,6 @@ sie direkt sehr helfen.
 Offen, aber klein:
 - Zeigt die Uhr den Chronometer der gespiegelten Sitzungs-Benachrichtigung, oder nur die
   Startzeit (Gerätetest K28)?
-- **Auslassen bei Remindern mit nur einem Termin** (einmalig, *wenn ich zuhause bin*, Frist):
-  Heute endet damit der ganze Reminder, und der Bildschirm sagt nur „Zählt neutral, nicht als
-  verpasst.“ Das widerspricht dem Kern „nie vergessen“ und dem kleinsten Schaden (7.4).
-  *Vorschlag:* Dort heißt der Knopf *Verwerfen* und sagt vorher „kommt nicht wieder“;
-  daneben bleibt *Verschieben*.
-- **Begriff „Pause“** steht für fünf verschiedene Dinge. Vorschlag für eigene Wörter in
-  [glossar.md](glossar.md), noch nicht bestätigt.
 - Details (Oberfläche, Vorlagen, Vibrationsmuster, Standardwerte für Nachfrage-Intervall
   und Reaktionszeit) klären sich mit der Nutzung.
 

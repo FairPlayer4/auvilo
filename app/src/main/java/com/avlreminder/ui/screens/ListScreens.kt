@@ -31,6 +31,7 @@ import com.avlreminder.core.model.ProofType
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.rules.SkipReasons
 import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.usecases.HistoryDay
 import com.avlreminder.core.usecases.ReminderList
@@ -48,11 +49,6 @@ import com.avlreminder.ui.StrictnessTag
 import com.avlreminder.ui.theme.Avl
 import java.time.LocalDate
 import java.time.ZoneId
-
-@Composable
-fun ScreenTitle(text: String) {
-    Text(text, Modifier.padding(top = 8.dp, bottom = 4.dp), color = Avl.colors.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-}
 
 /** All reminders in groups (L4), sortable (L5); finished and archived ones folded (L1–L3). */
 @Composable
@@ -83,7 +79,6 @@ fun RemindersScreen(
         ReminderCard(r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places, shares.byReminder[r.id], shareWarning, stocks[r.id])
     }
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
-        item { ScreenTitle("Reminder") }
         items(shares.invitations, key = { "invitation${it.id}" }) { InvitationCard(it, onAccept, onDecline) }
         if (reminders.isEmpty()) {
             item { Text("Noch keine Reminder.", Modifier.padding(top = 24.dp), color = c.muted) }
@@ -180,7 +175,6 @@ fun HistoryScreen(
         .map { d -> d.copy(entries = d.entries.filter { filter == null || it.reminder.id == filter }) }
         .filter { it.entries.isNotEmpty() }
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
-        item { ScreenTitle("Verlauf") }
         if (titles.size > 1) {
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +213,7 @@ fun HistoryScreen(
                 }
                 EntryCard(title = e.reminder.title, detail = detail, time = time) {
                     if (audio != null) TextButton(onClick = { onPlay(audio) }) { Text("▶ Audio", color = c.accent) }
-                    o.resolution?.let { ResultBadge(it, by = shares.byReminder[e.reminder.id]?.name) }
+                    o.resolution?.let { ResultBadge(it, discarded = SkipReasons.discarded(e.reminder, o), by = shares.byReminder[e.reminder.id]?.name) }
                 }
             }
         }

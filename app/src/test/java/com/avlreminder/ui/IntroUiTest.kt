@@ -99,6 +99,7 @@ class IntroUiTest {
     fun theSettingsShowItAgain() {
         show(state(intro = false))
         compose.onNodeWithContentDescription("Einstellungen").performClick()
+        compose.openFold("setApp")
         compose.onNodeWithTag("showIntro").performScrollTo().performClick()
         compose.onNodeWithText("Willkommen").assertExists()
     }
@@ -203,6 +204,7 @@ class IntroUiTest {
         assertEquals(1, actions.mails)
         compose.onNodeWithTag("introSkip").performClick()
         compose.onNodeWithContentDescription("Einstellungen").performClick()
+        compose.openFold("setApp")
         compose.onNodeWithTag("mailFeedback").performScrollTo().performClick()
         assertEquals(2, actions.mails)
         assertEquals("the introduction stays where it was", 1, actions.introDone)

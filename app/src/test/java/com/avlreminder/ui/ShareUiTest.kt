@@ -111,7 +111,11 @@ class ShareUiTest {
     private fun shared(problem: ShareProblem? = null, classic: Boolean = false) =
         SharesView(byReminder = mapOf(1L to SharedWith("Anna", active = true, classic = classic, problem = problem)))
 
-    private fun openShare() = compose.onNodeWithTag("foldShare").performScrollTo().performClick()
+    /** Under "Mehr" until the reminder is shared (UX5). */
+    private fun openShare() {
+        if (compose.onAllNodes(hasTestTag("foldShare")).fetchSemanticsNodes().isEmpty()) compose.openMore()
+        compose.onNodeWithTag("foldShare").performScrollTo().performClick()
+    }
 
     // --- The form ---
 

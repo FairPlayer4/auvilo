@@ -2,7 +2,9 @@ package com.avlreminder.core.rules
 
 import com.avlreminder.core.model.Reminder
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * What the speech recognizer heard, read as a quick reminder (Anf. 7.35 SR3, SR4, SR6).
@@ -95,6 +97,10 @@ object VoiceReminders {
     }
 
     /** The reminder like the meeting buttons: normal, one-off, no proof (Anf. 7.35, offen: Strenge). */
+    /** When it is due, as the form shows it: whole minutes, rounded up so that it never lies in the past (SR9). */
+    fun formTime(spoken: SpokenReminder, now: Instant, zone: ZoneId): LocalDateTime =
+        now.plusSeconds(spoken.minutes * 60 + 59).atZone(zone).toLocalDateTime().truncatedTo(ChronoUnit.MINUTES)
+
     fun reminder(spoken: SpokenReminder, now: Instant, zone: ZoneId): Reminder =
         QuickReminders.inMinutes(spoken.title, spoken.minutes, now, zone)
 

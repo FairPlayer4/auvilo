@@ -23,7 +23,6 @@ import java.time.format.DateTimeFormatter
 abstract class AvlDatabase : RoomDatabase() {
     abstract fun dao(): AvlDao
     abstract fun suggestions(): SuggestionDao
-    abstract fun shopping(): ShoppingDao
     abstract fun contacts(): ContactDao
     abstract fun shares(): ShareDao
 

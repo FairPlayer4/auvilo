@@ -59,11 +59,18 @@ fun StrictnessTag(strictness: Strictness) {
 /** Without a name, e.g. because the contact is gone. */
 const val OTHER_PERSON = "der anderen Person"
 
-/** [by]: the name of the person who did it, for a shared reminder ("erledigt von Anna"). */
+/**
+ * [by]: the name of the person who did it, for a shared reminder ("erledigt von Anna").
+ * [discarded]: "verworfen" instead of "ausgelassen" ([com.avlreminder.core.rules.SkipReasons.discarded]).
+ */
 @Composable
-fun ResultBadge(resolution: Resolution, by: String? = null) {
+fun ResultBadge(resolution: Resolution, discarded: Boolean = false, by: String? = null) {
     val c = Avl.colors
-    val text = if (resolution == Resolution.BY_OTHER) "erledigt von ${by ?: OTHER_PERSON}" else Format.resolution(resolution)
+    val text = when {
+        resolution == Resolution.BY_OTHER -> "erledigt von ${by ?: OTHER_PERSON}"
+        discarded -> "verworfen"
+        else -> Format.resolution(resolution)
+    }
     when (resolution) {
         Resolution.GOAL -> Badge(text, c.accentFill, Color.White)
         Resolution.MINIMUM -> Badge(text, c.accentSoft, c.onAccentSoft)

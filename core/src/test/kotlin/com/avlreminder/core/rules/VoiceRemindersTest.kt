@@ -51,6 +51,15 @@ class VoiceRemindersTest {
         assertTrue(Validation.problems(r).isEmpty())
     }
 
+    // SR9: Das Formular kennt nur volle Minuten; abgerundet läge „in 1 Minute“ schon fast in der Vergangenheit.
+    @Test
+    fun `die Zeit im Formular ist auf die naechste volle Minute gerundet`() {
+        val spoken = VoiceReminders.parse("Zeit in 1 Minute Name Tee")
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 28, 14, 22), VoiceReminders.formTime(spoken, java.time.Instant.parse("2026-12-28T13:20:30Z"), zone))
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 28, 14, 21), VoiceReminders.formTime(spoken, java.time.Instant.parse("2026-12-28T13:20:00Z"), zone))
+    }
+
     companion object {
         @JvmStatic
         fun verstanden() = listOf(

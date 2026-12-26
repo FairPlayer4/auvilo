@@ -79,7 +79,7 @@ object ShareTexts {
 }
 
 @Composable
-fun ShareSection(share: ShareForm, unsaved: Boolean) {
+fun ShareSection(share: ShareForm, unsaved: Boolean, onContacts: () -> Unit = share.onContacts) {
     val c = Avl.colors
     val busy = rememberBusy()
     var asking by remember { mutableStateOf<Contact?>(null) }
@@ -116,7 +116,7 @@ fun ShareSection(share: ShareForm, unsaved: Boolean) {
             share.paused -> Text("Teilen braucht das eingerichtete Cloud-Backup (Einstellungen → Cloud).", Modifier.testTag("shareProblem"), color = c.muted, fontSize = 14.sp)
             share.contacts.isEmpty() -> {
                 Text("Zum Teilen scannt ihr zuerst gegenseitig eure Codes.", color = c.muted, fontSize = 14.sp)
-                TextButton(onClick = share.onContacts, Modifier.testTag("shareContacts")) { Text("Kontakt hinzufügen ›", color = c.accent) }
+                TextButton(onClick = onContacts, Modifier.testTag("shareContacts")) { Text("Kontakt hinzufügen ›", color = c.accent) }
             }
             else -> {
                 if (renew) Text(ShareTexts.RENEW, Modifier.padding(vertical = 6.dp).testTag("shareRenew"), color = c.muted, fontSize = 14.sp)

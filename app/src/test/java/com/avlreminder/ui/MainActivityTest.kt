@@ -1,5 +1,7 @@
 package com.avlreminder.ui
 
+import androidx.compose.ui.test.hasContentDescription
+import java.time.LocalDateTime
 import android.app.Application
 import android.Manifest
 import android.content.Context
@@ -103,6 +105,38 @@ class MainActivityTest {
             compose.waitForIdle()
             scenario.recreate()
             compose.waitUntil(5_000) { compose.onAllNodes(field("Katzenbrunnen halb")).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    // SR9: what was said is in the form and survives a rebuild, as the draft from a notification does.
+    @Test
+    fun aSpokenReminderOpensTheFormAndSurvivesTheRebuild() {
+        val spoken = hasSetTextAction() and hasText("Tee machen")
+        ActivityScenario.launch<MainActivity>(MainActivity.spokenReminder(context, "Tee machen", LocalDateTime.of(2030, 1, 2, 18, 30))).use { scenario ->
+            compose.waitUntil(5_000) { compose.onAllNodes(spoken).fetchSemanticsNodes().isNotEmpty() }
+            scenario.recreate()
+            compose.waitUntil(5_000) { compose.onAllNodes(spoken).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    // The activity is exported: whatever another app sends, it opens.
+    @Test
+    fun aBrokenSpokenTimeOpensAnEmptyForm() {
+        val broken = MainActivity.spokenReminder(context, "Tee", LocalDateTime.of(2030, 1, 2, 18, 30)).putExtra("spokenAt", "morgen")
+        ActivityScenario.launch<MainActivity>(broken).use {
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("Neuer Reminder").fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    // The microphone next to "+" starts the screen of the widget.
+    @Test
+    fun theMicrophoneStartsTheSpokenReminder() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription("Reminder sprechen")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasContentDescription("Reminder sprechen")).performClick()
+            scenario.onActivity {
+                assertEquals(com.avlreminder.voice.VoiceActivity::class.java.name, shadowOf(it).nextStartedActivity.component!!.className)
+            }
         }
     }
 

@@ -12,6 +12,7 @@ import com.avlreminder.ui.screens.CloudActions
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +35,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +53,6 @@ import com.avlreminder.core.model.Proof
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.alarm.AlarmPause
 import com.avlreminder.core.rules.AlertSettings
-import com.avlreminder.core.rules.ShoppingAdd
-import com.avlreminder.core.rules.ShoppingView
 import com.avlreminder.core.rules.Blockers
 import com.avlreminder.core.rules.DayGoalAnswer
 import com.avlreminder.core.rules.DayGoalHint
@@ -84,10 +85,9 @@ import com.avlreminder.ui.screens.SettingsScreen
 import com.avlreminder.ui.screens.ShareForm
 import com.avlreminder.ui.screens.ShareTexts
 import com.avlreminder.ui.screens.SharingScreen
-import com.avlreminder.ui.screens.ShoppingScreen
 import com.avlreminder.ui.screens.StatsScreen
 import com.avlreminder.ui.screens.SuggestButton
-import com.avlreminder.ui.screens.TopActions
+import com.avlreminder.ui.screens.TabHeader
 import com.avlreminder.ui.screens.SuggestionDialog
 import com.avlreminder.ui.screens.SuggestionsScreen
 import com.avlreminder.ui.screens.TemplateChooser
@@ -126,8 +126,6 @@ data class AppState(
     val reminderSort: ReminderSort = ReminderSort.NEXT_DUE,
     /** Open ones first (Anf. 7.24). */
     val suggestions: List<SuggestionEntity> = emptyList(),
-    /** Open and ticked-off items (Anf. 7.23 E0). */
-    val shopping: ShoppingView = ShoppingView(emptyList(), emptyList()),
     val overview: OverviewTimes = OverviewTimes(),
     /** Blockers per reminder, open and solved (S5). */
     val blockers: Map<Long, List<Blocker>> = emptyMap(),
@@ -166,6 +164,8 @@ interface AppActions {
     /** "Vorab erledigen": the alarm screen for an occurrence that is not due yet. */
     fun completeEarly(occurrenceId: Long)
     fun play(path: String)
+    /** The microphone next to "+" (7.35 SR9): the same screen as from the widget. */
+    fun speak() {}
     /** Sets a place (null: a new one) to the current position and WLAN. */
     fun setPlaceHere(placeId: Long?, name: String, onResult: (PlaceSetResult) -> Unit) {}
     fun dismissArrivalHint() {}
@@ -176,13 +176,6 @@ interface AppActions {
     fun addSuggestion(text: String, important: Boolean, screen: String, reminderId: Long?) {}
     fun updateSuggestion(suggestion: SuggestionEntity) {}
     fun deleteSuggestion(id: Long) {}
-    /** Adds to the shopping list; [onResult] says whether it was new, came back or was there (E0c). */
-    fun addShopping(text: String, onResult: (ShoppingAdd) -> Unit) {}
-    /** Sets, does not toggle: a second tap changes nothing (E0b). */
-    fun setShoppingDone(id: Long, done: Boolean) {}
-    fun deleteShopping(id: Long) {}
-    /** "Erledigte entfernen" (E0d). */
-    fun deleteShoppingDone() {}
     /** Hands the text to another app of the user's choice. */
     fun share(text: String) {}
     fun setOverview(times: OverviewTimes) {}
@@ -203,7 +196,7 @@ interface AppActions {
     fun templateUsed(id: Long) {}
     fun renameTemplate(id: Long, name: String) {}
     fun deleteTemplate(id: Long) {}
-    /** "Alle Alarme pausieren" (PS7); null switches them on again. */
+    /** "Notaus" (PS7) until then; null switches the alarms on again. */
     fun setAlarmsPaused(until: Instant?) {}
     fun answerSnoozeHint(reminderId: Long, choice: SnoozeHintChoice) {}
     fun answerDayGoal(reminderId: Long, answer: DayGoalAnswer, onDone: () -> Unit) = onDone()
@@ -233,8 +226,6 @@ object Routes {
     const val REMINDERS = "reminders"
     const val SETTINGS = "settings"
     const val SUGGESTIONS = "suggestions"
-    /** The shopping list (Anf. 7.23 E0). */
-    const val SHOPPING = "shopping"
     /** The introduction (Anf. 7.28 PS15). */
     const val INTRO = "intro"
     /** "Einstellungen → Cloud → Teilen" (B3d-1). */
@@ -246,6 +237,9 @@ object Routes {
     /** Editing with a point of the checklist marked ("Punkt teilen?"). */
     fun split(id: Long, itemId: Long) = "edit:$id/$itemId"
     fun fromTemplate(id: Long) = "template:$id"
+    /** The form with what was said (7.35 SR9): "spoken:2026-12-26T18:30/Tee machen"; the title may contain anything. */
+    fun spoken(title: String, at: LocalDateTime) = "$SPOKEN$at/$title"
+    const val SPOKEN = "spoken:"
     fun stats(id: Long) = "stats:$id"
 }
 
@@ -266,7 +260,7 @@ fun AvlAppUi(
     /** Screen name and reminder for the open suggestion dialog. */
     var suggestFrom by rememberSaveable { mutableStateOf<Pair<String, Long?>?>(null) }
     val date = now.atZone(zone).toLocalDate()
-    val tab = route in listOf(Routes.TODAY, Routes.HISTORY, Routes.REMINDERS, Routes.SHOPPING)
+    val tab = route in listOf(Routes.TODAY, Routes.HISTORY, Routes.REMINDERS)
     fun go(to: String) {
         problems = emptyList()
         route = to
@@ -289,6 +283,9 @@ fun AvlAppUi(
     }
     val sharesPaused = state.cloud?.phase.let { it == null || it == CloudPhase.Off || it == CloudPhase.SignedOut }
     val shareWarning = { shared: SharedWith? -> ShareTexts.warning(shared, sharesPaused, now, zone) }
+    // The open groups and the place in the settings stay while one of their pages is open, not after leaving them.
+    val kept = rememberSaveableStateHolder()
+    LaunchedEffect(tab) { if (tab) kept.removeState(Routes.SETTINGS) }
     val suggestHere: (String) -> Unit = { screen -> suggestFrom = screen to null }
     val resolved = remember(state.history) { state.history.flatMap { d -> d.entries.map { it.occurrence } } }
 
@@ -301,7 +298,6 @@ fun AvlAppUi(
                         Triple(Routes.TODAY, "Heute", AvlIcons.Today),
                         Triple(Routes.HISTORY, "Verlauf", AvlIcons.History),
                         Triple(Routes.REMINDERS, "Reminder", AvlIcons.List),
-                        Triple(Routes.SHOPPING, "Einkauf", AvlIcons.Cart),
                     ).forEach { (r, label, icon) ->
                         NavigationBarItem(selected = route == r, onClick = { go(r) }, icon = { Icon(icon, null) }, label = { Text(label) })
                     }
@@ -310,74 +306,78 @@ fun AvlAppUi(
         },
         floatingActionButton = {
             if (route == Routes.TODAY || route == Routes.REMINDERS) {
-                FloatingActionButton(onClick = { go(if (state.templates?.isEmpty() == true) Routes.NEW else Routes.CHOOSE) }, containerColor = c.accentFill, contentColor = Color.White) {
-                    Icon(AvlIcons.Add, "Neuer Reminder")
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SmallFloatingActionButton(onClick = actions::speak, containerColor = c.accentSoft, contentColor = c.onAccentSoft) {
+                        Icon(AvlIcons.Mic, "Reminder sprechen")
+                    }
+                    FloatingActionButton(onClick = { go(if (state.templates?.isEmpty() == true) Routes.NEW else Routes.CHOOSE) }, containerColor = c.accentFill, contentColor = Color.White) {
+                        Icon(AvlIcons.Add, "Neuer Reminder")
+                    }
                 }
             }
         },
     ) { padding ->
         val m = Modifier.fillMaxSize().padding(padding)
         when {
-            route == Routes.TODAY -> Box(m) {
-                Column {
-                    val missing = state.permissions.filter { it.required && !it.granted }
-                    val core = missing.firstOrNull { it.warning != null }
-                    when {
-                        core != null -> PermissionBanner("${core.warning} Hier erlauben.", core.request)
-                        missing.isNotEmpty() -> PermissionBanner("Berechtigungen fehlen – ohne sie kann ein Alarm ausbleiben. Hier einrichten.") {
-                            go(Routes.SETTINGS)
-                        }
-                    }
-                    state.today?.let { today ->
-                        TodayScreen(
-                            today = today, date = date, zone = zone, now = now,
-                            onOpenDue = { actions.openAlarm(it.occurrence.id) },
-                            onEdit = { go(Routes.edit(it.id)) },
-                            onCompleteEarly = { actions.completeEarly(it.occurrence.id) },
-                            onDiscard = { actions.discard(it.occurrence.id) },
-                            doNotDisturb = state.doNotDisturb,
-                            itemsDone = state.itemsDone,
-                            weeks = state.reminders.filter { it.active }.mapNotNull { r -> WeeklyGoals.status(r, resolved, date, zone)?.let { r to it } },
-                            pausedUntil = state.alert.alarmsPausedUntil?.takeIf { state.alert.alarmsPaused(now) }?.let { AlarmPause.untilText(it, now, zone) },
-                            onResume = { actions.setAlarmsPaused(null) },
-                            places = state.places,
-                            arrivalHint = state.arrivalHint && state.reminders.any { r ->
-                                r.active && r.schedule != Schedule.OnArrival && r.arrival?.hasWindow == true
-                            },
-                            onDismissArrivalHint = actions::dismissArrivalHint,
-                            hints = state.snoozeHints,
-                            onHint = { h, choice -> actions.answerSnoozeHint(h.reminder.id, choice) },
-                            dayGoals = state.reminders.filter { it.active && it.archivedAt == null }.mapNotNull { r ->
-                                (r.schedule as? Schedule.DayGoal)?.let { goal ->
-                                    val open = state.openByReminder[r.id]
-                                    DayGoalToday(r, open, DayGoals.status(goal, open, resolved.filter { it.reminderId == r.id }, now, zone))
-                                }
-                            },
-                            onDoneNow = { o, done -> actions.doneNow(o.id, done) },
-                            dayGoalHints = state.dayGoalHints,
-                            onDayGoalHint = { h, answer, done ->
-                                actions.answerDayGoal(h.reminder.id, answer) {
-                                    done()
-                                    // The answer is stored first, or the open form would save over it.
-                                    if (answer == DayGoalAnswer.TIMES) go(Routes.edit(h.reminder.id))
-                                }
-                            },
-                            onReopen = { actions.reopen(it.occurrence.id) },
-                            shares = state.shares, onAccept = actions::acceptShare, onDecline = actions::declineShare,
-                            stocks = state.reminders.filter { it.active && it.archivedAt == null }.mapNotNull { r -> state.stocks[r.id]?.let { r to it } },
-                            onAddItem = { r, text, done -> actions.addItem(r.id, text, done) },
-                            onSplit = { r, item -> go(Routes.split(r.id, item)) },
-                            onKeepWhole = { r, item -> actions.keepWhole(r.id, item) },
-                        )
+            route == Routes.TODAY -> Column(m) {
+                TabHeader("Heute", { suggestHere("Heute") }, { go(Routes.SETTINGS) }, above = Format.longDay(date))
+                val missing = state.permissions.filter { it.required && !it.granted }
+                val core = missing.firstOrNull { it.warning != null }
+                when {
+                    core != null -> PermissionBanner("${core.warning} Hier erlauben.", core.request)
+                    missing.isNotEmpty() -> PermissionBanner("Berechtigungen fehlen – ohne sie kann ein Alarm ausbleiben. Hier einrichten.") {
+                        go(Routes.SETTINGS)
                     }
                 }
-                TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Heute") }) { go(Routes.SETTINGS) }
+                state.today?.let { today ->
+                    TodayScreen(
+                        today = today, date = date, zone = zone, now = now,
+                        onOpenDue = { actions.openAlarm(it.occurrence.id) },
+                        onEdit = { go(Routes.edit(it.id)) },
+                        onCompleteEarly = { actions.completeEarly(it.occurrence.id) },
+                        onDiscard = { actions.discard(it.occurrence.id) },
+                        doNotDisturb = state.doNotDisturb,
+                        itemsDone = state.itemsDone,
+                        weeks = state.reminders.filter { it.active }.mapNotNull { r -> WeeklyGoals.status(r, resolved, date, zone)?.let { r to it } },
+                        pausedUntil = state.alert.alarmsPausedUntil?.takeIf { state.alert.alarmsPaused(now) }?.let { AlarmPause.untilText(it, now, zone) },
+                        onResume = { actions.setAlarmsPaused(null) },
+                        places = state.places,
+                        arrivalHint = state.arrivalHint && state.reminders.any { r ->
+                            r.active && r.schedule != Schedule.OnArrival && r.arrival?.hasWindow == true
+                        },
+                        onDismissArrivalHint = actions::dismissArrivalHint,
+                        hints = state.snoozeHints,
+                        onHint = { h, choice -> actions.answerSnoozeHint(h.reminder.id, choice) },
+                        dayGoals = state.reminders.filter { it.active && it.archivedAt == null }.mapNotNull { r ->
+                            (r.schedule as? Schedule.DayGoal)?.let { goal ->
+                                val open = state.openByReminder[r.id]
+                                DayGoalToday(r, open, DayGoals.status(goal, open, resolved.filter { it.reminderId == r.id }, now, zone))
+                            }
+                        },
+                        onDoneNow = { o, done -> actions.doneNow(o.id, done) },
+                        dayGoalHints = state.dayGoalHints,
+                        onDayGoalHint = { h, answer, done ->
+                            actions.answerDayGoal(h.reminder.id, answer) {
+                                done()
+                                // The answer is stored first, or the open form would save over it.
+                                if (answer == DayGoalAnswer.TIMES) go(Routes.edit(h.reminder.id))
+                            }
+                        },
+                        onReopen = { actions.reopen(it.occurrence.id) },
+                        shares = state.shares, onAccept = actions::acceptShare, onDecline = actions::declineShare,
+                        stocks = state.reminders.filter { it.active && it.archivedAt == null }.mapNotNull { r -> state.stocks[r.id]?.let { r to it } },
+                        onAddItem = { r, text, done -> actions.addItem(r.id, text, done) },
+                        onSplit = { r, item -> go(Routes.split(r.id, item)) },
+                        onKeepWhole = { r, item -> actions.keepWhole(r.id, item) },
+                    )
+                }
             }
-            route == Routes.HISTORY -> Box(m) {
+            route == Routes.HISTORY -> Column(m) {
+                TabHeader("Verlauf", { suggestHere("Verlauf") }, { go(Routes.SETTINGS) })
                 HistoryScreen(state.history, state.proofs, date, zone, onPlay = actions::play, itemsDone = state.itemsDone, shares = state.shares, work = state.work)
-                TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Verlauf") }) { go(Routes.SETTINGS) }
             }
-            route == Routes.REMINDERS -> Box(m) {
+            route == Routes.REMINDERS -> Column(m) {
+                TabHeader("Reminder", { suggestHere("Reminder") }, { go(Routes.SETTINGS) })
                 RemindersScreen(
                     reminders = state.reminders, openByReminder = state.openByReminder, today = date, zone = zone,
                     onEdit = { go(Routes.edit(it.id)) },
@@ -388,33 +388,27 @@ fun AvlAppUi(
                     shares = state.shares, shareWarning = shareWarning, onAccept = actions::acceptShare, onDecline = actions::declineShare,
                     stocks = state.stocks,
                 )
-                TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Reminder") }) { go(Routes.SETTINGS) }
             }
-            route == Routes.SHOPPING -> Box(m) {
-                ShoppingScreen(
-                    state.shopping, onAdd = actions::addShopping, onSetDone = actions::setShoppingDone,
-                    onDelete = actions::deleteShopping, onDeleteDone = actions::deleteShoppingDone,
-                )
-                TopActions(Modifier.align(Alignment.TopEnd), { suggestHere("Einkauf") }) { go(Routes.SETTINGS) }
-            }
-            route == Routes.SETTINGS -> Box(m) {
-                SettingsScreen(
-                    theme = state.theme, onTheme = actions::setTheme, alert = state.alert, onAlert = actions::setAlert,
-                    onPause = actions::setAlarmsPaused, now = now, zone = zone, version = state.appVersion,
-                    claudeAccess = state.claudeAccess, onClaudeAccess = actions::setClaudeAccess,
-                    cloud = state.cloud, cloudActions = actions.cloud, onSharing = { go(Routes.SHARING) },
-                    local = state.local, localActions = actions.local,
-                    permissions = state.permissions, onBack = { go(Routes.TODAY) },
-                    places = state.places, onSetPlace = actions::setPlaceHere,
-                    dwellMinutes = state.dwellMinutes, onDwell = actions::setDwellMinutes,
-                    openSuggestions = state.suggestions.count { it.status == SuggestionStatus.OPEN },
-                    onSuggestions = { go(Routes.SUGGESTIONS) },
-                    onIntro = { go(Routes.INTRO) },
-                    onMail = actions::mailFeedback,
-                    overview = state.overview, onOverview = actions::setOverview,
-                    templates = state.templates.orEmpty(), onRenameTemplate = actions::renameTemplate, onDeleteTemplate = actions::deleteTemplate,
-                )
-                SuggestButton({ suggestHere("Einstellungen") }, Modifier.align(Alignment.TopEnd).padding(4.dp))
+            route == Routes.SETTINGS -> kept.SaveableStateProvider(Routes.SETTINGS) {
+                Box(m) {
+                    SettingsScreen(
+                        theme = state.theme, onTheme = actions::setTheme, alert = state.alert, onAlert = actions::setAlert,
+                        onPause = actions::setAlarmsPaused, now = now, zone = zone, version = state.appVersion,
+                        claudeAccess = state.claudeAccess, onClaudeAccess = actions::setClaudeAccess,
+                        cloud = state.cloud, cloudActions = actions.cloud, onSharing = { go(Routes.SHARING) },
+                        local = state.local, localActions = actions.local,
+                        permissions = state.permissions, onBack = { go(Routes.TODAY) },
+                        places = state.places, onSetPlace = actions::setPlaceHere,
+                        dwellMinutes = state.dwellMinutes, onDwell = actions::setDwellMinutes,
+                        openSuggestions = state.suggestions.count { it.status == SuggestionStatus.OPEN },
+                        onSuggestions = { go(Routes.SUGGESTIONS) },
+                        onIntro = { go(Routes.INTRO) },
+                        onMail = actions::mailFeedback,
+                        overview = state.overview, onOverview = actions::setOverview,
+                        templates = state.templates.orEmpty(), onRenameTemplate = actions::renameTemplate, onDeleteTemplate = actions::deleteTemplate,
+                    )
+                    SuggestButton({ suggestHere("Einstellungen") }, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                }
             }
             route == Routes.INTRO -> IntroScreen(
                 permissions = state.permissions,
@@ -471,13 +465,14 @@ fun AvlAppUi(
                     modifier = m,
                 )
             }
-            route.startsWith("edit:") || route.startsWith("template:") -> if (!state.formReady || (route.startsWith("template:") && state.templates == null)) {
+            route.startsWith("edit:") || route.startsWith("template:") || route.startsWith(Routes.SPOKEN) -> if (!state.formReady || (route.startsWith("template:") && state.templates == null)) {
                 // Built once reminders, "Startklar" answers, places (and templates) are loaded: a cold
                 // start on this route would otherwise build it from what was there first (Review-Lauf 5).
                 Box(m)
             } else {
                     val fromTemplate = route.startsWith("template:")
-                    val id = if (fromTemplate) 0L else route.removePrefix("edit:").substringBefore('/').toLong()
+                    val spoken = route.startsWith(Routes.SPOKEN)
+                    val id = if (fromTemplate || spoken) 0L else route.removePrefix("edit:").substringBefore('/').toLong()
                     val existing = state.reminders.firstOrNull { it.id == id }
                     val shared = existing?.let { state.shares.byReminder[it.id] }?.takeIf { it.active }
                     // What the other person changes; the form takes it over unless it is being edited.
@@ -488,10 +483,15 @@ fun AvlAppUi(
                         existing?.let { ReminderForm.of(it, date, state.prep[it.id].orEmpty(), state.places.firstOrNull()?.id) }
                             ?: ReminderForm.new(now, zone, state.places.firstOrNull()?.id).let { f -> template?.let { f.withTemplate(it) } ?: f }
                     }
+                    // What was said is not saved yet: it counts as typed, so leaving the form asks (UX4).
+                    val draft = remember(route) {
+                        if (spoken) initial.spoken(route.removePrefix(Routes.SPOKEN).substringAfter('/'), LocalDateTime.parse(route.removePrefix(Routes.SPOKEN).substringBefore('/'))) else initial
+                    }
                     val blockers = existing?.let { state.blockers[it.id] }.orEmpty()
                     key(route, existing != null) {
                         EditScreen(
                             initial = initial,
+                            draft = draft,
                             problems = problems,
                             places = state.places,
                             onSave = { form, before ->
@@ -518,7 +518,8 @@ fun AvlAppUi(
                             onSuggest = { suggestFrom = (if (id == 0L) "Neuer Reminder" else "Bearbeiten") to existing?.id },
                             onArchive = existing?.let { r -> { archived -> actions.setArchived(r.id, archived); go(Routes.REMINDERS) } },
                             archived = existing?.archivedAt != null,
-                            onStats = existing?.let { r -> { go(Routes.stats(r.id)) } },
+                            onStats = existing?.takeIf(Stats::exist)?.let { r -> { go(Routes.stats(r.id)) } },
+                            statsOnTop = existing != null && Stats.prominent(existing),
                             onCheckItems = existing?.takeIf { it.checklist.isNotEmpty() && it.active }
                                 ?.let { state.openByReminder[it.id] }?.let { o -> { actions.completeEarly(o.id) } },
                             onSaveTemplate = { name, form -> actions.saveTemplate(form.toTemplate(name, now)) },
@@ -565,7 +566,7 @@ private fun PermissionBanner(text: String, onClick: () -> Unit) {
     val c = Avl.colors
     Text(
         text,
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 64.dp, top = 12.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).clip(RoundedCornerShape(12.dp))
             .background(c.strict).clickable(onClick = onClick).padding(12.dp),
         color = c.onStrict, fontWeight = FontWeight.SemiBold,
     )

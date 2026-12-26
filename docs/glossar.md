@@ -23,6 +23,7 @@
 | **Später** | Klingelt in ein paar Minuten wieder, ohne Limit |
 | **Verschieben** | Neuer fester Zeitpunkt, zählt gegen das Limit |
 | **Auslassen** | Dieser eine Termin fällt bewusst aus, mit Grund; neutral. Soll die Ausnahme sein |
+| **Verwerfen** (`Schedule.single`) | Dasselbe bei einem Reminder mit nur einem Termin (einmalig, bei Ankunft, Frist): Er kommt nicht wieder. Im Verlauf *verworfen* |
 | **Heute nicht mehr** | Nur beim Tagesziel: Der restliche Tag fällt aus |
 | **Vorab** | Vor der Uhrzeit erledigen, starten, verschieben oder auslassen |
 | **Zurücknehmen** | Ein versehentliches *Erledigt*, *Auslassen* oder *Abbruch* rückgängig machen |
@@ -55,14 +56,14 @@
 | **Serie, Joker** | Erfolge in Folge; der Joker verzeiht einen Aussetzer |
 | **Startklar-Fragen, Blocker** | Was hält mich ab, was fehlt noch zum Anfangen |
 
-## „Pause“: Vorschlag, noch nicht bestätigt
-Das Wort steht heute für fünf verschiedene Dinge. Vorschlag: *pausiert* ist nur noch ein
-einzelner Reminder, alles andere bekommt ein eigenes Wort.
+## „Pause“ und was es nicht ist
+Kevin, 2026-12-26 („die neuen Begriffe zu "Pause" passen“), umgesetzt in V1.4a5: *pausiert* ist nur
+ein einzelner Reminder, alles andere hat ein eigenes Wort.
 
-| Was gemeint ist | Heute in der App | Vorschlag |
-|---|---|---|
-| Alle Alarme sind aus | *Notaus*, aber der Knopf heißt *Alle Alarme pausieren* | überall **Notaus**: *Notaus einschalten*, „Notaus an bis 18:00“ |
-| Ein einzelner Reminder ruht | *Pausiert* | bleibt **pausiert** |
-| Der Alarm schweigt, solange man den Nachweis macht | *Alarm pausiert 10 min* | **Alarm still** für 10 min |
-| Die automatische Sicherung steht | *Automatisches Sichern pausiert* | Automatisches Sichern **angehalten** |
-| Schritt zum Ausruhen in einem Ablauf (7.12, noch nicht gebaut) | – (geplant: *Pause*) | **Erholung** |
+| Was gemeint ist | Wort |
+|---|---|
+| Alle Alarme sind aus | **Notaus**: *Notaus einschalten*, „Notaus an bis 18:00“, *Notaus ausschalten* |
+| Ein einzelner Reminder ruht | **pausiert** |
+| Der Alarm schweigt, solange man den Nachweis macht | **Alarm still** für 10 min |
+| Die automatische Sicherung steht | Automatisches Sichern **angehalten** |
+| Schritt zum Ausruhen in einem Ablauf (7.12, noch nicht gebaut) | **Erholung** |

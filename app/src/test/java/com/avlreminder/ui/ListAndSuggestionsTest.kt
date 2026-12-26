@@ -6,7 +6,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -129,9 +133,12 @@ class ListAndSuggestionsTest {
         compose.onNodeWithText("Arzt anrufen").assertDoesNotExist()
         compose.onNodeWithTag("closed").performClick()
         compose.onNodeWithText("abgeschlossen – neue Zeit wählen", substring = true).assertExists()
-        compose.onNodeWithText("Wiederherstellen").performScrollTo().performClick()
+        // To the end, or the button lies under "+" and the microphone.
+        compose.verticalList().performTouchInput { swipeUp() }
+        compose.onNodeWithText("Wiederherstellen").performClick()
         assertEquals(listOf(3L to false), actions.archived)
 
+        compose.verticalList().performScrollToNode(hasText("Name"))
         compose.onNodeWithText("Name").performClick()
         assertEquals(ReminderSort.NAME, actions.sort)
     }
@@ -150,8 +157,9 @@ class ListAndSuggestionsTest {
         val list = listOf(suggestion(1, "Knopf größer", important = true), suggestion(2, "Alt", status = SuggestionStatus.DONE))
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(list), actions, now, zone, startRoute = Routes.SETTINGS) } }
 
+        compose.openFold("setApp")
         compose.onNodeWithText("1 offen").assertExists()
-        compose.onNodeWithText("Vorschläge ansehen").performClick()
+        compose.onNodeWithText("Vorschläge ansehen").performScrollTo().performClick()
         compose.onNodeWithText("Wichtig: Knopf größer").assertExists()
         compose.onNodeWithText("Alt").assertDoesNotExist()
 
@@ -169,10 +177,12 @@ class ListAndSuggestionsTest {
         val fingerprint = Schluesselbund.erzeugen().person.oeffentlich.identitaet.text
         val ready = CloudStatus(CloudPhase.Ready("a1".repeat(16), "d1".repeat(16), fingerprint, unlocked = true))
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state().copy(cloud = ready), FakeActions(), now, zone, startRoute = Routes.SETTINGS) } }
+        compose.openFold("setBackup")
         compose.onNodeWithTag("cloudSharing").performScrollTo().performClick()
         compose.onNodeWithTag("sharingQr").assertExists()
         compose.onNodeWithTag("sharingBack").performClick()
-        compose.onNodeWithText("Vorschläge ansehen").assertExists()
+        // The group is still open (UX2).
+        compose.onNodeWithTag("cloudSharing").assertExists()
     }
 
     @Test
@@ -180,14 +190,15 @@ class ListAndSuggestionsTest {
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(), FakeActions(), now, zone, startRoute = Routes.SHARING) } }
         compose.waitForIdle()
         compose.onNodeWithTag("sharingQr").assertDoesNotExist()
-        compose.onNodeWithText("Vorschläge ansehen").assertExists()
+        compose.onNodeWithTag("setApp").assertExists()
     }
 
     @Test
     fun copyPutsTheOpenOnesOnTheClipboard() {
         val list = listOf(suggestion(1, "Knopf größer", important = true), suggestion(2, "Alt", status = SuggestionStatus.DONE))
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(list), FakeActions(), now, zone, startRoute = Routes.SETTINGS) } }
-        compose.onNodeWithText("Vorschläge ansehen").performClick()
+        compose.openFold("setApp")
+        compose.onNodeWithText("Vorschläge ansehen").performScrollTo().performClick()
         compose.onNodeWithText("Kopiert").assertDoesNotExist()
 
         compose.onNodeWithText("Alle offenen kopieren").performClick()

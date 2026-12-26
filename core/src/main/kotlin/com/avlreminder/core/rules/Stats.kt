@@ -1,5 +1,6 @@
 package com.avlreminder.core.rules
 
+import com.avlreminder.core.model.Character
 import com.avlreminder.core.model.Occurrence
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
@@ -41,6 +42,13 @@ data class ReminderStats(
 )
 
 object Stats {
+
+    /** A reminder with only one occurrence has neither numbers nor a streak (P1c). */
+    fun exist(reminder: Reminder): Boolean = !reminder.schedule.single
+
+    /** Where the numbers say something: shown at the top of the form, otherwise under "Mehr" (P1c, 2026-12-26). */
+    fun prominent(reminder: Reminder): Boolean = exist(reminder) &&
+        (reminder.character == Character.OVERCOME || reminder.weeklyGoal != null || reminder.session != null || reminder.schedule is Schedule.DayGoal)
 
     /** [resolved]: the reminder's resolved occurrences, in any order. */
     fun of(reminder: Reminder, resolved: List<Occurrence>, now: Instant, zone: ZoneId): ReminderStats {

@@ -26,6 +26,12 @@ import java.time.temporal.ChronoUnit
 
 enum class ScheduleKind { ONCE, DAILY, WEEKDAYS, AFTER_DONE, ON_ARRIVAL, DEADLINE, DAY_GOAL }
 
+/** What the form folds away under "Mehr" unless it is set (UX5), in the order shown. */
+enum class FormPart(val label: String) {
+    CHARACTER("Charakter"), PREP("Startklar"), WEEK("Wochenziel"), GOAL("Ziel und Minimum"), PRE_NOTICE("Vorab-Reminder"),
+    BLOCKER("Blocker"), SESSION("Sitzung"), PROOF("Nachweis"), WHY("Warum"), FINE("Feineinstellungen"), SHARE("Teilen"),
+}
+
 enum class PreNoticeKind { NONE, EVENING, BEFORE }
 
 /** One "Startklar" answer while editing. */
@@ -46,7 +52,8 @@ data class ReminderForm(
     // The start values of every new reminder (Presets.newReminder).
     val character: Character = Presets.DEFAULT_CHARACTER,
     val strictness: Strictness = Presets.DEFAULT_STRICTNESS,
-    val kind: ScheduleKind = ScheduleKind.DAILY,
+    /** Most new reminders are one-offs (UX1); a template brings its own. */
+    val kind: ScheduleKind = ScheduleKind.ONCE,
     val date: LocalDate,
     val time: LocalTime,
     /** DAILY/WEEKDAYS: the further times a day (VS1); empty = one time. */
@@ -114,6 +121,33 @@ data class ReminderForm(
 
     /** A weekly goal fits only schedules with offer days, and one time a day. */
     val weeklyPossible: Boolean get() = timesPossible && !severalADay
+
+    /** Filled with what was said (7.35 SR9): one-off without a proof, as "Anlegen" there saves it. */
+    fun spoken(title: String, at: LocalDateTime): ReminderForm =
+        copy(title = title, kind = ScheduleKind.ONCE, date = at.toLocalDate(), time = at.toLocalTime(), proof = ProofSpec.NONE)
+
+    /**
+     * The parts with something set, so that the form shows them without opening "Mehr" (UX5). What the
+     * strictness brings along does not count: its line under "Wie streng?" says it already.
+     */
+    fun partsSet(openBlockers: Int = 0, shared: Boolean = false): Set<FormPart> {
+        val preset = Presets.of(strictness)
+        return buildSet {
+            if (character == Character.OVERCOME) add(FormPart.CHARACTER)
+            if (character == Character.OVERCOME || prep.values.any { it.answered }) add(FormPart.PREP)
+            if (weekly && weeklyPossible) add(FormPart.WEEK)
+            if (!isDayGoal && (goal.isNotBlank() || minimum.isNotBlank())) add(FormPart.GOAL)
+            if (!isDayGoal && kind != ScheduleKind.ON_ARRIVAL && preNotice != PreNoticeKind.NONE) add(FormPart.PRE_NOTICE)
+            if (openBlockers > 0 || (solvedBlockerIsMinimum && !isDayGoal)) add(FormPart.BLOCKER)
+            if (session && !isDayGoal) add(FormPart.SESSION)
+            if (proof != preset.proof) add(FormPart.PROOF)
+            if (why.isNotBlank() || motivationAudio != null) add(FormPart.WHY)
+            if (ignoreDnd || postponeLimit != preset.postponeLimit || (postponeLimit != null && postponePeriod != PostponePeriod.OCCURRENCE) ||
+                snoozeMinutes != listOf(10) || (hasWindow && (buffer != Arrival.DEFAULT_BUFFER || check != Arrival.DEFAULT_CHECK))
+            ) add(FormPart.FINE)
+            if (shared) add(FormPart.SHARE)
+        }
+    }
 
     /** Picking a strictness resets proof and limits to the preset; each can be changed afterwards. */
     fun withStrictness(s: Strictness): ReminderForm {

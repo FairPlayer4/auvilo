@@ -19,7 +19,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * "Alle Alarme pausieren" (PS7): while paused a silent, lasting notification says so and
+ * "Notaus" (PS7): while paused a silent, lasting notification says so and
  * switches the alarms on again with one tap. It removes itself when the pause ends.
  */
 object AlarmPause {
@@ -29,13 +29,13 @@ object AlarmPause {
 
     fun createChannel(context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Alarme pausiert", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, "Notaus", NotificationManager.IMPORTANCE_LOW),
         )
     }
 
-    /** "bis 19:30", "bis morgen 06:00" or "bis du sie wieder einschaltest". */
+    /** "bis 19:30", "bis morgen 06:00" or "bis du ihn ausschaltest". */
     fun untilText(until: Instant, now: Instant, zone: ZoneId): String {
-        if (until == AlertSettings.PAUSED_FOR_GOOD) return "bis du sie wieder einschaltest"
+        if (until == AlertSettings.PAUSED_FOR_GOOD) return "bis du ihn ausschaltest"
         val time = DateTimeFormatter.ofPattern("HH:mm").format(until.atZone(zone))
         return when (until.atZone(zone).toLocalDate()) {
             now.atZone(zone).toLocalDate() -> "bis $time"
@@ -57,11 +57,11 @@ object AlarmPause {
         )
         val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_bell)
-            .setContentTitle("Alle Alarme pausiert")
+            .setContentTitle("Notaus an")
             .setContentText("${untilText(until, now, ZoneId.systemDefault())} – fällige Reminder kommen nur still")
             .setOngoing(true)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Wieder einschalten", resume).build())
+            .addAction(Notification.Action.Builder(null, "Notaus ausschalten", resume).build())
         if (until != AlertSettings.PAUSED_FOR_GOOD) builder.setTimeoutAfter(Duration.between(now, until).toMillis())
         manager.notify(NOTIFICATION_ID, builder.build())
     }
@@ -69,7 +69,7 @@ object AlarmPause {
     internal fun isResume(intent: Intent) = intent.action == ACTION_RESUME
 }
 
-/** "Wieder einschalten" in the notification. */
+/** "Notaus ausschalten" in the notification. */
 class PauseReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!AlarmPause.isResume(intent)) return

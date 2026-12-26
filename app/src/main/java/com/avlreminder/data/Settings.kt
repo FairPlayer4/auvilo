@@ -135,7 +135,7 @@ class Settings(private val context: Context) {
     }
 
     /**
-     * "Alle Alarme pausieren" (PS7); null switches the alarms on again. A running pause that is
+     * "Notaus" (PS7); null switches the alarms on again. A running pause that is
      * extended keeps its start.
      */
     suspend fun setAlarmsPaused(until: Instant?, now: Instant) {

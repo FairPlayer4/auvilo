@@ -40,15 +40,16 @@ import com.avlreminder.core.rules.VoiceReminders
 import com.avlreminder.core.usecases.SaveResult
 import com.avlreminder.graph
 import com.avlreminder.ui.Format
+import com.avlreminder.ui.MainActivity
 import com.avlreminder.ui.rememberBusy
 import com.avlreminder.ui.theme.AvlTheme
 import com.avlreminder.ui.theme.isDark
 import kotlinx.coroutines.launch
 
 /**
- * Quick reminder by voice (Anf. 7.35, simplest version): the widget opens this screen, it
+ * Quick reminder by voice (Anf. 7.35, simplest version): the widget or the microphone in the app opens this screen, it
  * listens right away and shows the pattern to say; "Fertig" evaluates, then a summary with
- * "Anlegen", "Nochmal" and "Abbrechen". Everything stays on the phone.
+ * "Anlegen", "Bearbeiten", "Nochmal" and "Abbrechen". Everything stays on the phone.
  */
 // Same as MainActivity: lint reads an old transitive androidx.fragment; this is no FragmentActivity.
 @SuppressLint("InvalidFragmentVersionForActivityResult")
@@ -89,6 +90,7 @@ class VoiceActivity : ComponentActivity() {
                         onAllow = { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
                         onFinish = session::finish,
                         onSave = ::save,
+                        onEdit = ::edit,
                         onRetry = ::listen,
                         onCancel = ::finish,
                     )
@@ -139,6 +141,13 @@ class VoiceActivity : ComponentActivity() {
         session.start()
     }
 
+    /** "Bearbeiten" (SR9): the form with what was said; without a name it starts empty. */
+    private fun edit(spoken: SpokenReminder) {
+        val at = VoiceReminders.formTime(spoken, graph.now(), graph.zone)
+        startActivity(MainActivity.spokenReminder(this, if (spoken.titleHeard) spoken.title else "", at))
+        finish()
+    }
+
     private fun save(spoken: SpokenReminder, done: () -> Unit) {
         lifecycleScope.launch {
             val g = graph
@@ -167,6 +176,7 @@ internal fun VoiceScreen(
     onAllow: () -> Unit,
     onFinish: () -> Unit,
     onSave: (SpokenReminder, done: () -> Unit) -> Unit,
+    onEdit: (SpokenReminder) -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -203,6 +213,7 @@ internal fun VoiceScreen(
                 Spacer(Modifier.weight(1f))
                 val busy = rememberBusy()
                 Button(onClick = { busy.run { done -> onSave(spoken, done) } }, Modifier.fillMaxWidth().height(64.dp)) { Text("Anlegen") }
+                OutlinedButton(onClick = { onEdit(spoken) }, Modifier.fillMaxWidth()) { Text("Bearbeiten") }
                 Choices(onRetry, onCancel)
             }
             is VoiceState.Failed -> {

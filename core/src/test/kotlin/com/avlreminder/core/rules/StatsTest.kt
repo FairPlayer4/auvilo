@@ -1,5 +1,7 @@
 package com.avlreminder.core.rules
 
+import com.avlreminder.core.model.Character
+import com.avlreminder.core.model.SessionSpec
 import com.avlreminder.core.ZONE
 import com.avlreminder.core.at
 import com.avlreminder.core.model.Occurrence
@@ -142,5 +144,20 @@ class StatsTest {
         assertEquals(listOf("Wochenziel: mindestens ≤ Ziel ≤ höchstens"), problems(workdays, WeeklyGoal(3, 4, 0)))
         assertEquals(listOf("Wochenziel: höchstens 5× bei diesen Tagen"), problems(workdays, WeeklyGoal(3, 6, 1)))
         assertTrue(problems(workdays, WeeklyGoal(3, 4, 1)).isEmpty())
+    }
+
+    // P1c (Kevin, 2026-12-26): Statistik nur, wo sie etwas sagt.
+    @Test
+    fun `die Statistik steht nur bei passenden Remindern oben und bei einmaligen gar nicht`() {
+        val session = SessionSpec(30, Strictness.RELAXED, null, null, 120, 10)
+        assertFalse(Stats.prominent(daily))
+        assertTrue(Stats.exist(daily))
+        assertTrue(Stats.prominent(daily.copy(character = Character.OVERCOME)))
+        assertTrue(Stats.prominent(daily.copy(weeklyGoal = WeeklyGoal(3, 4, 1))))
+        assertTrue(Stats.prominent(daily.copy(session = session)))
+        assertTrue(Stats.prominent(daily.copy(schedule = DayGoals.DEFAULT)))
+        val once = daily.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 10, 26, 18, 0)), session = session, character = Character.OVERCOME)
+        assertFalse(Stats.exist(once))
+        assertFalse(Stats.prominent(once))
     }
 }

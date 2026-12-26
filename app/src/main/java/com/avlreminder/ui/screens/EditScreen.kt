@@ -4,6 +4,7 @@ import com.avlreminder.core.model.PostponePeriod
 import com.avlreminder.core.model.SessionSpec
 import com.avlreminder.core.model.Arrival
 import com.avlreminder.core.model.Place
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -107,6 +108,8 @@ fun EditScreen(
     onCancel: () -> Unit,
     onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** What the form starts with if it differs from [initial], e.g. what was said (7.35 SR9): not saved yet. */
+    draft: ReminderForm = initial,
     recorder: @Composable (onRecorded: (String, Int) -> Unit) -> Unit = {},
     play: (String) -> Unit = {},
     onSuggest: (() -> Unit)? = null,
@@ -115,8 +118,10 @@ fun EditScreen(
     archived: Boolean = false,
     /** The places to choose from for the arrival; the first is "Zuhause". */
     places: List<Place> = emptyList(),
-    /** Opens the statistics; null for a new reminder. */
+    /** Opens the statistics; null for a new reminder and where there are none (P1c). */
     onStats: (() -> Unit)? = null,
+    /** At the top of the form instead of under "Mehr" (P1c). */
+    statsOnTop: Boolean = true,
     /** "Als Vorlage speichern" with the name. */
     onSaveTemplate: ((String, ReminderForm) -> Unit)? = null,
     blockers: List<Blocker> = emptyList(),
@@ -134,7 +139,7 @@ fun EditScreen(
 ) {
     val c = Avl.colors
     // The draft survives dark mode, font size and process death (Review-Lauf 5, 6a).
-    var form by rememberSaveable { mutableStateOf(initial) }
+    var form by rememberSaveable { mutableStateOf(draft) }
     var shown by rememberSaveable { mutableStateOf(initial) }
     // KRITISCH: The other person changed a shared reminder: shown at once, but never over what is
     // being typed here; `Shared.saved` puts both together on saving.
@@ -147,12 +152,16 @@ fun EditScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var namingTemplate by remember { mutableStateOf(false) }
     var templateSaved by remember { mutableStateOf(false) }
+    // KRITISCH (UX4): nothing typed gets lost without a question, whichever way leads out of the form.
+    var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val leave: (() -> Unit) -> Unit = { then -> if (form != shown) leaving = then else then() }
+    BackHandler(enabled = form != shown) { leaving = onCancel }
     // A shared reminder has no place: places stay private (E-B3d-1).
     val sharedNow = ShareTexts.with(share?.shared) != null
 
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            IconButton(onClick = onCancel) { Icon(AvlIcons.Back, "Zurück", tint = c.text) }
+            IconButton(onClick = { leave(onCancel) }) { Icon(AvlIcons.Back, "Zurück", tint = c.text) }
             Text(
                 if (initial.id == 0L) "Neuer Reminder" else "Reminder bearbeiten",
                 Modifier.weight(1f), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
@@ -167,20 +176,14 @@ fun EditScreen(
             }
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            onStats?.let { TextButton(onClick = it, Modifier.testTag("stats")) { Text("Statistik und Serie ›", color = c.accent) } }
+            val stats: @Composable () -> Unit = {
+                onStats?.let { TextButton(onClick = { leave(it) }, Modifier.testTag("stats")) { Text("Statistik und Serie ›", color = c.accent) } }
+            }
+            if (statsOnTop) stats()
             onCheckItems?.let { TextButton(onClick = it, Modifier.testTag("checkItems")) { Text("Punkte abhaken ›", color = c.accent) } }
 
             SectionTitle("Was?")
             GrowingField(form.title, { form = form.copy(title = it) }, Modifier.fillMaxWidth().testTag("title"), "z. B. Katzenbrunnen reinigen")
-
-            Text("Charakter", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
-            Choice(listOf(Character.DOCUMENT to "Dokumentation", Character.OVERCOME to "Überwindung"), form.character) {
-                form = form.copy(character = it)
-            }
-            Text(
-                if (form.character == Character.OVERCOME) "für Unangenehmes: mit Startklar-Fragen vor dem Speichern" else "festhalten, was erledigt ist",
-                Modifier.padding(top = 4.dp), color = c.muted, fontSize = 13.sp,
-            )
 
             SectionTitle("Wann?")
             Choice(
@@ -203,73 +206,100 @@ fun EditScreen(
             ) { form = form.withStrictness(it) }
             Text(presetText(form.strictness), Modifier.padding(top = 6.dp), color = c.muted, fontSize = 13.sp)
 
-            // Everything else folds away; the summary says what is set (Vorschlag 6).
-            Spacer(Modifier.height(8.dp))
-            if (form.weeklyPossible) {
-                Fold("Wochenziel", weeklySummary(form), "foldWeek") { WeeklyGoalSection(form) { form = it } }
-            }
-            // A day goal has its own minimum, in times; the rest does not go with it yet (7.37 F5).
-            if (!form.isDayGoal) Fold("Ziel und Minimum", goalSummary(form), "foldGoal") {
-                Text("Ziel", color = c.text, fontSize = 14.sp)
-                GrowingField(form.goal, { form = form.copy(goal = it) }, Modifier.fillMaxWidth(), "z. B. 45 min")
-                Text("Minimum", Modifier.padding(top = 8.dp), color = c.text, fontSize = 14.sp)
-                GrowingField(form.minimum, { form = form.copy(minimum = it) }, Modifier.fillMaxWidth(), "leer = kein Minimum")
-                if (form.hasMinimum) {
-                    Text("Minimum max. pro Woche", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
-                    NumberChoice(listOf(1, 2, 3), form.minimumLimitPerWeek, 1..7, "Minimum max. pro Woche", unit = "×", unlimited = "unbegrenzt") {
-                        form = form.copy(minimumLimitPerWeek = it)
-                    }
-                }
-            }
-            if (form.kind != ScheduleKind.ON_ARRIVAL && !form.isDayGoal) {
-                Fold("Vorab-Reminder", preNoticeSummary(form), "foldPreNotice") { PreNoticeSection(form) { form = it } }
-            }
-            Fold("Blocker", blockerSummary(form, blockers), "foldBlocker") {
-                BlockerSection(form, blockers, blockerActions) { form = it }
-            }
-            if (!form.isDayGoal) Fold("Sitzung mit Timer", sessionSummary(form), "foldSession") { SessionSection(form) { form = it } }
             Fold("Checkliste", checklistSummary(form), "foldChecklist", initiallyOpen = splitItem != null) {
                 StockSwitch(form, sharedNow) { form = it }
                 ChecklistSection(form, stock, splitItem, onReopenItem) { form = form.copy(checklist = it) }
             }
-            Fold("Nachweis", proofSummary(form), "foldProof") { ProofSection(form) { form = it } }
-            Fold("Warum und Botschaft", whySummary(form), "foldWhy") {
-                Text("Warum ist mir das wichtig?", color = c.text, fontSize = 14.sp)
-                OutlinedTextField(form.why, { form = form.copy(why = it) }, Modifier.fillMaxWidth(), minLines = 2, keyboardOptions = TextKeyboard)
-                MotivationAudio(form.motivationAudio, recorder, play) { form = form.copy(motivationAudio = it) }
-            }
-            // Opens by itself when "Überwindung" makes the questions required.
-            val overcome = form.character == Character.OVERCOME
-            key(overcome) {
-                Fold(if (overcome) "Startklar (Pflicht)" else "Startklar (optional)", prepSummary(form), "foldPrep", initiallyOpen = overcome && prepAnswered(form) < Prep.QUESTIONS.count()) {
-                    PrepSection(form, initial.prep) { form = it }
-                }
-            }
-            Fold("Feineinstellungen", fineSummary(form), "foldFine") {
-                SwitchLine(
-                    "Auch bei „Nicht stören“",
-                    "für besondere Ereignisse; braucht die Ausnahme in den Einstellungen",
-                    form.ignoreDnd,
-                ) { form = form.copy(ignoreDnd = it) }
-                Text("Verschieben höchstens", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
-                NumberChoice(listOf(0, 1, 2, 3, 5), form.postponeLimit, 0..20, "Verschieben höchstens", unit = "×", unlimited = "unbegrenzt") {
-                    form = form.copy(postponeLimit = it)
-                }
-                // Each occurrence anew, or over all of them in the calendar week or month (Z2b).
-                if (form.postponeLimit != null) {
-                    Box(Modifier.padding(top = 4.dp).testTag("postponePeriod")) {
-                        Choice(PERIODS.map { it to periodLabel(it, form) }, form.postponePeriod) { form = form.copy(postponePeriod = it) }
+
+            val part: @Composable (FormPart) -> Unit = { p ->
+                when (p) {
+                    FormPart.CHARACTER -> {
+                        Text("Charakter", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
+                        Choice(listOf(Character.DOCUMENT to "Dokumentation", Character.OVERCOME to "Überwindung"), form.character) {
+                            form = form.copy(character = it)
+                        }
+                        Text(
+                            if (form.character == Character.OVERCOME) "für Unangenehmes: mit Startklar-Fragen vor dem Speichern" else "festhalten, was erledigt ist",
+                            Modifier.padding(top = 4.dp), color = c.muted, fontSize = 13.sp,
+                        )
+                    }
+                    // Opens by itself when "Überwindung" makes the questions required.
+                    FormPart.PREP -> {
+                        val overcome = form.character == Character.OVERCOME
+                        key(overcome) {
+                            Fold(if (overcome) "Startklar (Pflicht)" else "Startklar (optional)", prepSummary(form), "foldPrep", initiallyOpen = overcome && prepAnswered(form) < Prep.QUESTIONS.count()) {
+                                PrepSection(form, initial.prep) { form = it }
+                            }
+                        }
+                    }
+                    FormPart.WEEK -> if (form.weeklyPossible) {
+                        Fold("Wochenziel", weeklySummary(form), "foldWeek") { WeeklyGoalSection(form) { form = it } }
+                    }
+                    // A day goal has its own minimum, in times; the rest does not go with it yet (7.37 F5).
+                    FormPart.GOAL -> if (!form.isDayGoal) {
+                        Fold("Ziel und Minimum", goalSummary(form), "foldGoal") {
+                            Text("Ziel", color = c.text, fontSize = 14.sp)
+                            GrowingField(form.goal, { form = form.copy(goal = it) }, Modifier.fillMaxWidth(), "z. B. 45 min")
+                            Text("Minimum", Modifier.padding(top = 8.dp), color = c.text, fontSize = 14.sp)
+                            GrowingField(form.minimum, { form = form.copy(minimum = it) }, Modifier.fillMaxWidth(), "leer = kein Minimum")
+                            if (form.hasMinimum) {
+                                Text("Minimum max. pro Woche", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
+                                NumberChoice(listOf(1, 2, 3), form.minimumLimitPerWeek, 1..7, "Minimum max. pro Woche", unit = "×", unlimited = "unbegrenzt") {
+                                    form = form.copy(minimumLimitPerWeek = it)
+                                }
+                            }
+                        }
+                    }
+                    FormPart.PRE_NOTICE -> if (form.kind != ScheduleKind.ON_ARRIVAL && !form.isDayGoal) {
+                        Fold("Vorab-Reminder", preNoticeSummary(form), "foldPreNotice") { PreNoticeSection(form) { form = it } }
+                    }
+                    FormPart.BLOCKER -> Fold("Blocker", blockerSummary(form, blockers), "foldBlocker") {
+                        BlockerSection(form, blockers, blockerActions) { form = it }
+                    }
+                    FormPart.SESSION -> if (!form.isDayGoal) {
+                        Fold("Sitzung mit Timer", sessionSummary(form), "foldSession") { SessionSection(form) { form = it } }
+                    }
+                    FormPart.PROOF -> Fold("Nachweis", proofSummary(form), "foldProof") { ProofSection(form) { form = it } }
+                    FormPart.WHY -> Fold("Warum und Botschaft", whySummary(form), "foldWhy") {
+                        Text("Warum ist mir das wichtig?", color = c.text, fontSize = 14.sp)
+                        OutlinedTextField(form.why, { form = form.copy(why = it) }, Modifier.fillMaxWidth(), minLines = 2, keyboardOptions = TextKeyboard)
+                        MotivationAudio(form.motivationAudio, recorder, play) { form = form.copy(motivationAudio = it) }
+                    }
+                    FormPart.FINE -> Fold("Feineinstellungen", fineSummary(form), "foldFine") {
+                        SwitchLine(
+                            "Auch bei „Nicht stören“",
+                            "für besondere Ereignisse; braucht die Ausnahme in den Einstellungen",
+                            form.ignoreDnd,
+                        ) { form = form.copy(ignoreDnd = it) }
+                        Text("Verschieben höchstens", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
+                        NumberChoice(listOf(0, 1, 2, 3, 5), form.postponeLimit, 0..20, "Verschieben höchstens", unit = "×", unlimited = "unbegrenzt") {
+                            form = form.copy(postponeLimit = it)
+                        }
+                        // Each occurrence anew, or over all of them in the calendar week or month (Z2b).
+                        if (form.postponeLimit != null) {
+                            Box(Modifier.padding(top = 4.dp).testTag("postponePeriod")) {
+                                Choice(PERIODS.map { it to periodLabel(it, form) }, form.postponePeriod) { form = form.copy(postponePeriod = it) }
+                            }
+                        }
+                        Text("Später-Knöpfe im Alarm", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
+                        SnoozeChoice(form.snoozeMinutes) { form = form.copy(snoozeMinutes = it) }
+                        ArrivalFine(form) { form = it }
+                    }
+                    FormPart.SHARE -> share?.takeIf { !form.isDayGoal || sharedNow }?.let {
+                        Fold("Teilen", ShareTexts.with(it.shared) ?: "nicht geteilt", "foldShare", initiallyOpen = it.warning != null) {
+                            ShareSection(it, unsaved = form != shown, onContacts = { leave(it.onContacts) })
+                        }
                     }
                 }
-                Text("Später-Knöpfe im Alarm", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
-                SnoozeChoice(form.snoozeMinutes) { form = form.copy(snoozeMinutes = it) }
-                ArrivalFine(form) { form = it }
             }
-
-            share?.takeIf { !form.isDayGoal || sharedNow }?.let {
-                Fold("Teilen", ShareTexts.with(it.shared) ?: "nicht geteilt", "foldShare", initiallyOpen = it.warning != null) {
-                    ShareSection(it, unsaved = form != shown)
-                }
+            val openBlockers = blockers.count { it.isOpen }
+            // KRITISCH: decided by what was loaded, not by what is typed, or parts jump while editing or after a rebuild.
+            val onTop = remember { initial.partsSet(openBlockers, sharedNow) }
+            val top = if (share?.warning != null) onTop + FormPart.SHARE else onTop
+            FormPart.entries.filter { it in top }.forEach { key(it) { part(it) } }
+            Fold("Mehr", moreSummary(form.partsSet(openBlockers, sharedNow) - top), "foldMore") {
+                FormPart.entries.filter { it !in top }.forEach { key(it) { part(it) } }
+                if (!statsOnTop) stats()
             }
 
             if (onSaveTemplate != null && form.prepFor == null) {
@@ -278,7 +308,7 @@ fun EditScreen(
                 }
             }
             if (onArchive != null) {
-                OutlinedButton(onClick = { onArchive(!archived) }, Modifier.fillMaxWidth().padding(top = if (onSaveTemplate != null) 8.dp else 24.dp)) {
+                OutlinedButton(onClick = { leave { onArchive(!archived) } }, Modifier.fillMaxWidth().padding(top = if (onSaveTemplate != null) 8.dp else 24.dp)) {
                     Text(if (archived) "Wiederherstellen (bleibt pausiert)" else "Archivieren", color = c.text)
                 }
             }
@@ -297,6 +327,15 @@ fun EditScreen(
             onSaveTemplate(it, form)
             templateSaved = true
         }
+    }
+    leaving?.let { then ->
+        AlertDialog(
+            onDismissRequest = { leaving = null },
+            title = { Text("Ohne Speichern verlassen?") },
+            text = { Text(if (initial.id == 0L) "Der neue Reminder ist noch nicht gespeichert." else "Deine Änderungen sind noch nicht gespeichert.") },
+            confirmButton = { TextButton(onClick = { leaving = null }, Modifier.testTag("leaveStay")) { Text("Weiter bearbeiten") } },
+            dismissButton = { TextButton(onClick = { leaving = null; then() }, Modifier.testTag("leaveOk")) { Text("Nicht speichern", color = c.strict) } },
+        )
     }
     if (confirmDelete && onDelete != null) {
         AlertDialog(
@@ -376,8 +415,8 @@ private fun ProofSection(form: ReminderForm, onChange: (ReminderForm) -> Unit) {
                 onChange(form.copy(proof = p.copy(audioMinSeconds = it)))
             }
         }
-        Text("Alarm pausiert während des Nachweises", Modifier.padding(top = 10.dp), color = c.text, fontSize = 14.sp)
-        NumberChoice(listOf(5, 10, 15, 30), p.windowMinutes, 1..ProofSpec.MAX_WINDOW_MINUTES, "Alarm pausiert während des Nachweises", unit = "min") {
+        Text("Alarm still während des Nachweises", Modifier.padding(top = 10.dp), color = c.text, fontSize = 14.sp)
+        NumberChoice(listOf(5, 10, 15, 30), p.windowMinutes, 1..ProofSpec.MAX_WINDOW_MINUTES, "Alarm still während des Nachweises", unit = "min") {
             onChange(form.copy(proof = p.copy(windowMinutes = it)))
         }
     }
@@ -690,6 +729,10 @@ private fun goalSummary(form: ReminderForm) = listOfNotNull(
     form.goal.trim().takeIf { it.isNotEmpty() }?.let { "Ziel: $it" },
     form.minimum.trim().takeIf { it.isNotEmpty() }?.let { "Minimum: $it" },
 ).joinToString(" · ").ifEmpty { "nicht festgelegt" }
+
+/** "Mehr" while closed: what is set in there, otherwise what there is. */
+private fun moreSummary(set: Set<FormPart>): String =
+    if (set.isEmpty()) "Nachweis, Sitzung, Warum und anderes" else set.sorted().joinToString(", ") { it.label }
 
 private fun checklistSummary(form: ReminderForm) = when (val n = form.checklist.count { it.title.isNotBlank() }) {
     0 -> "keine"

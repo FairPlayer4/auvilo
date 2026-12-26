@@ -18,8 +18,7 @@
 │             Benachrichtigungen, Übersicht, Vorab-Reminder, Kamera, Audio│
 │  location/  Geofence, WLAN, Prüf-Alarme der Orte, Standortprüfung       │
 │  system/    Boot/Update/Zeitänderung, Diagnose-Log                      │
-│  data/      Room-DB, Repository, DataStore-Einstellungen, Vorschläge,   │
-│             Einkaufsliste (ShoppingStore)                               │
+│  data/      Room-DB, Repository, DataStore-Einstellungen, Vorschläge    │
 │  claude/    Schnittstelle für Claude (Provider nur im Debug-Build)      │
 │  cloud/, restore/  Cloud-Backup, Wiederherstellen, Tageskopien (16.)    │
 │  watch/     Zustand an die Watch-App, Befehle von ihr (17.)             │
@@ -30,7 +29,7 @@
 │  rules/     ScheduleRules, Lifecycle, Escalation, Presets/Validation,   │
 │             Proofs, WeeklyGoals, Stats, Deadlines, Blockers, Sessions,  │
 │             ArrivalWindow, PlaceChecks, Checklists, Snoozing,           │
-│             VoiceReminders, ShoppingList                                │
+│             VoiceReminders                                              │
 │  ports/     ReminderRepository, AlarmPort, PlaceAlarmPort, GeofencePort,│
 │             LocationPort, WifiPort, DeviceStatePort, PreNoticePort      │
 │  usecases/  ReminderEngine (Fassade) mit Scheduler (+ Arrivals,         │
@@ -179,7 +178,7 @@ eine Fälligkeit an `countedAt`: eine Sitzung an ihrem Start, sonst an `resolved
 | `place_wifi` | Zugangspunkte eines Orts: `bssid`, `ssid` nur zur Anzeige; privat (6.) |
 | `template` | Vorlagen (11.3) |
 | `suggestion` | Verbesserungsvorschläge (11.6), ohne Fremdschlüssel |
-| `shopping_item` | Einkaufsliste (11.7): Text, `addedAt`, `doneAt` (gesetzt = erledigt), ohne Fremdschlüssel |
+| `shopping_item` | Einkaufsliste bis V1.4a4 (Anf. 7.23), nicht mehr benutzt; bleibt, damit es keine Migration braucht und alte Sicherungen lesbar sind |
 | `contact`, `share` | Kontakte und geteilte Reminder (18.) |
 
 Globale Einstellungen liegen im DataStore: Darstellung, Alarmzeiten (`loudFrom` 18:00,
@@ -389,7 +388,7 @@ PLANNED/DUE/ESCALATING ─Ich starte jetzt─► RUNNING ─Fertig────�
 - `:core` prüft Text (Mindestzeichen, nicht nur ein Zeichen wiederholt, nicht gleich dem
   letzten Text) und Audio-Dauer. Fehlt etwas, geht *ohne vollständigen Nachweis
   abschließen* → `NO_PROOF` (zählt als nicht erfolgreich).
-- **Alarm pausiert während des Nachweises:** `StartProof` setzt `pausedUntil` = jetzt +
+- **Alarm still während des Nachweises:** `StartProof` setzt `pausedUntil` = jetzt +
   `windowMinutes` (höchstens bis zur Tagesgrenze). Zurück oder App verlassen
   (`AbortProof`) → Alarm in 1 min; bei der Rückkehr startet die Frist neu.
 - Fotos (CameraX) in `filesDir/proofs/`, Audio (`MediaRecorder`, AAC) in
@@ -707,9 +706,15 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   Einmal-/Ankunfts-Reminder ohne offene Fälligkeit, eingeklappt). Sortierung nächste
   Fälligkeit (Standard), Name, zuletzt angelegt. Archivieren pausiert;
   Wiederherstellen lässt pausiert.
-- **Formular:** Was, Charakter, Wann, Wie streng; der Rest klappbar mit Zusammenfassung
-  in der Kopfzeile (Wochenziel, Ziel und Minimum, Vorab-Reminder, Blocker, Checkliste,
-  Nachweis, Warum und Botschaft, Startklar, Feineinstellungen). Zahlen als Chips plus
+- **Kopfzeile der Tabs** (`TabHeader`, V1.4a5): Titel, Glühbirne und Zahnrad fest über der Liste.
+- **Formular:** Was, Wann (neu: *Einmalig*), Wie streng, Checkliste; der Rest steckt hinter *Mehr*
+  (V1.4a5), klappbar mit Zusammenfassung in der Kopfzeile. Ein Teil (`FormPart`), in dem etwas
+  eingestellt ist, steht außerhalb von *Mehr*. Das entscheidet `ReminderForm.partsSet` aus dem
+  geladenen Stand, nicht aus dem Getippten, sonst springt beim Bearbeiten etwas; was in *Mehr*
+  geändert wurde, nennt dessen Zusammenfassung. *Statistik und Serie* oben nur bei
+  `Stats.prominent`, sonst in *Mehr*, bei nur einem Termin gar nicht (`Stats.exist`).
+  **Verlassen** eines geänderten Formulars geht immer über `leave` in `EditScreen` und fragt
+  „Ohne Speichern verlassen?“ (M137, M138). Zahlen als Chips plus
   *andere…*, ihre Grenzen aus den Konstanten in `:core` (`ProofSpec`, `Arrival`,
   `SessionSpec`, …), die auch die Prüfung nutzt. Was die Engine beim Speichern ablehnt,
   steht unter dem festen Kopf, also auch weit unten im Formular sichtbar. Der Entwurf
@@ -721,16 +726,20 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   Ankunft ohne Ort fällt nicht still weg, die Engine nennt, was fehlt (Review-Lauf 5).
 - **Alarm (Vollbild, immer dunkel):** Titel, Warum, Botschaft, Startklar, Blocker,
   Woche, Ziel/Minimum, Checkliste; Ich starte jetzt, Erledigt, Minimum, Blocker gelöst,
-  Rest auf morgen, Auf morgen, Später, Verschieben, Auslassen; Nachweis als eigener
+  Rest auf morgen, Auf morgen, Später, Verschieben, Auslassen (bei nur einem Termin
+  *Verwerfen – kommt nicht wieder*, `Schedule.single`; der Verlauf zeigt es über
+  `SkipReasons.discarded`, gespeichert bleibt `SKIPPED`); Nachweis als eigener
   Schritt. Als *Nachfrage* einer Sitzung die Antworten statt Erledigt/Später.
   Mit Vorrat (8.1) die offenen Punkte zum Antippen statt *Erledigt*; mit Sitzung *In 30 min*,
   *In 60 min*, *Um …* unter *Ich starte jetzt*. Beim Tagesziel Stand und Luft, *Schieben oder
   auslassen* und *Heute nicht mehr* (10.3).
 - **Sitzung:** großer Timer, die vier Antworten, die vorgeschlagene hervorgehoben (3.1). Mit
   Vorrat der aktuelle Punkt mit der letzten Notiz, *Punkt fertig*, Wechseln und Dazunehmen.
-- **Einkauf:** Einkaufsliste (11.7).
-- **Einstellungen:** Vorschläge, Darstellung, Alarmzeiten, Nachfragen, Vorlagen,
-  Übersicht, Zuhause, Berechtigungen. Zahnrad auf allen vier Tabs.
+- **Einstellungen:** *Notaus* oben, darunter vier Gruppen (`Fold`, V1.4a5): *Alarme und Zeiten*,
+  *Orte und Berechtigungen*, *Sicherung und Teilen*, *App*; zugeklappt nennt jede ihren Stand.
+  Eine Gruppe öffnet sich selbst, wenn etwas darin eine Antwort braucht (`needsAnswer`, fehlende
+  Berechtigung), auch wenn das erst nach dem Öffnen des Bildschirms bekannt wird (M139, M140).
+  Klappzustand und Stelle bleiben beim Ausflug auf eine Unterseite erhalten, beim Verlassen nicht.
 - **Uhrzeit im Bildschirm** (`WhileShown`): *Heute* und der Alarm lesen sie alle 30 bzw. 15 s und sofort,
   wenn sie wieder sichtbar sind. `delay()` steht still, solange das Handy schläft; vorher zeigte ein
   offen gelassener Bildschirm nach dem Entsperren bis zu 30 s die alte Zeit (V1.4a4, M135).
@@ -748,8 +757,8 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   Standard 7:30 und 20:30, einzeln *aus*, Sa–So mit eigenen
   Zeiten (VS2, derselbe Schalter wie bei den Alarmzeiten). Inexakter Alarm
   (`setWindow`, 10 min), Inhalt beim Auslösen aus der DB.
-- **Notaus (PS7):** dauerhafte stille Benachrichtigung *Alle Alarme pausiert …* mit
-  *Wieder einschalten*, verschwindet am Pausenende (`setTimeoutAfter`); dazu ein rotes
+- **Notaus (PS7):** dauerhafte stille Benachrichtigung *Notaus an* mit
+  *Notaus ausschalten*, verschwindet am Pausenende (`setTimeoutAfter`); dazu ein rotes
   Banner auf *Heute*. Einschalten in den Einstellungen ganz oben, mit Rückfrage.
 - **Vorab-Reminder (T6, S6):** *am Vorabend* (Uhrzeit) oder *x min vorher*, nicht bei
   *wenn ich zuhause bin*. Stiller Kanal, inexakt (`setWindow`, 5 min), mit erstem Schritt
@@ -758,7 +767,7 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   Uhr (3.1); ist die Watch-App in der Nähe, zeigt sie Sitzung und Nachfragen selbst (17.).
 - **Widget** (Glance, folgt dem System-Modus): *+ Reminder* und nächste Fälligkeit.
 - **Sprach-Reminder** (Anf. 7.35, einfachste Fassung seit V1.3c11): eigenes 1×1-Widget,
-  ein Tipp öffnet `VoiceActivity`. Sie hört sofort zu und zeigt das Muster
+  seit V1.4a5 auch das Mikrofon neben *+* in der App; ein Tipp öffnet `VoiceActivity`. Sie hört sofort zu und zeigt das Muster
   „Zeit: in 5 Minuten. Name: Tee machen“. Androids Erkennung beendet ein Stück nach einer
   Pause; `VoiceSession` startet sie neu und sammelt die Stücke bis *Fertig* (nach 8
   leeren Neustarts endet sie von selbst). Erkennung zuerst auf dem Gerät
@@ -767,7 +776,9 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   sucht die Zeit überall im Satz („in 5 Minuten“, Zahlwörter, Viertel-/halbe/Dreiviertelstunde,
   Stunden, Tage; 1 min bis 7 Tage) und nimmt den Namen nach „Name“, sonst den Rest. Was
   fehlt, bekommt den Standard (10 min, „Schnellerinnerung“) und einen Hinweis. Die
-  Zusammenfassung bietet *Anlegen*, *Nochmal*, *Abbrechen*; angelegt wird wie *Meeting*:
+  Zusammenfassung bietet *Anlegen*, *Bearbeiten*, *Nochmal*, *Abbrechen*. *Bearbeiten* öffnet
+  `MainActivity` mit Titel und Zeit (`Routes.spoken`, volle Minute aufgerundet:
+  `VoiceReminders.formTime`), das Formular zählt sie als ungespeichert. Angelegt wird wie *Meeting*:
   einmalig, *normal*, ohne Nachweis. Aufnahme und Text werden nicht gespeichert, ins
   Diagnose-Log gehen nur Fehlercodes. Noch nicht: Zeitknöpfe *+5/+20/+60* (SR1),
   Bestätigung als Benachrichtigung (SR5), Cloud-KI (SR7).
@@ -808,7 +819,7 @@ Der Probealarm (`AppViewModel.probeAlarm`) speichert über die Engine einen Einm
 „Probealarm“ (normal, *Dokumentieren*) zwei Minuten nach Beginn der laufenden Minute, also
 in ein bis zwei Minuten (14:29:40 → 14:31, `Presets.PROBE_MINUTES`); lehnt die Engine ab, sagt
 es der Hinweis unten wie bei anderen abgelehnten Aktionen. Ist *Notaus* an, sagt die Seite,
-dass auch der Probealarm stumm bliebe, mit *Wieder einschalten* (Review 2026-11-18).
+dass auch der Probealarm stumm bliebe, mit *Notaus ausschalten* (Review 2026-11-18).
 *Rückmeldung per E-Mail* (Seite 4 und *Einstellungen → Hilfe*) öffnet über `Contact.mail`
 eine Mail-App (`ACTION_SENDTO`, `mailto:`) mit der öffentlichen Adresse und dem Betreff
 „AuViLo-Reminder: Rückmeldung (Version …)“; ohne Mail-App nennt ein Hinweis die Adresse.
@@ -817,30 +828,6 @@ eine Mail-App (`ACTION_SENDTO`, `mailto:`) mit der öffentlichen Adresse und dem
 Glühbirne oben rechts auf jedem Bildschirm, im Alarm ein Textknopf ganz unten (der Alarm
 läuft weiter). Gespeichert mit Bildschirm, Reminder, App-Version; Status offen /
 umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
-
-### 11.7 Einkaufsliste (V1.4a2, Anf. 7.23 E0)
-**Wird mit der UX-Etappe ausgebaut** (Kevin, 2026-12-26; Anf. 7.23): Tab, Regeln und Tests weg, die
-Tabelle bleibt vorerst.
-
-Vierter Tab *Einkauf*, nur für einen selbst. Außerhalb der Engine: Kein Alarm hängt daran,
-deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Regeln stehen in
-`:core` (`ShoppingList`, Test `ShoppingTest`).
-- **Eintragen:** ein Feld, *Fertig* auf der Tastatur oder *+*; das Feld leert sich sofort
-  (ein zweiter Tipp findet nichts) und die Tastatur bleibt offen. Der Text wird bereinigt
-  (Leerzeichen, höchstens `ShoppingList.MAX_TEXT` Zeichen, z. B. 80).
-- **Nichts doppelt** (`ShoppingList.add`): gleicher Schlüssel = gleicher Text ohne Groß- und
-  Kleinschreibung und doppelte Leerzeichen. Offen: bleibt, mit Hinweis unter dem Feld.
-  Erledigt: kommt mit dem neuen Text zurück, ebenfalls mit Hinweis (`ShoppingAdd.hint`).
-  `ShoppingStore` liest und schreibt unter einem Mutex in einer Transaktion,
-  damit zwei schnelle Eingaben nicht beide „noch nicht da“ sehen.
-- **Abhaken:** die ganze Zeile; `setDone` setzt statt umzuschalten, ein zweiter Tipp vor dem
-  Neuzeichnen ändert nichts. Zurück auf die Liste zählt als jetzt eingetragen.
-- **Reihenfolge** (`ShoppingList.view`): offene neueste zuerst, erledigte zuletzt abgehakt
-  zuerst; *Erledigt* ist aufgeklappt und lässt sich einklappen.
-- **Löschen:** × nur bei erledigten, *Erledigte entfernen* nach Rückfrage.
-- **Privat** wie Reminder-Inhalte: kein Eintrag im Diagnose-Log, `export_testdata.py`
-  lässt die Tabelle weg. Cloud-Backup und Sicherungsdatei enthalten sie (die ganze
-  Datenbank), der Vergleich vor dem Wiederherstellen zählt sie als *Einkaufsliste*.
 
 ## 12. Android-Anbindung
 
@@ -876,7 +863,7 @@ deshalb ein eigener `ShoppingStore` über Room wie bei den Vorschlägen; die Reg
   `place_wifi`. Migration 9→10: `reminder.session…` (leer = keine Sitzung),
   `occurrence.startedAt`/`nextCheckAt`/`finalCallAt`. Migration 10→11:
   `reminder.postponePeriod` und `template.postponePeriod` (Standard `OCCURRENCE`, Z2b).
-  Migration 11→12: neue Tabelle `shopping_item` (11.7). Migration 12→13: `contact`,
+  Migration 11→12: neue Tabelle `shopping_item` (seit V1.4a5 ungenutzt). Migration 12→13: `contact`,
   13→14: `share` und `checklist_item.sharedId`, 14→15: Abgleich der geteilten Reminder (18.).
   Migration 15→16 (Vorrat, 8.1): Tabelle `item_work`, `reminder.checklistKind` (Standard `ROUND`)
   und `stockSince`, `checklist_item.keepWhole`, `occurrence.picked` und `startPromised`.

@@ -21,10 +21,6 @@
  "M23": "wear:com.avlreminder.wear.BusyTest#aSecondRunBeforeTheAnswerDoesNothing",
  "M24": "wear:com.avlreminder.wear.TileAndActivityTest#von der Kachel gestartet – einmal, auch nach Neuaufbau[34]",
  "M25": "wear:com.avlreminder.wear.PhoneListenerTest#eine Nachfrage vibriert, still bleibt still, ihr Ende nimmt sie weg[34]",
- "M26": "core:com.avlreminder.core.rules.ShoppingTest#von mehreren erledigten kommt der zuletzt abgehakte zurück, ein offener geht vor()",
- "M27": "core:com.avlreminder.core.rules.ShoppingTest#abhaken setzt und schaltet nicht um()",
- "M28": "app:com.avlreminder.data.ShoppingStoreTest#aDoneItemComesBackWhenTypedAgain",
- "M29": "app:com.avlreminder.ui.ShoppingUiTest#deleteOneDoneItemOrAllAfterAsking",
  "M30": "app:com.avlreminder.cloud.TinkXwingTest$VersionAndTrial#decides[Android 17 with a failing trial]",
  "M31": "app:com.avlreminder.cloud.TinkXwingTest$VersionAndTrial#decides[Android 16 with a working trial]",
  "M32": "app:com.avlreminder.cloud.TinkXwingTest$LoadingRefuses#refuses[two X-Wing keys]",
@@ -130,5 +126,15 @@
  "M132": "app:com.avlreminder.alarm.DayGoalGlueTest#die Benachrichtigung nennt Stand und spätestens, Erledigt plant einen Abstand später",
  "M133": "app:com.avlreminder.ui.DayGoalUiTest#das Formular lässt weg, was nicht geht, und behält es für den anderen Takt",
  "M134": "app:com.avlreminder.ui.DayGoalUiTest#Keine Zeit gehabt öffnet nach dem Speichern der Antwort das Formular",
- "M135": "app:com.avlreminder.alarm.DayGoalGlueTest#nach dem Schlafen kennt Heute die Zeit und fragt nicht nach dem Abstand"
+ "M135": "app:com.avlreminder.alarm.DayGoalGlueTest#nach dem Schlafen kennt Heute die Zeit und fragt nicht nach dem Abstand",
+ "M136": "app:com.avlreminder.ui.ShortWaysUiTest#ein neuer Reminder ist einmalig zur naechsten vollen Stunde",
+ "M137": "app:com.avlreminder.ui.ShortWaysUiTest#Zurueck fragt nach, wenn etwas getippt ist, mit Geste und mit Pfeil",
+ "M138": "app:com.avlreminder.ui.ShortWaysUiTest#auch Archivieren und Statistik fragen bei Aenderungen erst nach",
+ "M139": "app:com.avlreminder.ui.ShortWaysUiTest#die Frage nach dem Passwort der gewaehlten Datei ist zu sehen",
+ "M140": "app:com.avlreminder.ui.ShortWaysUiTest#die Frage nach dem Passwort der gewaehlten Datei ist zu sehen",
+ "M141": "app:com.avlreminder.ui.MainActivityTest#aSpokenReminderOpensTheFormAndSurvivesTheRebuild",
+ "M142": "app:com.avlreminder.ui.FlowsTest#aOneOffIsDiscardedAndSaysItDoesNotComeBack",
+ "M143": "core:com.avlreminder.core.rules.BlockersTest#verworfen ist nur, was von Hand endet und nicht wiederkommt()",
+ "M144": "core:com.avlreminder.core.rules.VoiceRemindersTest#die Zeit im Formular ist auf die naechste volle Minute gerundet()",
+ "M145": "app:com.avlreminder.ui.ShortWaysUiTest#ein einmaliger Reminder hat keine Statistik"
 }

@@ -105,7 +105,7 @@ class WeeklyGoalUiTest {
 
     @Test
     fun formMapsTheWeeklyGoalOnlyForOfferDays() {
-        val form = ReminderForm.new(now, zone).copy(title = "Training", weekly = true, weekTarget = 2, weekMax = 3, weekMinimum = 1)
+        val form = ReminderForm.new(now, zone).copy(title = "Training", kind = ScheduleKind.DAILY, weekly = true, weekTarget = 2, weekMax = 3, weekMinimum = 1)
         assertEquals(WeeklyGoal(2, 3, 1), form.toReminder(now)!!.weeklyGoal)
         assertEquals(form.weekly, ReminderForm.of(form.toReminder(now)!!, LocalDate.of(2026, 10, 29)).weekly)
         assertNull(form.copy(kind = ScheduleKind.ONCE).toReminder(now)!!.weeklyGoal)
@@ -117,6 +117,7 @@ class WeeklyGoalUiTest {
         val plain = training.copy(weeklyGoal = null)
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(plain), actions, now, zone, startRoute = Routes.edit(1)) } }
 
+        compose.openMore()
         compose.onNodeWithTag("foldWeek").performScrollTo().performClick()
         compose.onNodeWithText("Wochenziel").performScrollTo().performClick()
         // Second row is "Höchstens": 2× pulls the target down with it.
@@ -177,6 +178,7 @@ class WeeklyGoalUiTest {
         val actions = FakeActions()
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(), actions, now, zone, startRoute = Routes.SETTINGS) } }
 
+        compose.openFold("setAlarms")
         compose.onNodeWithTag("overviewMorning").performScrollTo().performClick()
         val fields = compose.onAllNodes(hasSetTextAction())
         fields[0].performTextReplacement("8")
@@ -190,6 +192,7 @@ class WeeklyGoalUiTest {
     @Test
     fun alarmTimesCannotCross() {
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(), FakeActions(), now, zone, startRoute = Routes.SETTINGS) } }
+        compose.openFold("setAlarms")
         compose.onNodeWithTag("dayEnd").performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("17")
         compose.onNodeWithTag("timeOk").assertIsNotEnabled()
@@ -217,6 +220,7 @@ class WeeklyGoalUiTest {
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(r), actions, now, zone, startRoute = Routes.edit(1)) } }
 
         compose.onNodeWithText("Ziel: 45 min").assertExists()
+        compose.openMore()
         compose.onNodeWithText("Verschieben 3× · Später +10").assertExists()
         compose.onNodeWithTag("foldFine").performScrollTo().performClick()
         // Postpone first, then the snooze buttons.
@@ -236,6 +240,7 @@ class WeeklyGoalUiTest {
     @Test
     fun newReminderDocumentsByDefault() {
         compose.setContent { AvlTheme(dark = false) { AvlAppUi(state(), FakeActions(), now, zone, startRoute = Routes.NEW) } }
+        compose.openMore()
         compose.onNodeWithText("festhalten, was erledigt ist").assertExists()
         compose.onNodeWithText("Startklar (optional)".uppercase()).performScrollTo().assertExists()
         compose.onNodeWithTag("prep1").assertDoesNotExist()

@@ -164,14 +164,14 @@ class WorkManagerSchedule(private val context: Context, private val log: (String
 class AndroidCloudNotices(private val context: Context) : CloudNotices {
     override fun otherDevice(created: Instant) = show(
         ID_OTHER_DEVICE,
-        "Cloud-Backup pausiert",
+        "Cloud-Backup angehalten",
         "Ein anderes Gerät hat zuletzt gesichert (${time(created)}). In den Einstellungen „Jetzt sichern“, " +
             "um von diesem Gerät weiterzusichern.",
     )
 
     override fun brake(before: Int, now: Int) = show(
         ID_BRAKE,
-        "Cloud-Backup pausiert: viele Daten fehlen",
+        "Cloud-Backup angehalten: viele Daten fehlen",
         "Bei der letzten Sicherung gab es $before Reminder, jetzt $now. Damit ein Fehler nicht die Sicherung " +
             "überschreibt, sichert die App nicht mehr von selbst. In den Einstellungen „Jetzt sichern“, wenn das so stimmt.",
     )

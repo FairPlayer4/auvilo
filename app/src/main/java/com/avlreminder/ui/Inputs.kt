@@ -1,5 +1,7 @@
 package com.avlreminder.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -109,19 +111,25 @@ fun NumberDialog(title: String, initial: Int?, range: IntRange, unit: String, on
     )
 }
 
-/** A section that opens on tap; while closed, [summary] says what is set. */
+/**
+ * A section that opens on tap; while closed, [summary] says what is set. [initiallyOpen]: open from the start,
+ * and also once it turns true later, e.g. when the state that needs an answer is loaded after the screen.
+ * [group]: holds sections with titles of their own, so its title is larger than theirs.
+ */
 @Composable
-fun Fold(title: String, summary: String, tag: String, initiallyOpen: Boolean = false, content: @Composable () -> Unit) {
+fun Fold(title: String, summary: String, tag: String, initiallyOpen: Boolean = false, group: Boolean = false, content: @Composable () -> Unit) {
     val c = Avl.colors
-    var open by remember { mutableStateOf(initiallyOpen) }
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    LaunchedEffect(initiallyOpen) { if (initiallyOpen) open = true }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(
             Modifier.fillMaxWidth().clickable { open = !open }.testTag(tag).padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title.uppercase(), color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-                if (!open) Text(summary, color = c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (group) Text(title, color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                else Text(title.uppercase(), color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+                if (!open) Text(summary, color = if (group) c.muted else c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(if (open) "▴" else "▾", color = c.muted, fontSize = 18.sp)
         }

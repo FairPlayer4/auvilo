@@ -369,6 +369,8 @@ def k4(g: Geraet):
 def k5(g: Geraet):
     g.leer()
     g.tippe("Einstellungen")
+    g.rolle_zu("App", oben=False)
+    g.tippe("App")
     g.rolle_zu("DARSTELLUNG")
     g.tippe("Dunkel")
     g.pruefe("Dunkel wirkt sofort", g.bis(lambda: g.helligkeit() < 60, 5), round(g.helligkeit()))
@@ -479,6 +481,8 @@ def k23(g: Geraet):
     g.leer()
     g.adb("emu", "geo", "fix", "9.0", "50.0")
     g.tippe("Einstellungen")
+    g.rolle_zu("Orte und Berechtigungen", oben=False)
+    g.tippe("Orte und Berechtigungen")
     g.rolle_zu("Hier festlegen")
     g.adb("emu", "geo", "fix", "9.0", "50.0")
     g.tippe("Hier festlegen", pause=2)
@@ -614,24 +618,6 @@ def k42(g: Geraet):
     foto = g.bis(lambda: g.sh(f"run-as {PAKET} ls files/proofs 2>/dev/null").split(), 5)
     g.pruefe("genau ein Foto", len(foto or []) == 1, foto)
     g.pruefe("Termin wartet auf den Abschluss", g.termin(nr))
-
-
-@ablauf("K49", "Einkaufsliste")
-def k49(g: Geraet):
-    g.leer()
-    g.tippe("Einkauf")
-    g.schreibe("Test Milch")
-    g.sh("input keyevent 66")
-    g.schreibe("Test Brot")
-    g.tippe("Hinzufügen")
-    b = g.baum()
-    g.pruefe("beide stehen auf der Liste", g.finde(b, "Auf der Liste (2)", teil=True) or g.finde(b, "AUF DER LISTE (2)"), g.texte(b)[:12])
-    oben = {n: g.mitte(a[0])[1] for n in ("Test Milch", "Test Brot") if (a := g.finde(b, n))}
-    g.pruefe("neuester zuerst", len(oben) == 2 and oben["Test Brot"] < oben["Test Milch"], oben)
-    g.schreibe("test milch")
-    g.tippe("Hinzufügen")
-    g.pruefe("doppelt: „steht schon auf der Liste“", g.finde(g.baum(), "steht schon auf der Liste", teil=True))
-    g.pruefe("diag.log ohne Artikel", not any("Milch" in z or "Brot" in z for z in g.diag(200)))
 
 
 @ablauf("K57", "Vorrat: Auswahl, Wechsel, Fertig ab der Ziel-Dauer, Notiz")
@@ -866,6 +852,44 @@ def k65(g: Geraet):
     g.pruefe("bis zum Morgen ist Ruhe", sum(" ring occ=" in z for z in g.diag(200)) == vorher)
     g.pruefe("am Morgen kommt der stille Hinweis", g.klingelt(BEGINN.replace(day=29, hour=8), vollbild=False) == "SILENT")
     g.pruefe("und zählt wieder ab 0", "0 von 3" in g.meldungen(), g.stand())
+
+
+@ablauf("K66", "Kurze Wege: einmalig, Rückfrage bei Zurück, Mikrofon, Gruppen, Verwerfen")
+def k66(g: Geraet):
+    g.leer()
+    g.tippe("Neuer Reminder")
+    g.schreibe("Test Kurz")
+    g.sh("input keyevent 4")  # schließt die Tastatur
+    time.sleep(0.5)
+    g.sh("input keyevent 4")
+    g.warte("Ohne Speichern verlassen?")
+    g.tippe("Weiter bearbeiten")
+    g.pruefe("der Text steht noch da", g.finde(g.baum(), "Test Kurz"))
+    g.tippe("Speichern")
+    neu = g.bis(lambda: g.reminder(1).get("reminder"), 6) or {}
+    g.pruefe("einmalig ohne Zutun", neu.get("schedule", {}).get("type") == "once", neu.get("schedule"))
+    g.tippe("Reminder sprechen", pause=2)
+    g.pruefe("das Mikrofon öffnet die Spracheingabe", "VoiceActivity" in g.vorn(), g.vorn())
+    g.oeffne()
+    g.tippe("Einstellungen")
+    b = g.baum()
+    g.pruefe("die Gruppen sind zu", g.finde(b, "Alarme und Zeiten") and not g.finde(b, "Laut (mit Alarmton) ab"), g.texte(b)[:14])
+    g.sh(f"pm revoke {PAKET} android.permission.POST_NOTIFICATIONS")
+    g.oeffne()
+    g.tippe("Einstellungen")
+    g.pruefe("eine fehlende Berechtigung öffnet ihre Gruppe", g.rolle_zu("BERECHTIGUNGEN", oben=False))
+    g.sh(f"pm grant {PAKET} android.permission.POST_NOTIFICATIONS")
+    g.oeffne()
+    nr, um = g.neu("Test Paket", einmalig=True)
+    g.sperren()
+    g.klingelt(um)
+    g.tippe("Verwerfen", teil=True)
+    g.schreibe("schon geliefert")
+    g.sh("input keyevent 4")
+    # Die Überschrift heißt genauso, der Knopf kommt danach.
+    x, y = g.mitte(g.finde(g.warte("Verwerfen"), "Verwerfen")[-1])
+    g.sh(f"input tap {x} {y}")
+    g.pruefe("der Termin ist zu Ende", g.bis(lambda: not g.termin(nr), 6), g.termin(nr))
 
 
 # Mit der Uhr: nur auf den echten Geräten, in echter Zeit.

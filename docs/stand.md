@@ -3,6 +3,12 @@
 Stand: 2026-12-26. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
+## Gebaut, noch nicht installiert
+- **V1.4a5** (`versionCode` 41): UX-Etappe Teil 1, kurze Wege (anforderungen.md 7.38, 10.1;
+  design.md 11.1). Keine Migration (Schema 17 wie V1.4a4), die Einstellungen und Daten bleiben. Der Tab
+  *Einkauf* verschwindet: Offene Einträge vorher notieren. Die Uhr bleibt auf V1.4a4, für sie hat
+  sich nichts geändert. Am S24 prüfen: K66, dort vor allem *Bearbeiten* nach dem Sprechen.
+
 ## Auf dem Gerät (S24)
 - **V1.4a4, Stand `338a8f0`** (`versionCode` 40), auf Handy (USB) und Uhr (WLAN) installiert am
   2026-12-25 über V1.4a3: Tagesziel (Anf. 7.37, design.md 10.3). Migration auf Schema 17, Sicherung
@@ -131,9 +137,8 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
    machen statt neuer Funktionen. V1.4a4 ist installiert (Punkt 11), als Nächstes die
    **UX-Etappe** in vier Teilen (anforderungen.md 7.38, Plan in 10.2). Grundlage vom 2026-12-26:
    Kevins Punkte, seine Nutzung in Anzahlen und ein Durchgang durch die Oberfläche im Emulator.
-   Gebaut ist davon noch nichts. Die Abläufe (V1.4b) sind nur noch Kandidat. Von Kevin zu
-   bestätigen: die Vorschläge in 7.38, die Begriffe zu
-   „Pause“ ([glossar.md](glossar.md)) und *Auslassen* bei Remindern mit nur einem Termin (Kap. 11).
+   Teil 1 ist gebaut (V1.4a5, oben), mit *Verwerfen* und den neuen Wörtern zu „Pause“. Von Kevin zu
+   bestätigen: die Vorschläge in 7.38 zu Teil 2 bis 4. Die Abläufe (V1.4b) sind nur noch Kandidat.
 1. **Gerätetests, die noch offen sind** (Tests: [geraetetest.md](geraetetest.md)). Mit der
    Test-App bestanden und deshalb nicht mehr hier (2026-12-25): K23, K27, K29, K30, K34, K37, K41,
    K45, K46, K57, K59, K60. Was die Abläufe dabei auslassen, steht in geraetetest.md F.
