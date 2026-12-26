@@ -3,14 +3,14 @@
 Stand: 2026-12-26. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
-## Gebaut, noch nicht installiert
-- **V1.4a5** (`versionCode` 41): UX-Etappe Teil 1, kurze Wege (anforderungen.md 7.38, 10.1;
-  design.md 11.1). Keine Migration (Schema 17 wie V1.4a4), die Einstellungen und Daten bleiben. Der Tab
-  *Einkauf* verschwindet: Offene Einträge vorher notieren. Die Uhr bleibt auf V1.4a4, für sie hat
-  sich nichts geändert. Geprüft am 2026-12-26 auf dem Stand `2a8db56`: CI grün, Mutations-Suite 138/138,
-  alle 23 Abläufe im Emulator grün (mit K12 und dem neuen K66), Gegenproben rot wie gewollt. Am S24 prüfen: K66, dort vor allem *Bearbeiten* nach dem Sprechen.
-
 ## Auf dem Gerät (S24)
+- **V1.4a5, Stand `2a8db56`** (`versionCode` 41), nur auf dem Handy installiert am 2026-12-26 über
+  V1.4a4 (USB): UX-Etappe Teil 1, kurze Wege (anforderungen.md 7.38, 10.1; design.md 11.1). Keine
+  Migration. Alle 14 Reminder-Alarme und beide Übersichten im System gestellt, Berechtigungen und
+  Akku-Ausnahme weiter erteilt, Start ohne Fehler, ein Alarm danach pünktlich (`late=0s`). Die Uhr
+  bleibt auf V1.4a4, für sie hat sich nichts geändert. Vorher geprüft: CI grün, Mutations-Suite
+  138/138, alle 23 Abläufe im Emulator grün, Gegenproben rot wie gewollt. Am S24 noch offen: K66,
+  dort vor allem *Bearbeiten* nach dem Sprechen.
 - **V1.4a4, Stand `338a8f0`** (`versionCode` 40), auf Handy (USB) und Uhr (WLAN) installiert am
   2026-12-25 über V1.4a3: Tagesziel (Anf. 7.37, design.md 10.3). Migration auf Schema 17, Sicherung
   `avlreminder-v16-20261225-185148.db`; alle alten Zeilen unverändert (mit der Sicherung verglichen),
@@ -135,17 +135,17 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
 
 ## Offen
 0. **Fokus seit 2026-12-25** (Kevin, anforderungen.md Kap. 9 und 10.2): das Vorhandene besser
-   machen statt neuer Funktionen. V1.4a4 ist installiert (Punkt 11), als Nächstes die
+   machen statt neuer Funktionen. Zurzeit läuft die
    **UX-Etappe** in vier Teilen (anforderungen.md 7.38, Plan in 10.2). Grundlage vom 2026-12-26:
    Kevins Punkte, seine Nutzung in Anzahlen und ein Durchgang durch die Oberfläche im Emulator.
-   Teil 1 ist gebaut (V1.4a5, oben), mit *Verwerfen* und den neuen Wörtern zu „Pause“. Von Kevin zu
+   Teil 1 ist installiert (V1.4a5, oben), mit *Verwerfen* und den neuen Wörtern zu „Pause“. Von Kevin zu
    bestätigen: die Vorschläge in 7.38 zu Teil 2 bis 4. Die Abläufe (V1.4b) sind nur noch Kandidat.
 1. **Gerätetests, die noch offen sind** (Tests: [geraetetest.md](geraetetest.md)). Mit der
    Test-App bestanden und deshalb nicht mehr hier (2026-12-25): K23, K27, K29, K30, K34, K37, K41,
    K45, K46, K57, K59, K60. Was die Abläufe dabei auslassen, steht in geraetetest.md F.
    - **S24 im Alltag:** Ankunft K15, K24–K26 (vorher *Zuhause* in *Orte* mit WLAN neu festlegen; im
      `diag.log` keine Ankunft direkt nach „app start“, erste Prüfung pünktlich, `late=`),
-     echte Kamera K42, Sprache K43, Tagesziel K62 und K63.
+     echte Kamera K42, Sprache K43, Tagesziel K62 und K63, kurze Wege K66.
    - **S24, kurz von Hand:** K31–K33, K35, K36, K38 (nur das Antippen), K39 (nur, falls die
      Erlaubnis einmal fehlt), K40.
    - **Uhr:** K28 (zeigt sie den Chronometer?), K44, K47, K48, K58 (Knöpfe auf der Uhr).
