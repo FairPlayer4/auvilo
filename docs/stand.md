@@ -7,7 +7,8 @@ anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht 
 - **V1.4a5** (`versionCode` 41): UX-Etappe Teil 1, kurze Wege (anforderungen.md 7.38, 10.1;
   design.md 11.1). Keine Migration (Schema 17 wie V1.4a4), die Einstellungen und Daten bleiben. Der Tab
   *Einkauf* verschwindet: Offene Einträge vorher notieren. Die Uhr bleibt auf V1.4a4, für sie hat
-  sich nichts geändert. Am S24 prüfen: K66, dort vor allem *Bearbeiten* nach dem Sprechen.
+  sich nichts geändert. Geprüft am 2026-12-26 auf dem Stand `2a8db56`: CI grün, Mutations-Suite 138/138,
+  alle 23 Abläufe im Emulator grün (mit K12 und dem neuen K66), Gegenproben rot wie gewollt. Am S24 prüfen: K66, dort vor allem *Bearbeiten* nach dem Sprechen.
 
 ## Auf dem Gerät (S24)
 - **V1.4a4, Stand `338a8f0`** (`versionCode` 40), auf Handy (USB) und Uhr (WLAN) installiert am
