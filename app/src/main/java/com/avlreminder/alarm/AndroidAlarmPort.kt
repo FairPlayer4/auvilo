@@ -7,13 +7,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import com.avlreminder.core.ports.AlarmKind
-import com.avlreminder.core.model.Occurrence
-import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.ports.AlarmPort
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.Evidence
 import com.avlreminder.core.rules.Stock
-import com.avlreminder.core.rules.TransitionResult
 import com.avlreminder.graph
 import com.avlreminder.system.Diag
 import com.avlreminder.ui.MainActivity
@@ -114,24 +111,9 @@ class ActionReceiver : BroadcastReceiver() {
             else -> return
         }
         val result = goAsync()
-        val graph = context.graph
-        graph.scope.launch {
+        context.graph.scope.launch {
             try {
-                val next = graph.withEngine { e ->
-                    val acted = e.act(id, action)
-                    Diag.log("notification action occ=$id ${action::class.simpleName} → ${acted::class.simpleName}")
-                    val o = (acted as? TransitionResult.Ok)?.occurrence
-                    // Still open after an item: offer the next one, quietly.
-                    if (action !is Action.CheckItem || o == null || o.state != OccurrenceState.DUE) return@withEngine o
-                    e.alarmView(o.id)?.let(AlarmInfo::of)
-                }
-                // The engine ended the ringing, or left it when the button was rejected (E17).
-                when (next) {
-                    is AlarmInfo -> Notifications.show(context, next, quiet = true)
-                    // Done from the notification or the watch: "Rückgängig" for a minute (Anf. 7.31).
-                    // A session started or going on shows its own notification (SessionService).
-                    is Occurrence -> if (next.state != OccurrenceState.RUNNING) Undo.offer(context, next)
-                }
+                QuickActions.act(context, id, action, "notification action")
             } finally {
                 result.finish()
             }

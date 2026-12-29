@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,12 +47,13 @@ private fun Badge(text: String, background: Color, color: Color, border: Color? 
     )
 }
 
+/** Only what is out of the ordinary: "normal" is not worth a word (7.38 UX9). */
 @Composable
 fun StrictnessTag(strictness: Strictness) {
     val c = Avl.colors
     when (strictness) {
         Strictness.STRICT -> Badge(Format.strictness(strictness), Color.Transparent, c.strict, c.strict)
-        Strictness.NORMAL -> Badge(Format.strictness(strictness), Color.Transparent, c.accent, c.accent)
+        Strictness.NORMAL -> {}
         Strictness.RELAXED -> Badge(Format.strictness(strictness), Color.Transparent, c.muted, c.line)
     }
 }
@@ -104,30 +106,31 @@ fun EntryCard(
     note: String? = null,
     warning: String? = null,
     onClick: (() -> Unit)? = null,
+    /** Over the full width under everything else: the points of a checklist, buttons. */
+    below: (@Composable ColumnScope.() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     val c = Avl.colors
     var m = modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
     m = m.border(BorderStroke(if (highlight != null) 1.5.dp else 1.dp, highlight ?: c.line), RoundedCornerShape(14.dp))
     if (onClick != null) m = m.clickable(onClick = onClick)
-    Row(
-        m.padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (time != null) {
-            Text(time, Modifier.width(52.dp), color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Column(m.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (time != null) {
+                Text(time, Modifier.width(52.dp), color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title, color = if (dimmed) c.muted else c.text, fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (!detail.isNullOrBlank()) Text(detail, color = c.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (note != null) Text(note, color = c.accent, fontSize = 13.sp)
+                if (warning != null) Text(warning, color = c.strict, fontSize = 13.sp)
+            }
+            trailing()
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                title, color = if (dimmed) c.muted else c.text, fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            if (!detail.isNullOrBlank()) Text(detail, color = c.muted, fontSize = 13.sp, maxLines = 2)
-            if (note != null) Text(note, color = c.accent, fontSize = 13.sp)
-            if (warning != null) Text(warning, color = c.strict, fontSize = 13.sp)
-        }
-        trailing()
+        below?.invoke(this)
     }
 }
 

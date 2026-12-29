@@ -33,6 +33,8 @@ import com.avlreminder.core.model.OccurrenceState
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.rules.Action
+import com.avlreminder.core.rules.Checklists
 import com.avlreminder.core.rules.DayGoalAnswer
 import com.avlreminder.core.rules.DayGoalHint
 import com.avlreminder.core.rules.Lifecycle
@@ -42,6 +44,7 @@ import com.avlreminder.core.rules.SnoozeHintChoice
 import com.avlreminder.core.rules.Stock
 import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.WeekStatus
+import com.avlreminder.core.usecases.CardAnswers
 import com.avlreminder.core.usecases.Digests
 import com.avlreminder.core.usecases.Entry
 import com.avlreminder.core.usecases.Today
@@ -103,6 +106,13 @@ fun TodayScreen(
     onDoneNow: (Occurrence, done: () -> Unit) -> Unit = { _, done -> done() },
     dayGoalHints: List<DayGoalHint> = emptyList(),
     onDayGoalHint: (DayGoalHint, DayGoalAnswer, done: () -> Unit) -> Unit = { _, _, done -> done() },
+    /** The buttons of the due cards per occurrence (7.38 UX8). */
+    answers: Map<Long, CardAnswers> = emptyMap(),
+    onAct: (Entry, Action, done: () -> Unit) -> Unit = { _, _, done -> done() },
+    /** "Erledigt" of a due one that asks for a proof. */
+    onProof: (Entry) -> Unit = {},
+    /** A point ticked by mistake is open again. */
+    onUntick: (Entry, itemId: Long, done: () -> Unit) -> Unit = { _, _, done -> done() },
 ) {
     @Suppress("NAME_SHADOWING")
     val today = today.copy(
@@ -112,14 +122,28 @@ fun TodayScreen(
 
     fun stock(e: Entry): StockView? = stocks.firstOrNull { it.first.id == e.reminder.id }?.second
 
-    fun ticked(r: Reminder, o: Occurrence): String =
-        if (r.checklist.isEmpty()) "" else " · ${itemsDone[o.id].orEmpty().size} von ${r.checklist.size}"
+    /**
+     * "0 von 5 erledigt". KRITISCH: there from the start. Coming with the first tick, the line moved
+     * the points down by almost one row, and a quick second tap took the first tick back (V1.4a6).
+     */
+    fun ticked(r: Reminder, o: Occurrence): String? =
+        if (r.checklist.isEmpty()) null else "${itemsDone[o.id].orEmpty().size} von ${r.checklist.size} erledigt"
 
-    fun progress(e: Entry): String = stock(e)?.let { " · " + StockTexts.progress(it) } ?: ticked(e.reminder, e.occurrence)
+    fun progress(e: Entry): String? = stock(e)?.let(StockTexts::progress) ?: ticked(e.reminder, e.occurrence)
 
-    /** "verschoben von 18:00 · " for one moved before it rang (7.32 VB6). */
-    fun moved(e: Entry): String = e.occurrence.takeIf { !it.hasFired && it.postponeCount > 0 }
-        ?.let { "verschoben von ${Format.time(it.dueAt, zone)} · " } ?: ""
+    /** The points of the list (7.13 C11): ticked off here, or in the alarm screen. */
+    val points: @Composable (Entry) -> Unit = { e ->
+        PointList(
+            e.occurrence.id,
+            stock(e)?.let { Checklists.points(it) } ?: Checklists.points(e.reminder, e.occurrence, itemsDone[e.occurrence.id].orEmpty()),
+            onTick = { item, on, done -> if (on) onAct(e, Action.CheckItem(item), done) else onUntick(e, item, done) },
+            onScreen = { if (e.occurrence.state == OccurrenceState.PLANNED) onCompleteEarly(e) else onOpenDue(e) },
+        )
+    }
+
+    /** "verschoben von 18:00" for one moved before it rang (7.32 VB6). */
+    fun moved(e: Entry): String? = e.occurrence.takeIf { !it.hasFired && it.postponeCount > 0 }
+        ?.let { "verschoben von ${Format.time(it.dueAt, zone)}" }
 
     val c = Avl.colors
     var discarding by remember { mutableStateOf<Entry?>(null) }
@@ -185,9 +209,16 @@ fun TodayScreen(
             items(today.dueNow, key = { "due" + it.occurrence.id }) { e ->
                 EntryCard(
                     title = e.reminder.title,
-                    detail = "seit ${Format.time(e.occurrence.currentAt, zone)}" + progress(e) + proofHint(e.reminder),
+                    detail = "seit ${Format.time(e.occurrence.currentAt, zone)}" + proofHint(e.reminder),
+                    note = progress(e),
                     highlight = c.strict,
                     onClick = { onOpenDue(e) },
+                    below = {
+                        points(e)
+                        CardButtons(
+                            e.occurrence.id, answers[e.occurrence.id] ?: CardAnswers(), onAct = { action, done -> onAct(e, action, done) }, onProof = { onProof(e) },
+                        )
+                    },
                 ) { StrictnessTag(e.reminder.strictness) }
             }
         }
@@ -195,7 +226,8 @@ fun TodayScreen(
             item { SectionTitle("Tagesziel") }
             items(dayGoals, key = { "day" + it.reminder.id }) { e ->
                 DayGoalCard(
-                    e, progress = e.open?.let { ticked(e.reminder, it) }?.takeIf { it.isNotEmpty() }?.let { " · Liste" + it.removePrefix(" ·") }.orEmpty(), now = now,
+                    e, progress = e.open?.let { ticked(e.reminder, it) }?.let { "Liste: $it" }, now = now,
+                    points = { e.open?.let { points(Entry(e.reminder, it)) } },
                     onDone = { done -> e.open?.let { onDoneNow(it, done) } ?: done() },
                     onMore = {
                         e.open?.let { o ->
@@ -213,9 +245,11 @@ fun TodayScreen(
             items(today.overdue, key = { "over" + it.occurrence.id }) { e ->
                 EntryCard(
                     title = e.reminder.title,
-                    detail = Format.plan(e.reminder, places) + progress(e),
+                    detail = Format.rhythm(e.reminder, places),
+                    note = progress(e),
                     highlight = c.strict,
                     onClick = { onEdit(e.reminder) },
+                    below = { points(e) },
                 ) {
                     Column {
                         TextButton(onClick = { onCompleteEarly(e) }) { Text("Erledigen", color = c.accent) }
@@ -229,10 +263,13 @@ fun TodayScreen(
             items(today.laterToday, key = { "later" + it.occurrence.id }) { e ->
                 EntryCard(
                     title = e.reminder.title,
-                    detail = moved(e) + (Format.arrival(e.reminder, e.occurrence, zone, places) ?: goalLine(e.reminder) ?: Format.plan(e.reminder, places)) +
-                        progress(e),
+                    detail = listOfNotNull(
+                        moved(e), Format.arrival(e.reminder, e.occurrence, zone, places) ?: goalLine(e.reminder) ?: Format.rhythm(e.reminder, places),
+                    ).joinToString(" · "),
+                    note = progress(e),
                     time = Format.time(e.occurrence.currentAt, zone),
                     onClick = { onEdit(e.reminder) },
+                    below = { points(e) },
                 ) {
                     StrictnessTag(e.reminder.strictness)
                     TextButton(onClick = { onCompleteEarly(e) }, Modifier.testTag("early${e.occurrence.id}")) { Text("Vorab", color = c.accent) }
@@ -244,9 +281,11 @@ fun TodayScreen(
             items(today.waiting, key = { "wait" + it.occurrence.id }) { e ->
                 EntryCard(
                     title = e.reminder.title,
-                    detail = if (e.occurrence.awaitsArrival) "verschoben – klingelt bei Ankunft, sonst heute verpasst" + progress(e)
-                    else (goalLine(e.reminder) ?: "klingelt bei Ankunft ${Format.at(e.reminder.arrival?.placeId ?: 0, places)}") + progress(e),
+                    detail = if (e.occurrence.awaitsArrival) "verschoben – klingelt bei Ankunft, sonst heute verpasst"
+                    else goalLine(e.reminder) ?: "klingelt bei Ankunft ${Format.at(e.reminder.arrival?.placeId ?: 0, places)}",
+                    note = progress(e),
                     onClick = { onEdit(e.reminder) },
+                    below = { points(e) },
                 ) {
                     StrictnessTag(e.reminder.strictness)
                     TextButton(onClick = { onCompleteEarly(e) }) { Text("Vorab", color = c.accent) }

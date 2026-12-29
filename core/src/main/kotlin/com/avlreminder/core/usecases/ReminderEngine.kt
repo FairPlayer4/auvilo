@@ -250,6 +250,9 @@ class ReminderEngine(
     /** A point of a stock ticked by mistake is open again. False: it was not done. */
     suspend fun reopenItem(reminderId: Long, itemId: Long): Boolean = command { changes.reopenItem(reminderId, itemId) }
 
+    /** A point ticked on "Heute" by mistake is open again (C11). False: it cannot be taken back that way. */
+    suspend fun untickItem(occurrenceId: Long, itemId: Long): Boolean = command { changes.untickItem(occurrenceId, itemId) }
+
     /** "Nein danke" to "Punkt teilen?" (C10h). */
     suspend fun keepWhole(reminderId: Long, itemId: Long) = command { changes.keepWhole(reminderId, itemId) }
 

@@ -209,6 +209,7 @@ class MainActivity : ComponentActivity() {
             val templates by vm.templates.collectAsStateWithLifecycle()
             val snoozeHints by vm.snoozeHints.collectAsStateWithLifecycle()
             val dayGoalHints by vm.dayGoalHints.collectAsStateWithLifecycle()
+            val cardAnswers by vm.cardAnswers.collectAsStateWithLifecycle()
             val claudeAccess by vm.claudeAccess.collectAsStateWithLifecycle()
             val cloud by vm.cloud.collectAsStateWithLifecycle()
             val contacts by vm.contacts.collectAsStateWithLifecycle()
@@ -233,6 +234,7 @@ class MainActivity : ComponentActivity() {
                             stocks = stocks, work = work,
                             reminderSort = reminderSort, suggestions = suggestions, overview = overview,
                             blockers = blockers, templates = templates, snoozeHints = snoozeHints, dayGoalHints = dayGoalHints,
+                            cardAnswers = cardAnswers,
                             claudeAccess = claudeAccess, cloud = cloud.takeIf { CloudConfig.configured() }, local = local,
                             contacts = contacts, pasteCode = graph.debuggable, shares = shares,
                             // Only on a fresh install: never in front of existing reminders (Anf. 7.28 PS15).
@@ -339,6 +341,9 @@ class MainActivity : ComponentActivity() {
         override fun setAlert(settings: AlertSettings) = vm.setAlert(settings)
         override fun openAlarm(occurrenceId: Long) = startActivity(AlarmActivity.intent(this@MainActivity, occurrenceId))
         override fun completeEarly(occurrenceId: Long) = startActivity(AlarmActivity.intent(this@MainActivity, occurrenceId, early = true))
+        override fun openProof(occurrenceId: Long) = startActivity(AlarmActivity.intent(this@MainActivity, occurrenceId, proof = true))
+        override fun act(occurrenceId: Long, action: com.avlreminder.core.rules.Action, onDone: () -> Unit) = vm.act(occurrenceId, action, onDone)
+        override fun untick(occurrenceId: Long, itemId: Long, onDone: () -> Unit) = vm.untick(occurrenceId, itemId, onDone)
         override fun play(path: String) = AudioPlayer.play(this@MainActivity, path)
         override fun shareReminder(reminderId: Long, account: String, withoutXwing: Boolean, onResult: (ShareResult) -> Unit) =
             vm.shareReminder(reminderId, account, withoutXwing, onResult)

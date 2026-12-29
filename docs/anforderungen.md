@@ -537,12 +537,14 @@ schafft oder schaffen will. **[V1.1]**
   - **[V1.4a3]**, umgesetzt (design.md 8.1), vor den Abläufen (Kap. 9, 2026-12-08).
 
 - C11 **Punkte schon auf *Heute* sehen** (Kevin, 2026-12-26: „damit ich in der Tagesansicht
-  schon sehe was zu tun ist und nicht erst bei Auslösen des Reminders“) **[UX-Etappe]**: Die
-  Karte zeigt die offenen Punkte selbst, nicht nur „0 von 4“. *Vorschlag:* die ersten drei und
-  „+2 weitere“ zum Aufklappen, erledigte durchgestrichen am Ende; Antippen hakt direkt ab (wie
-  C8, der Termin bleibt), mit Nachweis pro Punkt öffnet es den Nachweis. Ein Fehltipp lässt sich
-  sofort zurücknehmen. Beim Vorrat (C10) nur ansehen, abgehakt wird dort in der Sitzung. Die
-  Punkte stehen auch in der Liste *Reminder*.
+  schon sehe was zu tun ist und nicht erst bei Auslösen des Reminders“; bestätigt 2026-12-29)
+  **[V1.4a6]**: Die Karte zeigt die offenen Punkte selbst, nicht nur „0 von 4“: die ersten drei und
+  „+2 weitere“ zum Aufklappen, erledigte durchgestrichen am Ende. Antippen hakt direkt ab (wie
+  C8, der Termin bleibt; der letzte Punkt schließt ihn), mit Nachweis pro Punkt öffnet es den
+  Alarm-Bildschirm. Ein Fehltipp lässt sich sofort zurücknehmen: noch einmal antippen. Beim Vorrat
+  (C10) nur ansehen, abgehakt wird dort in der Sitzung. Bei mehreren Uhrzeiten am Tag schließt ein
+  Punkt den Termin, vor der Uhrzeit öffnet das Antippen deshalb *Vorab*. Die Punkte stehen auch
+  in der Liste *Reminder*, dort nur zum Ansehen.
 
 ### 7.14 Galaxy Watch
 Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
@@ -1385,10 +1387,10 @@ späten Erledigung nicht nach, und ein Termin ist verpasst, sobald der nächste 
     bleibt, wie er ist: erst wenn ein Mal verloren zu gehen droht (TZ4).
 - F1–F5 hat Kevin am 2026-12-25 bestätigt; Technik in [design.md](design.md) 10.3.
 
-### 7.38 UX-Etappe: einfacher und angenehmer bedienen (2026-12-26) [Teil 1 in V1.4a5]
+### 7.38 UX-Etappe: einfacher und angenehmer bedienen (2026-12-26) [Teil 1 in V1.4a5, Teil 2 in V1.4a6]
 Kevin: „Es ist alles hochfunktional aber macht nicht viel Spaß beim Bedienen.“ Grundlage sind seine
 Punkte, die ausgezählte Nutzung (7.27 NT4) und ein Durchgang durch alle Hauptbildschirme im Emulator
-in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* noch nicht bestätigt. Teil 1 ist bestätigt (Kevin: „Teil 1 bauen“).
+in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* noch nicht bestätigt. Teil 1 und 2 sind bestätigt (Kevin: „Teil 1 bauen“, „Ja, Teil 2 bauen“).
 
 **Was die Nutzung zeigt** (nur Anzahlen, ohne Inhalte):
 - Neue Reminder sind meist einmalig. Erledigt wird öfter über die Benachrichtigung als im Vollbild.
@@ -1414,11 +1416,12 @@ in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* n
 - UX6 **Kopfzeile bleibt frei:** Titel, Glühbirne und Zahnrad haben auf den Tabs eine eigene
   Leiste über der Liste und verdecken beim Scrollen nichts mehr.
 
-**Teil 2: *Heute***
+**Teil 2: *Heute*** **[V1.4a6]** (Verhalten: design.md 8 und 11.1)
 - UX7 *[Kevin]* Checklisten-Punkte auf der Karte (7.13 C11).
-- UX8 *[Vorschlag]* **Fälliges direkt erledigen:** *Erledigt* und *+10 min* an der Karte, wie in der
-  Benachrichtigung. Mit Nachweis öffnet *Erledigt* den Nachweis.
-- UX9 *[Vorschlag]* **Ruhigere Karten:** keine doppelten Angaben („11:00 … einmalig Mo 28.12. 11:00“),
+- UX8 *[Kevin]* **Fälliges direkt erledigen:** *Erledigt* und *+10 min* an der Karte, wie in der
+  Benachrichtigung, bei Sitzungen auch *Ich starte jetzt*. Mit Nachweis öffnet *Erledigt* den Nachweis.
+  Mit Checkliste gibt es dort kein *Erledigt*: Der letzte Punkt schließt, *Alles erledigt* steht im Alarm.
+- UX9 *[Kevin]* **Ruhigere Karten:** keine doppelten Angaben („11:00 … einmalig Mo 28.12. 11:00“),
   die Strenge nur, wenn sie von *normal* abweicht. Der gewonnene Platz gehört Titel und Punkten;
   heute schneidet die Karte den Listenstand bei langem Takt sogar ab.
 
@@ -1500,6 +1503,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-29 | **UX-Etappe Teil 2 bestätigt** (Kevin: „Ja, Teil 2 bauen“): 7.38 UX7–UX9 und 7.13 C11 wie vorgeschlagen, umgesetzt in V1.4a6. Bei der Umsetzung festgelegt: in der Liste *Reminder* Punkte nur zum Ansehen; bei mehreren Uhrzeiten am Tag hakt ein Tipp erst ab der Fälligkeit direkt ab; mit Checkliste kein *Erledigt* an der Karte; bei Sitzungen dazu *Ich starte jetzt* |
 | 2026-12-26 | **UX-Etappe Teil 1 bestätigt, dazu *Verwerfen* und die Wörter zu „Pause“** (Kevin: „Teil 1 bauen, "Verwerfen" statt "Auslassen" ist ok und die neuen Begriffe zu "Pause" passen.“): 7.38 UX1–UX6, 7.4, [glossar.md](glossar.md). Umgesetzt in V1.4a5. Bei der Umsetzung festgelegt: Statistik sonst als Link unter *Mehr* statt eines Schalters (7.7 P1c) |
 | 2026-12-26 | **UX-Etappe, Kevins Punkte** (Kevin: „Generell muss UX etwas verbessert werden. Es ist alles hochfunktional aber macht nicht viel Spaß beim Bedienen.“): neuer Reminder steht auf *Einmalig* statt *Täglich*, Einstellungen klappbar (7.38), Checklisten-Punkte schon auf *Heute* (7.13 C11), Sprach-Reminder auch in der App (7.35 SR9), Vorschlag für die Uhrzeiten beim Tagesziel (7.37 TZ13), Statistik und Serie nur bei passenden Remindern (7.7 P1c) |
 | 2026-12-26 | **Einkaufsliste kommt aus der App** (Kevin: „kann erstmal raus, das braucht mehr Feinabstimmung und ist eher eine eigene App“): Tab weg, Geschäfts-Trigger, Uhr und Teilen der Liste gestrichen (7.23). Ersetzt „Die Einkaufsliste bleibt“ vom 2026-12-25 |
@@ -1647,6 +1651,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.4a3 | 2026-12-24 | Checkliste als Vorrat für Sitzungen (7.13 C10): Auswahl beim Start, Zeit und Notiz je Punkt, Fortschritt, „Punkt teilen?“; *Ich starte in 30 / 60 min* für alle Reminder mit Sitzung (design.md 8.1, 3.1); Schema 16 |
 | V1.4a4 | – | Tagesziel (7.37): mindestens X Mal am Tag mit Mindestabstand und Ruhephasen, Alarm erst, wenn es knapp wird, Schieben mit Angabe der Kosten, *Heute nicht mehr*, *Jetzt gemacht*, Karte „Passt das Ziel noch?“ (design.md 10.3); Schema 17 |
 | V1.4a5 | – | UX-Etappe Teil 1, kurze Wege (7.38 UX1–UX6): *Einmalig* als Standard, Rückfrage vor dem Verlassen des geänderten Formulars, *Mehr* im Formular, Einstellungen in Gruppen, feste Kopfzeile, Sprechen in der App mit *Bearbeiten* (7.35 SR9), Statistik nur bei passenden (7.7 P1c), Einkauf raus (7.23); *Verwerfen* bei nur einem Termin (7.4), Wörter statt „Pause“ (glossar.md). Keine Migration |
+| V1.4a6 | – | UX-Etappe Teil 2, *Heute* (7.38 UX7–UX9): Checklisten-Punkte auf den Karten, dort abhaken und zurücknehmen (7.13 C11), *Erledigt*, *+10 min* und *Ich starte jetzt* an fälligen Karten, ruhigere Karten. Keine Migration |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
@@ -1662,7 +1667,7 @@ sie direkt sehr helfen.
 2. **UX-Etappe** (7.38), vor allen neuen Funktionen. Nutzung ausgezählt und App durchgesehen am
    2026-12-26. Vier Teile, jeder für sich installierbar:
    - **Teil 1, kurze Wege:** gebaut als **V1.4a5**, auf dem Handy installiert am 2026-12-26
-   - **Teil 2, *Heute*:** Checklisten-Punkte auf der Karte (7.13 C11), direkt erledigen
+   - **Teil 2, *Heute*:** Punkte auf der Karte (7.13 C11), direkt erledigen; gebaut als **V1.4a6**, noch nicht installiert
    - **Teil 3, Alarme:** ein Vollbild zur Zeit mit *+1 wartet* (7.3)
    - **Teil 4, Tagesziel:** Vorschlag für die Uhrzeiten (7.37 TZ13)
 3. **Kandidaten danach**, je nur, wenn sie direkt sehr helfen; Reihenfolge offen:

@@ -31,6 +31,7 @@ import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,11 +115,15 @@ fun AlarmContent(
     onAddItem: (title: String, done: (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
     /** With whom the reminder is shared, for "von Anna abgehakt". */
     partner: String? = null,
+    /** "Erledigt" was tapped on "Heute" already (7.38 UX8): opens the proof by itself, once. */
+    openProof: Boolean = false,
+    onProofOpened: () -> Unit = {},
 ) {
     val c = Avl.colors
     var view by remember { mutableStateOf(View.MAIN) }
     var suggesting by remember { mutableStateOf(false) }
-    var asked by remember { mutableStateOf(false) }
+    // Who comes to give the proof is not asked what keeps them from it.
+    var asked by remember { mutableStateOf(openProof) }
     /** What to do once "trotzdem zählen?" of a day goal is answered. */
     var tooSoon by remember { mutableStateOf<(() -> Unit)?>(null) }
     var minimumOnly by remember { mutableStateOf(false) }
@@ -163,6 +168,12 @@ fun AlarmContent(
         } else {
             onCheckItem(item.id, Evidence())
         }
+    }
+
+    LaunchedEffect(openProof) {
+        if (!openProof) return@LaunchedEffect
+        if (view == View.MAIN && askProof && ui.session == null) complete(false)
+        onProofOpened()
     }
 
     if (ui.askBlocker && !asked && !ui.early) {

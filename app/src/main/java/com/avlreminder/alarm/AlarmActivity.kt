@@ -56,15 +56,20 @@ class AlarmActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_ID = "occurrence"
         private const val EXTRA_EARLY = "early"
+        private const val EXTRA_PROOF = "proof"
         private const val STATE_NOTES = "notes"
 
-        /** [early]: complete before the reminder is due ("vorab erledigen"). */
-        fun intent(context: Context, occurrenceId: Long, early: Boolean = false): Intent =
+        /**
+         * [early]: complete before the reminder is due ("vorab erledigen"). [proof]: "Erledigt" was
+         * tapped on "Heute" already, the screen opens with the proof (7.38 UX8).
+         */
+        fun intent(context: Context, occurrenceId: Long, early: Boolean = false, proof: Boolean = false): Intent =
             Intent(context, AlarmActivity::class.java)
                 // Its own data, so each notification keeps its own PendingIntent.
                 .setData("avl://alarm/$occurrenceId${if (early) "/early" else ""}".toUri())
                 .putExtra(EXTRA_ID, occurrenceId)
                 .putExtra(EXTRA_EARLY, early)
+                .putExtra(EXTRA_PROOF, proof)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
@@ -72,6 +77,8 @@ class AlarmActivity : ComponentActivity() {
     /** Bumped after a checklist item, so the screen shows the new state. */
     private var version by mutableIntStateOf(0)
     private var early = false
+    /** The proof is to open by itself; once, not again when the screen is rebuilt. */
+    private var proofFirst by mutableStateOf(false)
     /** The proof screen is open and the alarm paused. */
     private var proofRunning = false
     /** The proof was paused because the app went to the background; resumes on return. */
@@ -92,6 +99,7 @@ class AlarmActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         occurrenceId = intent.getLongExtra(EXTRA_ID, -1)
         early = intent.getBooleanExtra(EXTRA_EARLY, false)
+        proofFirst = savedInstanceState == null && intent.getBooleanExtra(EXTRA_PROOF, false)
         notesFor = savedInstanceState?.getLong(STATE_NOTES, -1L) ?: -1L
         setContent {
             AvlTheme(dark = true) { if (notesFor != -1L) NoteHost(notesFor) else AlarmHost(occurrenceId) }
@@ -123,6 +131,7 @@ class AlarmActivity : ComponentActivity() {
         }
         occurrenceId = id
         early = intent.getBooleanExtra(EXTRA_EARLY, false)
+        proofFirst = intent.getBooleanExtra(EXTRA_PROOF, false)
     }
 
     override fun onStart() {
@@ -186,6 +195,7 @@ class AlarmActivity : ComponentActivity() {
                 onSuggest = { text, important -> graph.scope.launch { graph.addSuggestion(text, important, "Alarm", current.reminder) } },
                 onStartProof = { startProof(id) },
                 onAbortProof = { abortProof(id) },
+                openProof = proofFirst, onProofOpened = { proofFirst = false },
                 // Started, the screen becomes the session screen; "Noch dran" goes back to the task.
                 onStart = { act(id, Action.Start(it), stay = true) },
                 onStartLater = { at, items -> act(id, Action.StartLater(at, items)) },

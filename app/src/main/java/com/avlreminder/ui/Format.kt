@@ -137,12 +137,31 @@ object Format {
 
     /** Schedule plus the arrival trigger, e.g. "täglich 19:00 · ab 90 min vorher bei Ankunft zuhause, sonst klingeln". */
     fun plan(r: Reminder, places: List<Place> = emptyList()): String {
-        val arrival = r.arrival ?: return schedule(r.schedule)
-        val at = at(arrival.placeId, places)
-        if (r.schedule == Schedule.OnArrival) return "wenn ich $at bin"
+        if (r.schedule == Schedule.OnArrival) return r.arrival?.let { "wenn ich ${at(it.placeId, places)} bin" } ?: schedule(r.schedule)
+        return listOfNotNull(schedule(r.schedule), trigger(r, places)).joinToString(" · ")
+    }
+
+    /** "ab 90 min vorher bei Ankunft zuhause, sonst klingeln"; null without an arrival. */
+    private fun trigger(r: Reminder, places: List<Place>): String? = r.arrival?.let { arrival ->
         val window = if (arrival.hasWindow) "ab ${arrival.leadMinutes} min vorher " else ""
         val away = if (arrival.whenAway == WhenAway.RING) "sonst klingeln" else "sonst entfällt"
-        return "${schedule(r.schedule)} · ${window}bei Ankunft $at, $away"
+        "${window}bei Ankunft ${at(arrival.placeId, places)}, $away"
+    }
+
+    /**
+     * [plan] without the time, for a card that shows it already (7.38 UX9): "Mo–Fr", "alle 3 Tage nach
+     * Erledigung", for a deadline until when; null for a one-off, which only has its time.
+     */
+    fun rhythm(r: Reminder, places: List<Place> = emptyList()): String? {
+        val days = when (val s = r.schedule) {
+            is Schedule.Once -> null
+            is Schedule.Daily -> "täglich"
+            is Schedule.Weekdays -> days(s.days)
+            is Schedule.AfterDone -> "alle ${s.intervalDays} Tage nach Erledigung"
+            is Schedule.Deadline -> "bis ${shortDay(s.due.toLocalDate())} ${time(s.due.toLocalTime())}"
+            Schedule.OnArrival, is Schedule.DayGoal -> return plan(r, places)
+        }
+        return listOfNotNull(days, trigger(r, places)).joinToString(" · ").ifEmpty { null }
     }
 
     /**

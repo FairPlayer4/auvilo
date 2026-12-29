@@ -136,5 +136,16 @@
  "M142": "app:com.avlreminder.ui.FlowsTest#aOneOffIsDiscardedAndSaysItDoesNotComeBack",
  "M143": "core:com.avlreminder.core.rules.BlockersTest#verworfen ist nur, was von Hand endet und nicht wiederkommt()",
  "M144": "core:com.avlreminder.core.rules.VoiceRemindersTest#die Zeit im Formular ist auf die naechste volle Minute gerundet()",
- "M145": "app:com.avlreminder.ui.ShortWaysUiTest#ein einmaliger Reminder hat keine Statistik"
+ "M145": "app:com.avlreminder.ui.ShortWaysUiTest#ein einmaliger Reminder hat keine Statistik",
+ "M146": "core:com.avlreminder.core.rules.ChecklistsTest#only an own point of this occurrence done by a tap can be taken back()",
+ "M147": "core:com.avlreminder.core.rules.ChecklistsTest#a tap ticks off what needs nothing else, everything else opens its screen or does nothing()",
+ "M148": "core:com.avlreminder.core.rules.ChecklistsTest#only an own point of this occurrence done by a tap can be taken back()",
+ "M149": "app:com.avlreminder.ui.TodayCardsUiTest#Antippen hakt einmal ab, der Punkt bleibt an seinem Platz und laesst sich zuruecknehmen",
+ "M150": "core:com.avlreminder.core.usecases.TodayCardEngineTest#ticked off before it is due it stays as planned, and taken back nothing is left of it()",
+ "M151": "app:com.avlreminder.ui.TodayCardsUiTest#mit Nachweis oeffnet Erledigt den Nachweis",
+ "M152": "app:com.avlreminder.ui.TodayCardsUiTest#Erledigt an der Karte wirkt einmal, auch bei zwei Tipps",
+ "M153": "core:com.avlreminder.core.usecases.TodayCardEngineTest#a due card offers what its notification does()",
+ "M154": "app:com.avlreminder.ui.TodayCardsGlueTest#aPointIsTickedOffAndTakenBack",
+ "M155": "app:com.avlreminder.ui.TodayCardsGlueTest#theProofIsOpenRightAwayAndNotAgainAfterLeavingIt",
+ "M156": "app:com.avlreminder.ui.TodayCardsUiTest#drei offene Punkte stehen auf der Karte, der Rest klappt auf"
 }

@@ -22,6 +22,7 @@ import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.model.Termin
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.Blockers
+import com.avlreminder.core.rules.Checklists
 import com.avlreminder.core.rules.DayGoalAnswer
 import com.avlreminder.core.rules.DayGoalHint
 import com.avlreminder.core.rules.DayGoals
@@ -236,6 +237,23 @@ internal class Changes(private val c: EngineContext, private val views: AlarmVie
         rows.forEach { repo.deleteItemDone(it.occurrenceId, itemId) }
         if (rows.isNotEmpty()) scheduler.syncReminder(reminder)
         return rows.isNotEmpty()
+    }
+
+    /**
+     * A point ticked by one tap on "Heute" is open again (C11, [Checklists.canUntick]). Not the last
+     * one: it completed the occurrence, which is taken back as a whole ([reopen]).
+     */
+    suspend fun untickItem(occurrenceId: Long, itemId: Long): Boolean {
+        val occurrence = repo.occurrence(occurrenceId) ?: return false
+        val reminder = repo.reminder(occurrence.reminderId) ?: return false
+        val rows = repo.itemsDone(occurrenceId)
+        val row = rows.firstOrNull { it.itemId == itemId } ?: return false
+        if (!Checklists.canUntick(reminder, occurrence, row)) return false
+        repo.deleteItemDone(occurrenceId, itemId)
+        // "After done" counts from the first point (C5b): now from the first one left.
+        repo.saveOccurrence(occurrence.copy(firstProgressAt = rows.filter { it.itemId != itemId }.minOfOrNull { it.doneAt }))
+        scheduler.syncReminder(reminder)
+        return true
     }
 
     /** "Nein danke" to "Punkt teilen?" (C10h): never asked again for this point. */

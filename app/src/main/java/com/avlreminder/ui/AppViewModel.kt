@@ -2,6 +2,7 @@ package com.avlreminder.ui
 
 import android.widget.Toast
 import com.avlreminder.PlaceSetResult
+import com.avlreminder.alarm.QuickActions
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -33,6 +34,7 @@ import com.avlreminder.core.rules.SnoozeHint
 import com.avlreminder.core.rules.Stock
 import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.SnoozeHintChoice
+import com.avlreminder.core.usecases.CardAnswers
 import com.avlreminder.core.usecases.HistoryDay
 import com.avlreminder.core.usecases.Overview
 import com.avlreminder.core.usecases.ReminderSort
@@ -365,6 +367,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             onDone()
         }
     }
+
+    /** The buttons of the due cards (7.38 UX8); how long "+10 min" is possible depends on the time, hence [ticks]. */
+    val cardAnswers: StateFlow<Map<Long, CardAnswers>> = state(
+        emptyMap(),
+        combine(today.filterNotNull(), repo.observeItemsDone(), ticks) { t, _, _ ->
+            t.dueNow.filter { it.reminder.schedule !is Schedule.DayGoal }.mapNotNull { e ->
+                graph.withEngine { it.alarmView(e.occurrence.id) }?.let { e.occurrence.id to it.card }
+            }.toMap()
+        },
+    )
+
+    /** A button or a point of a card on "Heute"; it goes on when the app is left meanwhile. */
+    fun act(occurrenceId: Long, action: Action, onDone: () -> Unit) = answering<TransitionResult>({ result ->
+        // A point that is done already is what the tap wanted.
+        if (result is TransitionResult.Rejected && action !is Action.CheckItem) {
+            Toast.makeText(getApplication(), "Geht nicht mehr – der Reminder hat sich gerade geändert.", Toast.LENGTH_LONG).show()
+        }
+        onDone()
+    }) { QuickActions.act(getApplication(), occurrenceId, action, "today") }
+
+    fun untick(occurrenceId: Long, itemId: Long, onDone: () -> Unit) =
+        answering<Boolean>({ onDone() }) { QuickActions.untick(getApplication(), occurrenceId, itemId, "today") }
 
     /** null in a release build, which has no interface for Claude. */
     val claudeAccess: StateFlow<Boolean?> = state(null, graph.settings.claudeAccess.map { on -> on.takeIf { graph.debuggable } })

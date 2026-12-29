@@ -31,6 +31,8 @@ import com.avlreminder.core.model.ProofType
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
+import com.avlreminder.core.rules.Checklists
+import com.avlreminder.core.rules.PointTap
 import com.avlreminder.core.rules.SkipReasons
 import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.usecases.HistoryDay
@@ -71,12 +73,17 @@ fun RemindersScreen(
     onDecline: (Long, () -> Unit) -> Unit = { _, _ -> },
     /** Stocks per reminder (7.13 C10f). */
     stocks: Map<Long, StockView> = emptyMap(),
+    /** Done points per occurrence (7.13 C11). */
+    itemsDone: Map<Long, List<ItemDone>> = emptyMap(),
 ) {
     val c = Avl.colors
     var showClosed by rememberSaveable { mutableStateOf(false) }
     val groups = ReminderList.group(reminders, openByReminder, sort)
     val card: @Composable (Reminder) -> Unit = { r ->
-        ReminderCard(r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places, shares.byReminder[r.id], shareWarning, stocks[r.id])
+        ReminderCard(
+            r, openByReminder[r.id], today, zone, onEdit, onSetActive, onRestore, places, shares.byReminder[r.id], shareWarning, stocks[r.id],
+            openByReminder[r.id]?.let { itemsDone[it.id] }.orEmpty(),
+        )
     }
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
         items(shares.invitations, key = { "invitation${it.id}" }) { InvitationCard(it, onAccept, onDecline) }
@@ -121,6 +128,7 @@ private fun ReminderCard(
     shared: SharedWith?,
     shareWarning: (SharedWith?) -> String?,
     stock: StockView?,
+    done: List<ItemDone>,
 ) {
     val c = Avl.colors
     val next = open?.currentAt
@@ -134,12 +142,21 @@ private fun ReminderCard(
             finished -> append(" · erledigt")
             !r.active -> append(" · pausiert")
             r.schedule == Schedule.OnArrival -> append(" · wartet auf Ankunft")
+            // A one-off that was not moved: its only time is there already (7.38 UX9).
+            r.schedule is Schedule.Once && next == open?.dueAt -> {}
             next != null -> append(" · nächstes: ${Format.moment(next, zone, today)}")
         }
     }
     EntryCard(
         title = r.title, detail = detail, dimmed = !r.active || finished,
         note = stock?.let { StockTexts.progress(it) + if (it.isEmpty) " · ${StockTexts.EMPTY}" else "" } ?: ShareTexts.with(shared), warning = shareWarning(shared), onClick = { onEdit(r) },
+        // Only to look at (C11): ticked off is on "Heute", where the occurrence is.
+        below = {
+            if (r.active && !finished) {
+                val points = stock?.let { Checklists.points(it) } ?: open?.let { Checklists.points(r, it, done) }
+                PointList(r.id, points.orEmpty().map { it.copy(tap = PointTap.NONE) })
+            }
+        },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StrictnessTag(r.strictness)

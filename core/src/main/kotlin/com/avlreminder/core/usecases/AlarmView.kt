@@ -154,6 +154,21 @@ data class AlarmView(
     /** "Teilschritt" without the alarm screen: allowed and no proof to give (Review-Lauf 6). */
     val quickMinimum: Boolean get() = minimumAllowed && withoutProof
 
+    /**
+     * What the card on "Heute" offers for the due occurrence, as its notification does (7.38 UX8): a
+     * checklist is ticked off point by point, "Alles erledigt" is in the alarm screen.
+     */
+    val card: CardAnswers
+        get() = when {
+            session != null || day != null || occurrence.state == OccurrenceState.PLANNED || !occurrence.isOpen -> CardAnswers()
+            else -> CardAnswers(
+                start = canStart,
+                done = canComplete && nextItem == null,
+                proof = !withoutProof && !proofCarried,
+                snooze = snooze.take(2),
+            )
+        }
+
     /** The reminder has a minimum, but its weekly limit is used up. */
     val minimumUsedUp: Boolean get() = reminder.hasMinimum && !minimumAllowed
 
@@ -185,6 +200,17 @@ data class AlarmView(
         val EVENING: LocalTime = LocalTime.of(20, 30)
     }
 }
+
+/** The buttons of a due card on "Heute" ([AlarmView.card]). */
+data class CardAnswers(
+    /** "Ich starte jetzt". */
+    val start: Boolean = false,
+    /** "Erledigt"; with [proof] it opens the proof instead of completing. */
+    val done: Boolean = false,
+    val proof: Boolean = false,
+    /** "+10 min". */
+    val snooze: List<Int> = emptyList(),
+)
 
 /** A running session as the check, the session screen and its notification show it (7.11). */
 data class SessionView(

@@ -892,6 +892,41 @@ def k66(g: Geraet):
     g.pruefe("der Termin ist zu Ende", g.bis(lambda: not g.termin(nr), 6), g.termin(nr))
 
 
+@ablauf("K67", "Karten auf Heute: Punkte abhaken und zurücknehmen, +10, Erledigt, Nachweis")
+def k67(g: Geraet):
+    g.leer()
+    nr, _ = g.neu("Test Liste", um=BEGINN + timedelta(hours=2), checklist=[{"title": f"Test Punkt {i}"} for i in range(1, 7)])
+    b = g.warte("+3 weitere")
+    g.pruefe("drei Punkte auf der Karte, nicht vier", g.finde(b, "Test Punkt 3") and not g.finde(b, "Test Punkt 4"), g.texte(b)[:14])
+    hoehe = g.mitte(g.finde(b, "Test Punkt 1")[0])[1]
+    g.tippe("Test Punkt 1")
+    b = g.warte("1 von 6 erledigt")
+    da = g.finde(b, "Test Punkt 1")
+    g.pruefe("der Punkt bleibt an seinem Platz", da and abs(g.mitte(da[0])[1] - hoehe) < 10, g.texte(b)[:14])
+    g.pruefe("der Termin bleibt offen", g.termin(nr))
+    g.tippe("Test Punkt 1")
+    g.pruefe("zurückgenommen", g.warte("0 von 6 erledigt", 6))
+    g.api("archive", {"id": nr})
+    nr, um = g.neu("Test Karte", einmalig=True)
+    g.klingelt(um, vollbild=False)
+    g.oeffne()
+    g.tippe("+10 min")
+    neu = datetime.fromisoformat(g.bis(lambda: (t := g.termin(nr)) and t["currentAt"] != t["dueAt"] and t["currentAt"], 6) or um.isoformat())
+    g.pruefe("+10 auf der Karte verschiebt um 10 min", 590 <= (neu - um).total_seconds() <= 660, neu)
+    g.pruefe("die Benachrichtigung ist weg", g.bis(lambda: "Test Karte" not in g.meldungen(), 6))
+    g.klingelt(neu, vollbild=False)
+    g.oeffne()
+    g.tippe("Erledigt")
+    g.pruefe("Erledigt auf der Karte zählt als Ziel", g.bis(lambda: (g.reminder(nr)["recent"] or [{}])[0].get("resolution") == "GOAL", 6))
+    g.pruefe("und lässt sich dort zurücknehmen", g.warte("Zurücknehmen", 6))
+    nr, um = g.neu("Test Foto", proof={"kind": "EVIDENCE", "photo": True})
+    g.klingelt(um, vollbild=False)
+    g.oeffne()
+    g.tippe("Erledigt", pause=2)
+    g.pruefe("mit Nachweis öffnet sich gleich die Kamera", "AlarmActivity" in g.vorn() and g.warte("Foto aufnehmen", 10), g.vorn())
+    g.pruefe("der Termin wartet auf den Nachweis", g.termin(nr))
+
+
 # Mit der Uhr: nur auf den echten Geräten, in echter Zeit.
 
 def an_der_uhr(g: Geraet, titel: str, **felder) -> tuple[Geraet, int]:

@@ -52,6 +52,7 @@ import com.avlreminder.core.model.PrepAnswer
 import com.avlreminder.core.model.Proof
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.alarm.AlarmPause
+import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.AlertSettings
 import com.avlreminder.core.rules.Blockers
 import com.avlreminder.core.rules.DayGoalAnswer
@@ -64,6 +65,7 @@ import com.avlreminder.core.rules.Shared
 import com.avlreminder.core.rules.Stats
 import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.WeeklyGoals
+import com.avlreminder.core.usecases.CardAnswers
 import com.avlreminder.core.usecases.HistoryDay
 import com.avlreminder.core.usecases.ReminderSort
 import com.avlreminder.core.usecases.SaveResult
@@ -135,6 +137,8 @@ data class AppState(
     val snoozeHints: List<SnoozeHint> = emptyList(),
     /** Day goals often not reached lately (7.37 F4). */
     val dayGoalHints: List<DayGoalHint> = emptyList(),
+    /** The buttons of the due cards on "Heute" per occurrence (7.38 UX8). */
+    val cardAnswers: Map<Long, CardAnswers> = emptyMap(),
     /** Interface for Claude (Anf. 7.26 AG11): null = not in this build. */
     val claudeAccess: Boolean? = null,
     /** Cloud backup (A-14): null = not shown. */
@@ -202,6 +206,12 @@ interface AppActions {
     fun answerDayGoal(reminderId: Long, answer: DayGoalAnswer, onDone: () -> Unit) = onDone()
     /** "Jetzt gemacht" of a day goal (7.37 TZ6). */
     fun doneNow(occurrenceId: Long, onDone: () -> Unit) = onDone()
+    /** A button or a point of a card on "Heute" (7.38 UX7, UX8), the same as in the notification. */
+    fun act(occurrenceId: Long, action: Action, onDone: () -> Unit) = onDone()
+    /** "Erledigt" of a due one that asks for a proof: the alarm screen with the proof open. */
+    fun openProof(occurrenceId: Long) {}
+    /** A point ticked by mistake is open again. */
+    fun untick(occurrenceId: Long, itemId: Long, onDone: () -> Unit) = onDone()
     fun setClaudeAccess(on: Boolean) {}
     /** The introduction was finished or skipped; it no longer comes by itself. */
     fun introDone() {}
@@ -364,6 +374,10 @@ fun AvlAppUi(
                             }
                         },
                         onReopen = { actions.reopen(it.occurrence.id) },
+                        answers = state.cardAnswers,
+                        onAct = { e, action, done -> actions.act(e.occurrence.id, action, done) },
+                        onProof = { actions.openProof(it.occurrence.id) },
+                        onUntick = { e, item, done -> actions.untick(e.occurrence.id, item, done) },
                         shares = state.shares, onAccept = actions::acceptShare, onDecline = actions::declineShare,
                         stocks = state.reminders.filter { it.active && it.archivedAt == null }.mapNotNull { r -> state.stocks[r.id]?.let { r to it } },
                         onAddItem = { r, text, done -> actions.addItem(r.id, text, done) },
@@ -386,7 +400,7 @@ fun AvlAppUi(
                     onRestore = { actions.setArchived(it.id, false) },
                     places = state.places,
                     shares = state.shares, shareWarning = shareWarning, onAccept = actions::acceptShare, onDecline = actions::declineShare,
-                    stocks = state.stocks,
+                    stocks = state.stocks, itemsDone = state.itemsDone,
                 )
             }
             route == Routes.SETTINGS -> kept.SaveableStateProvider(Routes.SETTINGS) {

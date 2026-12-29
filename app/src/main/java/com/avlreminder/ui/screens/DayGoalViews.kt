@@ -58,7 +58,7 @@ internal object DayGoalTexts {
 /** One entry per day goal: where it stands, "Jetzt gemacht" at any time, the rest in the alarm screen. */
 @Composable
 internal fun DayGoalCard(
-    e: DayGoalToday, progress: String, now: Instant,
+    e: DayGoalToday, progress: String?, now: Instant, points: @Composable () -> Unit,
     onDone: (done: () -> Unit) -> Unit,
     onMore: () -> Unit, onEdit: () -> Unit,
 ) {
@@ -69,10 +69,12 @@ internal fun DayGoalCard(
     val direct = !e.reminder.proof.needsEvidence && e.reminder.checklist.isEmpty()
     EntryCard(
         title = e.reminder.title,
-        detail = Digests.day(e.status, now) + progress,
+        detail = Digests.day(e.status, now),
+        note = progress,
         highlight = if (e.tight(now)) c.strict else null,
         onClick = onEdit,
         modifier = Modifier.testTag("dayGoal${e.reminder.id}"),
+        below = { points() },
     ) {
         Column(horizontalAlignment = Alignment.End) {
             TextButton(

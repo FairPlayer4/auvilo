@@ -278,7 +278,7 @@ class StockUiTest {
     fun `Heute zeigt den Fortschritt der ganzen Liste (C10f)`() {
         val entry = Entry(doku, Occurrence(id = 9, reminderId = 1, dueAt = now, state = OccurrenceState.DUE))
         app(state(stock(), Today(listOf(entry), emptyList(), emptyList(), emptyList())), FakeActions())
-        compose.onNodeWithText("seit 18:00 · 1 von 3 erledigt · 35 min", substring = true).assertExists()
+        compose.onNodeWithText("1 von 3 erledigt · 35 min", substring = true).assertExists()
     }
 
     @Test

@@ -513,6 +513,15 @@ um …*, Fenstertage, *von / bis*, Intervall (Standard Mo–Fr 9–17, 60 min).
 - *Nach Erledigung* zählt ab dem **ersten** erledigten Punkt (`firstProgressAt`).
 - Benachrichtigung: „✓ nächster Punkt“ nur ohne Nachweis; danach eine stille
   Benachrichtigung mit dem nächsten Punkt.
+- **Punkte auf den Karten** (`PointList`, V1.4a6, Anf. 7.13 C11): die ersten offenen Punkte
+  (`Checklists.CARD_POINTS`, 3), der Rest hinter „+2 weitere“, Erledigte durchgestrichen am Ende. Ein
+  einzelner Rest steht gleich da. Was ein Tipp auf *Heute* tut, sagt `Checklists.tap`: abhaken; mit
+  Nachweis, beim Tagesziel und bei mehreren Uhrzeiten vor der Fälligkeit (ein Punkt schließt dort den
+  Termin) öffnet er den Alarm-Bildschirm; beim Vorrat und in der Liste *Reminder* nichts. Ein weiterer
+  Tipp nimmt zurück (`untickItem`, nur was `canUntick` erlaubt: eigener Haken in diesem Termin, ohne
+  Nachweis). Der letzte Punkt schließt den Termin, zurück geht es dann mit *Zurücknehmen*.
+  KRITISCH: Angetippte Punkte bleiben an ihrem Platz (`kept`), sonst rutscht der nächste unter den
+  Finger (M149). Aus demselben Grund steht „0 von 6 erledigt“ von Anfang an da (M156).
 - Bearbeiten: Gebliebene Punkte behalten Id und Fortschritt; entfernte nehmen ihren
   Fortschritt mit, ihre Nachweise bleiben. Punkte mit fremder Id werden neu angelegt; eine
   unbekannte Reminder-Id speichert nichts (`ReminderRepository.saveReminder`, für Fake und
@@ -700,6 +709,12 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
 - **Heute:** Läuft (Sitzungen), Jetzt fällig, Überfällig (Fristen), Später heute (mit
   *Erledigen* = vorab), Tagesziel (ein Eintrag je Reminder mit Stand und Luft, 10.3), Wenn du zuhause bist, Diese Woche (Wochenziele, knappe
   hervorgehoben), Erledigt.
+  **Karten** (V1.4a6): Fällige haben die Knöpfe ihrer Benachrichtigung (`AlarmView.card`): *Ich starte
+  jetzt*, *Erledigt* (nicht mit Checkliste), die Später-Zeiten. Mit Nachweis öffnet *Erledigt* den
+  Alarm-Bildschirm gleich beim Nachweis (`AlarmActivity.intent(proof = true)`, einmal, nicht noch einmal
+  nach dem Drehen). Knöpfe und Punkte gehen über `QuickActions`, denselben Weg wie `ActionReceiver`.
+  Jede Angabe steht einmal: der Takt ohne Uhrzeit (`Format.rhythm`), *locker* und *streng* als
+  Schild, *normal* nicht, der Stand der Liste in einer eigenen Zeile.
 - **Verlauf:** Erledigungen nach Tagen mit Ergebnis und Nachweisen; „vor dem Reminder
   erledigt“ aus `resolvedAt < dueAt`.
 - **Reminder:** Gruppen *aktiv*, *Pausiert*, *Abgeschlossen* (archiviert oder ein
