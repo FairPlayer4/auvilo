@@ -1,6 +1,6 @@
 # Stand und nächste Schritte
 
-Stand: 2026-12-26. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
+Stand: 2026-12-29. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
@@ -9,8 +9,8 @@ anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht 
   Migration. Alle 14 Reminder-Alarme und beide Übersichten im System gestellt, Berechtigungen und
   Akku-Ausnahme weiter erteilt, Start ohne Fehler, ein Alarm danach pünktlich (`late=0s`). Die Uhr
   bleibt auf V1.4a4, für sie hat sich nichts geändert. Vorher geprüft: CI grün, Mutations-Suite
-  138/138, alle 23 Abläufe im Emulator grün, Gegenproben rot wie gewollt. Am S24 noch offen: K66,
-  dort vor allem *Bearbeiten* nach dem Sprechen.
+  138/138, alle 23 Abläufe im Emulator grün, Gegenproben rot wie gewollt. Am S24
+  bestätigt: *Bearbeiten* nach dem Sprechen (K66, Kevin, 2026-12-29), der Rest von K66 nur im Emulator.
 - **V1.4a4, Stand `338a8f0`** (`versionCode` 40), auf Handy (USB) und Uhr (WLAN) installiert am
   2026-12-25 über V1.4a3: Tagesziel (Anf. 7.37, design.md 10.3). Migration auf Schema 17, Sicherung
   `avlreminder-v16-20261225-185148.db`; alle alten Zeilen unverändert (mit der Sicherung verglichen),
@@ -145,7 +145,7 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
    K45, K46, K57, K59, K60. Was die Abläufe dabei auslassen, steht in geraetetest.md F.
    - **S24 im Alltag:** Ankunft K15, K24–K26 (vorher *Zuhause* in *Orte* mit WLAN neu festlegen; im
      `diag.log` keine Ankunft direkt nach „app start“, erste Prüfung pünktlich, `late=`),
-     echte Kamera K42, Sprache K43, Tagesziel K62 und K63, kurze Wege K66.
+     echte Kamera K42, Sprache K43, Tagesziel K62 und K63.
    - **S24, kurz von Hand:** K31–K33, K35, K36, K38 (nur das Antippen), K39 (nur, falls die
      Erlaubnis einmal fehlt), K40.
    - **Uhr:** K28 (zeigt sie den Chronometer?), K44, K47, K48, K58 (Knöpfe auf der Uhr).
