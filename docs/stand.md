@@ -3,14 +3,15 @@
 Stand: 2026-12-29. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
-## Gebaut, noch nicht installiert
-- **V1.4a6** (`versionCode` 42): UX-Etappe Teil 2, *Heute* (anforderungen.md 7.38 UX7–UX9, design.md 8
-  und 11.1). Keine Migration (Schema 17 wie V1.4a5), die Uhr bleibt auf V1.4a4. Am S24 prüfen: K67.
-  Geprüft am 2026-12-29: Mutations-Suite 149/149, im Emulator alle 24 Abläufe grün (K62 erst in der
-  Wiederholung, vorher verdeckten Systemhinweise des Emulators die Benachrichtigung), K67 mit absichtlich
-  kaputter App rot.
-
 ## Auf dem Gerät (S24)
+- **V1.4a6, Stand `6d38894`** (`versionCode` 42), nur auf dem Handy installiert am 2026-12-29 über
+  V1.4a5 (USB): UX-Etappe Teil 2, *Heute* (anforderungen.md 7.38 UX7–UX9, design.md 8 und 11.1).
+  Keine Migration (Schema 17). Alle 20 Alarme vorher und nachher gleich, Berechtigungen und
+  Akku-Ausnahme weiter erteilt, Start ohne Fehler. Die Uhr bleibt auf V1.4a4, für sie hat sich
+  nichts geändert. Vorher geprüft: CI grün, Mutations-Suite 149/149, im Emulator alle 24 Abläufe grün
+  (K62 erst in der Wiederholung, vorher verdeckten Systemhinweise des Emulators die Benachrichtigung),
+  K67 mit absichtlich kaputter App rot. **Offen am S24:** ein pünktlicher Alarm nach dem Update
+  (Kevin meldet sich) und K67.
 - **V1.4a5, Stand `2a8db56`** (`versionCode` 41), nur auf dem Handy installiert am 2026-12-26 über
   V1.4a4 (USB): UX-Etappe Teil 1, kurze Wege (anforderungen.md 7.38, 10.1; design.md 11.1). Keine
   Migration. Alle 14 Reminder-Alarme und beide Übersichten im System gestellt, Berechtigungen und
@@ -146,7 +147,7 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
    **UX-Etappe** in vier Teilen (anforderungen.md 7.38, Plan in 10.2). Grundlage vom 2026-12-26:
    Kevins Punkte, seine Nutzung in Anzahlen und ein Durchgang durch die Oberfläche im Emulator.
    Teil 1 ist installiert (V1.4a5, oben), mit *Verwerfen* und den neuen Wörtern zu „Pause“. Von Kevin zu
-   bestätigen: die Vorschläge in 7.38 zu Teil 3 und 4. Teil 2 ist gebaut (V1.4a6, oben). Die Abläufe
+   bestätigen: die Vorschläge in 7.38 zu Teil 3 und 4. Teil 2 ist installiert (V1.4a6, oben). Die Abläufe
    (V1.4b) sind nur noch Kandidat.
 1. **Gerätetests, die noch offen sind** (Tests: [geraetetest.md](geraetetest.md)). Mit der
    Test-App bestanden und deshalb nicht mehr hier (2026-12-25): K23, K27, K29, K30, K34, K37, K41,

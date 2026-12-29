@@ -1667,7 +1667,8 @@ sie direkt sehr helfen.
 2. **UX-Etappe** (7.38), vor allen neuen Funktionen. Nutzung ausgezählt und App durchgesehen am
    2026-12-26. Vier Teile, jeder für sich installierbar:
    - **Teil 1, kurze Wege:** gebaut als **V1.4a5**, auf dem Handy installiert am 2026-12-26
-   - **Teil 2, *Heute*:** Punkte auf der Karte (7.13 C11), direkt erledigen; gebaut als **V1.4a6**, noch nicht installiert
+   - **Teil 2, *Heute*:** Punkte auf der Karte (7.13 C11), direkt erledigen; gebaut als **V1.4a6**, auf dem Handy
+     installiert am 2026-12-29
    - **Teil 3, Alarme:** ein Vollbild zur Zeit mit *+1 wartet* (7.3)
    - **Teil 4, Tagesziel:** Vorschlag für die Uhrzeiten (7.37 TZ13)
 3. **Kandidaten danach**, je nur, wenn sie direkt sehr helfen; Reihenfolge offen:
