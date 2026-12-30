@@ -2,12 +2,16 @@ package com.avlreminder.core.rules
 
 import com.avlreminder.core.ZONE
 import com.avlreminder.core.at
+import com.avlreminder.core.model.Strictness.CLEAR
 import com.avlreminder.core.model.Strictness.NORMAL
 import com.avlreminder.core.model.Strictness.RELAXED
 import com.avlreminder.core.model.Strictness.STRICT
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.time.Duration
 import java.time.LocalTime
 
 class EscalationTest {
@@ -16,7 +20,7 @@ class EscalationTest {
 
     @Test
     fun `do not disturb makes everything silent`() {
-        for (strictness in listOf(RELAXED, NORMAL, STRICT)) {
+        for (strictness in listOf(RELAXED, CLEAR, NORMAL, STRICT)) {
             assertEquals(AlarmLevel.SILENT, Escalation.level(strictness, t(12), s, doNotDisturb = true))
             assertEquals(AlarmLevel.SILENT, Escalation.level(strictness, t(19), s, doNotDisturb = true))
         }
@@ -38,6 +42,30 @@ class EscalationTest {
     @Test
     fun `relaxed shows a banner with vibration`() {
         assertEquals(AlarmLevel.BANNER, Escalation.level(RELAXED, t(12), s))
+    }
+
+    @Test
+    fun `clear gives its signal when it is due, a banner otherwise, never full screen`() {
+        assertEquals(AlarmLevel.CLEAR, Escalation.level(CLEAR, t(12), s))
+        assertEquals(AlarmLevel.CLEAR, Escalation.level(CLEAR, t(19), s))
+        assertEquals(AlarmLevel.BANNER, Escalation.level(CLEAR, t(19), s, clearDue = false))
+        assertEquals(AlarmLevel.CLEAR, Escalation.level(CLEAR, t(12), s, doNotDisturb = true, ignoreDnd = true))
+    }
+
+    @Test
+    fun `the clear signal is due at the time agreed on and every hour after the last one`() {
+        val early = Duration.ofMinutes(1)
+        fun due(last: java.time.Instant?, now: java.time.Instant, agreed: java.time.Instant = at(26, 18)) = Escalation.clearDue(last, agreed, now, early)
+        assertTrue(due(null, at(26, 18)))
+        assertFalse(due(at(26, 18), at(26, 18, 10)))
+        assertFalse(due(at(26, 18), at(26, 18, 58)))
+        // An alarm may come a little early: at the hour's mark all the same.
+        assertTrue(due(at(26, 18), at(26, 18, 59)))
+        assertFalse(due(at(26, 19), at(26, 19, 50)))
+        // Snoozed: the signal before the new time does not count, one a little early does.
+        assertTrue(due(at(26, 18), at(26, 18, 10), agreed = at(26, 18, 10)))
+        assertTrue(due(at(26, 18), at(26, 18, 1), agreed = at(26, 18, 1)))
+        assertFalse(due(at(26, 17, 59).plusSeconds(30), at(26, 18, 10)))
     }
 
     @Test

@@ -238,7 +238,7 @@ class EverydayEngineTest {
         snoozedThreeTimes(id)
         val hint = engine.snoozeHints().single()
         assertEquals(LocalTime.of(19, 15), hint.time)
-        assertEquals(Strictness.RELAXED, hint.relax)
+        assertEquals(Strictness.CLEAR, hint.relax)
 
         engine.answerSnoozeHint(id, SnoozeHintChoice.TIME)
         assertEquals(Schedule.Daily(LocalTime.of(19, 15)), repo.reminder(id)!!.schedule)
@@ -251,7 +251,7 @@ class EverydayEngineTest {
         val id = create(Schedule.Daily(LocalTime.of(18, 0)))
         snoozedThreeTimes(id)
         engine.answerSnoozeHint(id, SnoozeHintChoice.RELAX)
-        assertEquals(Strictness.RELAXED, repo.reminder(id)!!.strictness)
+        assertEquals(Strictness.CLEAR, repo.reminder(id)!!.strictness)
         assertTrue(engine.snoozeHints().isEmpty())
 
         val other = create(Schedule.Daily(LocalTime.of(18, 0)))

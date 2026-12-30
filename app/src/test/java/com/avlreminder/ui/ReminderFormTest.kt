@@ -36,7 +36,7 @@ class ReminderFormTest {
         val form = ReminderForm.new(now, zone)
         assertEquals(LocalDate.of(2026, 10, 24), form.date)
         assertEquals(LocalTime.of(19, 0), form.time)
-        assertEquals(Strictness.NORMAL, form.strictness)
+        assertEquals(Strictness.CLEAR, form.strictness)
     }
 
     /** The same start values as the interface for Claude and the widget (Review-Lauf 5, E21). */

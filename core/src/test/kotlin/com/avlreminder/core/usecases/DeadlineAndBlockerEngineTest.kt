@@ -94,7 +94,7 @@ class DeadlineAndBlockerEngineTest {
         assertEquals(at(30, 10, 30), o.currentAt)
         clock.now = at(30, 10, 30)
         val ring = engine.onAlarm(o.id)!!
-        assertEquals(AlarmLevel.FULLSCREEN, ring.level)
+        assertEquals(AlarmLevel.CLEAR, ring.level)
         assertNull(ring.tomorrow)
         // Snoozing past the deadline is not possible, postponing neither.
         assertTrue(engine.act(o.id, Action.Postpone(at(30, 13))) is TransitionResult.Rejected)
@@ -110,7 +110,7 @@ class DeadlineAndBlockerEngineTest {
         // Overdue rings stricter and goes on window by window until done or discarded.
         clock.now = at(2, 9, month = 11)
         val late = engine.onAlarm(overdue.id)!!
-        assertEquals(AlarmLevel.FULLSCREEN, late.level)
+        assertEquals(AlarmLevel.CLEAR, late.level)
         assertEquals(at(3, 9, month = 11), late.tomorrow)
         assertTrue(engine.act(overdue.id, Action.Postpone(at(3, 9, month = 11))) is TransitionResult.Ok)
         clock.now = at(3, 17, month = 11)

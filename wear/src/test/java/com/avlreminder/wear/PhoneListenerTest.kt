@@ -3,10 +3,14 @@ package com.avlreminder.wear
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
+import android.os.VibrationAttributes
+import android.os.VibratorManager
+import android.provider.Settings
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avlreminder.core.usecases.Watch
 import com.avlreminder.core.usecases.WatchCheck
 import com.avlreminder.core.usecases.WatchCodec
+import com.avlreminder.core.usecases.WatchSignal
 import com.avlreminder.wear.Fixtures.app
 import com.avlreminder.wear.Fixtures.running
 import com.google.android.gms.wearable.CapabilityInfo
@@ -114,6 +118,44 @@ class PhoneListenerTest {
         service.onMessageReceived(message(Watch.PATH_CHECK_END, WatchCodec.encodeId(7)))
         assertNull(shadowOf(notifications).getNotification(WearNotifications.checkId(7)))
         assertNotNull(shadowOf(notifications).getNotification(WearNotifications.checkId(8)))
+    }
+
+    private val vibrator = app.getSystemService(VibratorManager::class.java).defaultVibrator
+    private fun signal(id: Long, evenInDnd: Boolean = false) =
+        service.onMessageReceived(message(Watch.PATH_SIGNAL, WatchCodec.encode(WatchSignal(id, listOf(0, 600, 300, 600), evenInDnd))))
+
+    // Anf. 7.39 UV1
+    @Test
+    fun `ein klingelnder Reminder vibriert mit dem Muster vom Handy, bis er beendet ist`() {
+        signal(7)
+        assertEquals(listOf(0L, 600, 300, 600), shadowOf(vibrator).pattern.toList())
+        assertEquals(-1, shadowOf(vibrator).repeat)
+        assertEquals(VibrationAttributes.USAGE_ALARM, (shadowOf(vibrator).vibrationAttributesFromLastVibration as VibrationAttributes).usage)
+        // Title and buttons are on the mirrored copy; a notification of our own would be the second.
+        assertTrue(shadowOf(notifications).allNotifications.isEmpty())
+
+        service.onMessageReceived(message(Watch.PATH_CHECK_END, WatchCodec.encodeId(8)))
+        assertTrue(shadowOf(vibrator).isVibrating)
+        service.onMessageReceived(message(Watch.PATH_CHECK_END, WatchCodec.encodeId(7)))
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test
+    fun `Nicht stoeren und Kinomodus der Uhr halten sie still, ausser der Reminder darf`() {
+        fun vibrates(evenInDnd: Boolean): Boolean {
+            vibrator.cancel()
+            signal(7, evenInDnd)
+            return shadowOf(vibrator).isVibrating
+        }
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        assertFalse(vibrates(evenInDnd = false))
+        assertTrue(vibrates(evenInDnd = true))
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        assertTrue(vibrates(evenInDnd = false))
+        Settings.Global.putInt(app.contentResolver, WearSignal.THEATRE_MODE, 1)
+        assertFalse(vibrates(evenInDnd = false))
+        Settings.Global.putInt(app.contentResolver, WearSignal.THEATRE_MODE, 0)
+        assertTrue(vibrates(evenInDnd = false))
     }
 
     @Test

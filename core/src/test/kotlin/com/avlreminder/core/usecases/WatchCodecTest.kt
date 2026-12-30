@@ -89,4 +89,13 @@ class WatchCodecTest {
         DataOutputStream(out).use { it.writeByte(WatchCodec.VERSION); it.block() }
         return out.toByteArray()
     }
+
+    @Test
+    fun `Signal hin und zurueck, eines ohne Ende oder ohne Vibration wird nicht gelesen`() {
+        val signal = WatchSignal(7, listOf(0, 600, 300, 600), evenInDnd = true)
+        assertEquals(signal, WatchCodec.decodeSignal(WatchCodec.encode(signal)))
+        listOf<List<Long>>(emptyList(), listOf(0), listOf(0, -5), listOf(0, 60_001), List(100) { 1_000 }).forEach { pattern ->
+            assertNull(WatchCodec.decodeSignal(WatchCodec.encode(signal.copy(pattern = pattern))), pattern.toString())
+        }
+    }
 }

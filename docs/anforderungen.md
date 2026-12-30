@@ -555,6 +555,7 @@ Guter Hebel für neue Anforderungen; zuerst so viel wie möglich über
   "normal" und "streng" kamen anfangs nicht an (beobachtet 2026-10-26): Der
   Vollbild-Alarm ist eine laufende Vordergrund-Benachrichtigung, und solche spiegelt
   Android nicht auf die Uhr. ✅ Gelöst mit G1b (V1.1).
+- G1c **Signal über die Watch-App** **[V1.4a7]**: 7.39 UV1–UV4.
 - G1b **Vollbild-Alarme auch auf der Uhr** **[V1.1]**: Zusätzlich zum Vollbild-Alarm
   eine normale, spiegelbare Benachrichtigung mit *Erledigt* / *+10 min*, die mit dem
   Alarm verschwindet; die Uhr vibriert bei jeder Eskalationsrunde. Auf dem Handy
@@ -1380,7 +1381,7 @@ späten Erledigung nicht nach, und ein Termin ist verpasst, sobald der nächste 
     Zeiten verteilt („8:00 · 11:30 · 15:00 · 18:30 · 22:00“). Gemachte sind abgehakt.
   - TZ13b **Schieben:** Antippen ändert eine Uhrzeit, die späteren rücken mit Mindestabstand nach.
     Passt danach ein Mal nicht mehr, steht es vorher da (wie TZ5).
-  - TZ13c **Später los** und **Nicht zuhause von … bis …** gelten nur für heute und verteilen den
+  - TZ13c **Später los** (ersetzt durch „Ich bin wach“, 7.39 AZ5) und **Nicht zuhause von … bis …** gelten nur für heute und verteilen den
     Rest neu. Während man weg ist, kommt kein Hinweis.
   - TZ13d Jeden Morgen ein neuer Vorschlag aus den Einstellungen. Bestätigen muss man ihn nicht.
   - TZ13e Zur vorgeschlagenen Uhrzeit kommt der stille Hinweis (bisher ab *frühestens*). Der Alarm
@@ -1422,7 +1423,7 @@ in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* n
   Benachrichtigung, bei Sitzungen auch *Ich starte jetzt*. Mit Nachweis öffnet *Erledigt* den Nachweis.
   Mit Checkliste gibt es dort kein *Erledigt*: Der letzte Punkt schließt, *Alles erledigt* steht im Alarm.
 - UX9 *[Kevin]* **Ruhigere Karten:** keine doppelten Angaben („11:00 … einmalig Mo 28.12. 11:00“),
-  die Strenge nur, wenn sie von *normal* abweicht. Der gewonnene Platz gehört Titel und Punkten;
+  die Strenge nur, wenn sie vom Standard abweicht (*normal*, seit V1.4a7 *deutlich*, 7.39 DS5). Der gewonnene Platz gehört Titel und Punkten;
   heute schneidet die Karte den Listenstand bei langem Takt sogar ab.
 
 **Teil 3: Alarme**
@@ -1432,6 +1433,48 @@ in Größe und Darstellung seines S24. *[Kevin]* ist gewünscht, *[Vorschlag]* n
 
 **Teil 4: Tagesziel**
 - UX11 *[Kevin]* Vorschlag für die Uhrzeiten des Tages (7.37 TZ13).
+
+### 7.39 Stufe „deutlich“, Signal der Uhr, aktive Zeit (2026-12-30) [Stufe und Uhr in V1.4a7]
+Kevin: *locker* ist so schwach, dass man es manchmal nicht merkt; *normal* ist sehr intensiv und im
+Alltag oft unpraktisch, wenn es nicht abends ist. Dazu wechselt die Aufstehzeit gerade stark, und ein
+Reminder über *locker* wird leicht unabsichtlich zum Wecker.
+
+**Stufe *deutlich*** **[V1.4a7]** (design.md 4)
+- DS1 *[Kevin]* Vierte Stufe zwischen *locker* und *normal*. „Eine Stufe strenger“ (knappes
+  Wochenziel, letzter Tag einer Frist) und „lieber lockerer?“ gehen seitdem in vier Schritten: aus
+  *locker* wird *deutlich*, nicht mehr *normal*.
+- DS2 *[Kevin]* **Ein klares Signal, dann Ruhe:** zur Uhrzeit **5 Sekunden** Vibration mit dem Muster von
+  *normal*, dazu das Banner, kein Vollbild, kein Ton. Alle 10 min danach kurz wie *locker*; ohne
+  Reaktion kommt das volle Signal **nach einer Stunde** und dann stündlich wieder. Die 5 Sekunden
+  probiert Kevin aus.
+- DS3 Nach *+10 min* oder *Verschieben* gibt es zur neuen Zeit wieder das volle Signal, die Stunde
+  zählt neu. Hat „Nicht stören“ oder der Notaus ein Signal verschluckt, holt es die nächste hörbare
+  Runde nach.
+- DS4 *[Kevin]* Sonst wie *locker* (Quittieren, Verschieben unbegrenzt). ***deutlich* ist der
+  Standard** für neue Reminder, auch für *Meeting*, Sprach-Reminder und angenommene geteilte. Bestehende
+  behalten ihre Stufe; der Probealarm bleibt *normal*.
+- DS5 Auf den Karten steht die Strenge nur, wenn sie von *deutlich* abweicht (vorher von *normal*, 7.38 UX9).
+
+**Signal der Uhr** **[V1.4a7]** (design.md 17)
+- UV1 *[Kevin]* **Die Uhr vibriert über die Watch-App**, wenn sie in der Nähe ist, bei jedem hörbaren
+  Klingeln: *locker* zweimal lang (kräftiger als bisher), *deutlich* 5 s, *normal* und *streng* 10 s je Runde.
+  Eine Reaktion beendet es.
+- UV2 Titel und Knöpfe (*Erledigt*, *+10 min*) bleiben auf der gespiegelten Benachrichtigung. Ohne
+  Watch-App oder ohne Verbindung kommt sie wie bisher und ist der Rückfall.
+- UV3 „Nicht stören“ und Kinomodus der Uhr gelten, außer bei „Auch bei Nicht stören“.
+- UV4 Das Muster schickt das Handy mit: Wer die Dauer ändert, muss die Uhr nicht aktualisieren.
+
+**Aktive Zeit: „Ich bin wach“** *[Kevin, Eckpunkte bestätigt]* **[nächste Etappe]**
+- AZ1 Knopf oben auf *Heute* und in der stillen Morgen-Übersicht, zurücknehmbar bei einem Fehltipp.
+- AZ2 Vorher erscheinen wartende Reminder nur still (wie bei „Nicht stören“). Danach kommt **ein**
+  gemeinsames Signal („3 Reminder warten“) statt aller auf einmal.
+- AZ3 Gilt frühestens ab 5:00, **spätestens um 12:00** automatisch.
+- AZ4 Pro Reminder ein Schalter „Erst, wenn ich wach bin“: bei wiederkehrenden an, bei einmaligen und
+  Fristen aus.
+- AZ5 Das **Tagesziel beginnt mit dem Wachsein, das Tagesende bleibt fest**. Das ersetzt *Später los*
+  aus 7.37 TZ13c.
+- AZ6 Bei *deutlich* zählt die Stunde (DS2) ab dem Wachsein.
+- AZ7 **Später:** Reminder „x min nach dem Aufstehen“ (Kevin: „Ja später, aber nimm es als Aufgabe mit“).
 
 ## 8. Zielplattform und Technik
 
@@ -1503,6 +1546,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 
 | Datum | Entscheidung |
 |---|---|
+| 2026-12-30 | **Stufe *deutlich*, Signal über die Watch-App, aktive Zeit** (Kevin: „"deutlich" kann der Default werden. Mach mal 5 Sekunden bei "deutlich" ich muss das ein wenig ausprobieren“, „Bei der Uhr am besten einfach über die App vibrieren wenn möglich“): 7.39. Zuerst Stufe und Uhr (V1.4a7), danach „Ich bin wach“ (spätestens 12:00, Tagesende fest), später Reminder „x min nach dem Aufstehen“. Bei der Umsetzung festgelegt: „eine Stufe strenger“ macht aus *locker* jetzt *deutlich*; die Uhr vibriert nur, Titel und Knöpfe bleiben auf der gespiegelten Benachrichtigung |
 | 2026-12-29 | **UX-Etappe Teil 2 bestätigt** (Kevin: „Ja, Teil 2 bauen“): 7.38 UX7–UX9 und 7.13 C11 wie vorgeschlagen, umgesetzt in V1.4a6. Bei der Umsetzung festgelegt: in der Liste *Reminder* Punkte nur zum Ansehen; bei mehreren Uhrzeiten am Tag hakt ein Tipp erst ab der Fälligkeit direkt ab; mit Checkliste kein *Erledigt* an der Karte; bei Sitzungen dazu *Ich starte jetzt* |
 | 2026-12-26 | **UX-Etappe Teil 1 bestätigt, dazu *Verwerfen* und die Wörter zu „Pause“** (Kevin: „Teil 1 bauen, "Verwerfen" statt "Auslassen" ist ok und die neuen Begriffe zu "Pause" passen.“): 7.38 UX1–UX6, 7.4, [glossar.md](glossar.md). Umgesetzt in V1.4a5. Bei der Umsetzung festgelegt: Statistik sonst als Link unter *Mehr* statt eines Schalters (7.7 P1c) |
 | 2026-12-26 | **UX-Etappe, Kevins Punkte** (Kevin: „Generell muss UX etwas verbessert werden. Es ist alles hochfunktional aber macht nicht viel Spaß beim Bedienen.“): neuer Reminder steht auf *Einmalig* statt *Täglich*, Einstellungen klappbar (7.38), Checklisten-Punkte schon auf *Heute* (7.13 C11), Sprach-Reminder auch in der App (7.35 SR9), Vorschlag für die Uhrzeiten beim Tagesziel (7.37 TZ13), Statistik und Serie nur bei passenden Remindern (7.7 P1c) |
@@ -1652,6 +1696,7 @@ Neueste zuerst. Kap. 7 enthält immer den gültigen Stand; diese Tabelle ist die
 | V1.4a4 | – | Tagesziel (7.37): mindestens X Mal am Tag mit Mindestabstand und Ruhephasen, Alarm erst, wenn es knapp wird, Schieben mit Angabe der Kosten, *Heute nicht mehr*, *Jetzt gemacht*, Karte „Passt das Ziel noch?“ (design.md 10.3); Schema 17 |
 | V1.4a5 | – | UX-Etappe Teil 1, kurze Wege (7.38 UX1–UX6): *Einmalig* als Standard, Rückfrage vor dem Verlassen des geänderten Formulars, *Mehr* im Formular, Einstellungen in Gruppen, feste Kopfzeile, Sprechen in der App mit *Bearbeiten* (7.35 SR9), Statistik nur bei passenden (7.7 P1c), Einkauf raus (7.23); *Verwerfen* bei nur einem Termin (7.4), Wörter statt „Pause“ (glossar.md). Keine Migration |
 | V1.4a6 | – | UX-Etappe Teil 2, *Heute* (7.38 UX7–UX9): Checklisten-Punkte auf den Karten, dort abhaken und zurücknehmen (7.13 C11), *Erledigt*, *+10 min* und *Ich starte jetzt* an fälligen Karten, ruhigere Karten. Keine Migration |
+| V1.4a7 | – | Stufe *deutlich* als Standard (7.39 DS1–DS5), Signal der Uhr über die Watch-App je Stufe (UV1–UV4). Keine Migration; Handy und Uhr |
 
 Details zum Verhalten: [design.md](design.md), Gerätetests: [geraetetest.md](geraetetest.md).
 
@@ -1670,15 +1715,19 @@ sie direkt sehr helfen.
    - **Teil 2, *Heute*:** Punkte auf der Karte (7.13 C11), direkt erledigen; gebaut als **V1.4a6**, auf dem Handy
      installiert am 2026-12-29
    - **Teil 3, Alarme:** ein Vollbild zur Zeit mit *+1 wartet* (7.3)
-   - **Teil 4, Tagesziel:** Vorschlag für die Uhrzeiten (7.37 TZ13)
-3. **Kandidaten danach**, je nur, wenn sie direkt sehr helfen; Reihenfolge offen:
+   - **Teil 4, Tagesziel:** Vorschlag für die Uhrzeiten (7.37 TZ13), nach der aktiven Zeit
+3. **Deutlicher erinnern** (7.39, Kevin, 2026-12-30), vor Teil 3 und 4 der UX-Etappe:
+   - Stufe *deutlich* und Signal der Uhr: gebaut als **V1.4a7**, für Handy und Uhr
+   - **Aktive Zeit** „Ich bin wach“ (AZ1–AZ6): nächste Etappe
+   - später: Reminder „x min nach dem Aufstehen“ (AZ7)
+4. **Kandidaten danach**, je nur, wenn sie direkt sehr helfen; Reihenfolge offen:
    - Abläufe für Training (7.12, V1.4b; Skizze am Ende von design.md), dazu *Rest später* (7.4)
    - Schnellerinnerung, Rest: sofort anlegen mit *Rückgängig*, Zeitknöpfe (7.35 SR1, SR4, SR5)
    - Aufsteh-Wecker (7.22) als einfache Fassung mit Schritten
    - Uhr: Checklisten-Punkte (G7), Audio-Nachweis (G8b)
    - Teilen ausbauen (7.18, Backend B4), ältere Cloud-Fassung holen (R-4)
-4. **GPS für die Ortsprüfung** (7.30), wenn WLAN im Alltag nicht reicht.
-5. **V2** (Kap. 4), vorher Testsession; danach erst der **Play-Store-Release** mit Backend und
+5. **GPS für die Ortsprüfung** (7.30), wenn WLAN im Alltag nicht reicht.
+6. **V2** (Kap. 4), vorher Testsession; danach erst der **Play-Store-Release** mit Backend und
    EU-Datenschutz (7.28 PS5), zusammen mit der Rückmeldung (7.36) und PS6.
 
 ## 11. Offene Fragen

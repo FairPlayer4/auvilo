@@ -17,6 +17,7 @@ import android.os.VibratorManager
 import android.util.Log
 import com.avlreminder.system.Diag
 import com.avlreminder.core.rules.Escalation
+import com.avlreminder.core.rules.Signals
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -34,9 +35,6 @@ class AlarmService : Service() {
         private const val EXTRA_ID = "id"
         private const val EXTRA_INFO = "info"
         private const val EXTRA_LOUD = "loud"
-
-        /** Long, unusual pattern (ms): off/on pairs, easy to tell apart from normal notifications. */
-        private val VIBRATION_PATTERN = longArrayOf(0, 800, 200, 800, 200, 100, 100, 100, 100, 100, 1200)
 
         private val _ringing = MutableStateFlow<Long?>(null)
         /** Occurrence that is ringing right now, or null. */
@@ -139,7 +137,7 @@ class AlarmService : Service() {
 
     private fun vibrate() {
         getSystemService(VibratorManager::class.java).defaultVibrator.vibrate(
-            VibrationEffect.createWaveform(VIBRATION_PATTERN, 0),
+            VibrationEffect.createWaveform(Signals.ALARM.toLongArray(), 0),
             VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
         )
     }

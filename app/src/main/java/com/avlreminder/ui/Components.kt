@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Strictness
+import com.avlreminder.core.rules.Presets
 import com.avlreminder.ui.theme.Avl
 import kotlinx.coroutines.delay
 
@@ -47,14 +48,14 @@ private fun Badge(text: String, background: Color, color: Color, border: Color? 
     )
 }
 
-/** Only what is out of the ordinary: "normal" is not worth a word (7.38 UX9). */
+/** Only what is out of the ordinary: "deutlich", what a new reminder starts with, is not worth a word (7.38 UX9). */
 @Composable
 fun StrictnessTag(strictness: Strictness) {
     val c = Avl.colors
     when (strictness) {
         Strictness.STRICT -> Badge(Format.strictness(strictness), Color.Transparent, c.strict, c.strict)
-        Strictness.NORMAL -> {}
-        Strictness.RELAXED -> Badge(Format.strictness(strictness), Color.Transparent, c.muted, c.line)
+        Presets.DEFAULT_STRICTNESS -> {}
+        else -> Badge(Format.strictness(strictness), Color.Transparent, c.muted, c.line)
     }
 }
 

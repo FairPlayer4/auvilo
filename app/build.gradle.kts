@@ -49,8 +49,8 @@ android {
         applicationId = "com.avlreminder"
         minSdk = 34
         targetSdk = 37
-        versionCode = 42
-        versionName = "1.4a6"
+        versionCode = 43
+        versionName = "1.4a7"
         buildConfigField("String", "CLOUD_SERVER_URL", "\"$cloudServerUrl\"")
         buildConfigField("String", "CLOUD_WEB_CLIENT_ID", "\"$cloudWebClientId\"")
         // Instrumented tests only for what needs the real platform: X-Wing (TinkXwingGeraetTest),

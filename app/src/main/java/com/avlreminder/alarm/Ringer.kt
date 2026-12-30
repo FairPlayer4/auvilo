@@ -16,6 +16,11 @@ object Ringer {
         when (ring.level) {
             AlarmLevel.SILENT -> Notifications.show(context, info, quiet = true)
             AlarmLevel.BANNER -> Notifications.show(context, info, quiet = false)
+            AlarmLevel.CLEAR -> {
+                // First, so the notification's own short vibration does not replace it (as in AlarmService).
+                ClearSignal.give(context, info.occurrenceId)
+                Notifications.show(context, info, quiet = false)
+            }
             AlarmLevel.FULLSCREEN -> AlarmService.start(context, info, loud = false)
             AlarmLevel.FULLSCREEN_LOUD -> AlarmService.start(context, info, loud = true)
         }
@@ -24,6 +29,7 @@ object Ringer {
     /** The user reacted: stop ringing and remove the notification. */
     fun dismiss(context: Context, occurrenceId: Long) {
         Diag.log("dismiss occ=$occurrenceId")
+        ClearSignal.stop(context, occurrenceId)
         AlarmService.stop(context, occurrenceId)
         Notifications.cancel(context, occurrenceId)
     }

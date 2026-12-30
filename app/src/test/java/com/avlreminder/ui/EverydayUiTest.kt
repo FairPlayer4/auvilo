@@ -116,7 +116,7 @@ class EverydayUiTest {
         val form = ReminderForm.new(now, zone).copy(kind = ScheduleKind.DAILY, time = LocalTime.of(8, 0), moreTimes = listOf(LocalTime.of(13, 0), LocalTime.of(20, 0)))
         val template = form.toTemplate("Tabletten", now)
         assertEquals("780,1200", template.moreTimes)
-        assertEquals("täglich 08:00, 13:00, 20:00 · normal", templateSummary(template))
+        assertEquals("täglich 08:00, 13:00, 20:00 · deutlich", templateSummary(template))
         assertEquals(form.moreTimes, ReminderForm.new(now, zone).withTemplate(template).moreTimes)
         assertNull(form.copy(kind = ScheduleKind.ONCE).toTemplate("x", now).moreTimes)
     }

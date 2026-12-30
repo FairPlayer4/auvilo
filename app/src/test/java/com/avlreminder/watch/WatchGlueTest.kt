@@ -19,6 +19,8 @@ import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Resolution
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.SessionSpec
+import com.avlreminder.core.model.Strictness
+import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.SessionAnswer
 import com.avlreminder.core.usecases.Watch
 import com.avlreminder.core.usecases.WatchAction
@@ -284,6 +286,26 @@ class WatchGlueTest {
         // A reminder without session still reaches the watch over the bridge.
         Notifications.show(context, AlarmInfo(42, "Katzenbrunnen", null, quickDone = true), quiet = false)
         assertFalse(isLocalOnly(shadowOf(notifications).getNotification(Notifications.id(42))))
+    }
+
+    // Anf. 7.39 UV1: die Uhr-App vibriert, die Kopie mit ihren Knöpfen kommt trotzdem.
+    @Test
+    fun `klingelt ein Reminder, vibriert die Uhr und die Kopie bleibt`() = runBlocking {
+        val id = repo.saveReminder(
+            Reminder(title = "Blumen", schedule = Schedule.Daily(LocalTime.of(18, 0)), createdAt = TestClock.now(), strictness = Strictness.CLEAR),
+        )
+        val o = repo.saveOccurrence(Occurrence(reminderId = id, dueAt = TestClock.now()))
+        graph.withEngine { it.onAlarm(o) }
+        graph.settle()
+        val signal = WatchCodec.decodeSignal(link.sentTo(Watch.PATH_SIGNAL).single().data)!!
+        assertEquals(o to 5_000L, signal.occurrenceId to signal.pattern.sum())
+        assertTrue(link.sentTo(Watch.PATH_CHECK).isEmpty())
+        assertFalse(isLocalOnly(shadowOf(notifications).getNotification(Notifications.id(o))))
+
+        // Done on the phone: the watch stops, once.
+        graph.withEngine { it.act(o, Action.Complete(minimumOnly = false)) }
+        graph.settle()
+        assertEquals(o, WatchCodec.decodeId(link.sentTo(Watch.PATH_CHECK_END).single().data))
     }
 
     @Test

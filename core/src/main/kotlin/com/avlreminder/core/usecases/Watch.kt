@@ -2,8 +2,11 @@ package com.avlreminder.core.usecases
 
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.AlarmLevel
+import com.avlreminder.core.rules.Escalation
 import com.avlreminder.core.rules.SessionAnswer
 import com.avlreminder.core.rules.Sessions
+import com.avlreminder.core.rules.Signals
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -58,6 +61,13 @@ data class WatchNext(val title: String, val at: Instant)
 /** A check of a running session rings (D3, D5); not [audible]: paused or "Nicht stören", the watch stays quiet too. */
 data class WatchCheck(val occurrenceId: Long, val title: String, val audible: Boolean, val final: Boolean)
 
+/**
+ * A reminder without a running session rings audibly (7.39 UV1): the watch app vibrates with
+ * [pattern] (ms, off/on in turns). The phone sends the pattern, so another length needs no new
+ * watch app. [evenInDnd]: "auch bei Nicht stören", also when only the watch is on it.
+ */
+data class WatchSignal(val occurrenceId: Long, val pattern: List<Long>, val evenInDnd: Boolean)
+
 /** A button on the watch. */
 enum class WatchAction {
     START, STILL_ON, DONE, MINIMUM, ABORT,
@@ -111,7 +121,13 @@ object Watch {
     const val PATH_ACT = "/avl/act"
     const val PATH_RESULT = "/avl/result"
     const val PATH_CHECK = "/avl/check"
+    /** The end of a check or a signal; the watch app before V1.4a7 knows it only for checks. */
     const val PATH_CHECK_END = "/avl/check-end"
+    /** Since V1.4a7; an older watch app ignores the unknown path and keeps to the mirrored copy. */
+    const val PATH_SIGNAL = "/avl/signal"
+
+    /** How long the watch vibrates for a full-screen alarm, each round; the phone goes on longer. */
+    val FULLSCREEN_SIGNAL: Duration = Duration.ofSeconds(10)
 
     /** Capabilities in `res/values/wear.xml`: how phone and watch find each other. */
     const val CAPABILITY_WATCH = "avl_watch"
@@ -152,5 +168,17 @@ object Watch {
     /** The check of a running session for the watch; null if [ring] is not one. */
     fun check(ring: Ring): WatchCheck? = ring.view.session?.let {
         WatchCheck(ring.occurrence.id, ring.reminder.title, audible = ring.level != AlarmLevel.SILENT, final = it.final)
+    }
+
+    /** The vibration for a ringing reminder; null if it is silent or a check, which has its own ([check]). */
+    fun signal(ring: Ring): WatchSignal? {
+        if (ring.view.session != null) return null
+        val pattern = when (ring.level) {
+            AlarmLevel.SILENT -> return null
+            AlarmLevel.BANNER -> Signals.TWICE
+            AlarmLevel.CLEAR -> Signals.alarmFor(Escalation.CLEAR_SIGNAL)
+            AlarmLevel.FULLSCREEN, AlarmLevel.FULLSCREEN_LOUD -> Signals.alarmFor(FULLSCREEN_SIGNAL)
+        }
+        return WatchSignal(ring.occurrence.id, pattern, ring.reminder.ignoreDnd)
     }
 }

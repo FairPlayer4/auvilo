@@ -2,6 +2,7 @@ package com.avlreminder.core.usecases
 
 import java.time.Duration
 import com.avlreminder.core.model.Character
+import com.avlreminder.core.model.Event
 import com.avlreminder.core.model.EventType
 import com.avlreminder.core.model.ItemDone
 import com.avlreminder.core.model.Occurrence
@@ -145,7 +146,8 @@ internal class AlarmViews(private val c: EngineContext) {
     }
 
     private fun stricter(s: Strictness) = when (s) {
-        Strictness.RELAXED -> Strictness.NORMAL
+        Strictness.RELAXED -> Strictness.CLEAR
+        Strictness.CLEAR -> Strictness.NORMAL
         Strictness.NORMAL, Strictness.STRICT -> Strictness.STRICT
     }
 
@@ -272,9 +274,16 @@ internal class AlarmViews(private val c: EngineContext) {
         val level = if (strictness == null || c.settings().alarmsPaused(now)) AlarmLevel.SILENT else Escalation.level(
             strictness, now.atZone(zone).toLocalTime(), c.settings().on(now.atZone(zone).toLocalDate()),
             c.device.isDoNotDisturb(), reminder.ignoreDnd,
+            // Every check of a session is a new question; a due occurrence gets the clear signal once an hour.
+            clearDue = session != null || strictness != Strictness.CLEAR ||
+                Escalation.clearDue(lastClearSignal(occurrence), occurrence.currentAt, now, ReminderEngine.EARLY_TOLERANCE),
         )
+        if (session == null && level == AlarmLevel.CLEAR) repo.addEvent(Event(occurrenceId = occurrence.id, at = now, type = EventType.CLEAR_SIGNAL))
         return Ring(view, level).also { c.pending += it }
     }
+
+    private suspend fun lastClearSignal(occurrence: Occurrence): Instant? =
+        repo.events(occurrence.id).filter { it.type == EventType.CLEAR_SIGNAL }.maxOfOrNull { it.at }
 
     companion object {
         /** Resolved occurrences looked at for the stuck streak (S8). */

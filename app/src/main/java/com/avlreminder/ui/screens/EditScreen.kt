@@ -62,6 +62,7 @@ import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.model.WhenAway
+import com.avlreminder.core.rules.Escalation
 import com.avlreminder.core.rules.Prep
 import com.avlreminder.core.rules.StockView
 import com.avlreminder.core.rules.Validation
@@ -200,7 +201,7 @@ fun EditScreen(
 
             SectionTitle("Wie streng?")
             Choice(
-                listOf(Strictness.RELAXED to "locker", Strictness.NORMAL to "normal", Strictness.STRICT to "streng"),
+                Strictness.entries.map { it to Format.strictness(it) },
                 form.strictness,
                 color = { if (it == Strictness.STRICT) c.strict else c.accentFill },
             ) { form = form.withStrictness(it) }
@@ -355,6 +356,8 @@ fun EditScreen(
 
 private fun presetText(s: Strictness) = when (s) {
     Strictness.RELAXED -> "Alarm: Banner + Vibration, alle 10 min · Verschieben unbegrenzt"
+    Strictness.CLEAR -> "Alarm: Banner + ${Escalation.CLEAR_SIGNAL.toSeconds()} s kräftige Vibration, ohne Reaktion jede Stunde wieder, " +
+        "dazwischen alle ${Escalation.REPEAT.toMinutes()} min kurz · Verschieben unbegrenzt"
     Strictness.NORMAL -> "Alarm: Vollbild + Vibration wie ein Wecker, ohne Ton · Verschieben 3×"
     Strictness.STRICT -> "Alarm: Vollbild + Vibration, ab 18 Uhr mit Alarmton · Verschieben 1× · Foto · Minimum 1×/Woche"
 }
@@ -784,7 +787,7 @@ private fun SessionSection(form: ReminderForm, onChange: (ReminderForm) -> Unit)
     }
     Text("Nachfragen", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)
     Choice(
-        listOf(Strictness.RELAXED to "locker", Strictness.NORMAL to "normal", Strictness.STRICT to "streng"),
+        Strictness.entries.map { it to Format.strictness(it) },
         form.sessionCheckStrictness,
     ) { onChange(form.copy(sessionCheckStrictness = it)) }
     Text("Ziel-Dauer", Modifier.padding(top = 12.dp), color = c.text, fontSize = 14.sp)

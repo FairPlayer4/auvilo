@@ -102,11 +102,11 @@ class ClaudeApiTest {
     }
 
     @Test
-    fun aNewReminderWithoutStrictnessTakesTheNormalPresetLikeTheForm() = runTest {
+    fun aNewReminderWithoutStrictnessTakesTheDefaultPresetLikeTheForm() = runTest {
         val saved = call("save", """{"reminder": {"title": "x", "schedule": {"type": "daily", "time": "19:00"}}}""")
         val r = repo.reminder(saved.getLong("id"))!!
-        assertEquals(Strictness.NORMAL, r.strictness)
-        assertEquals(Presets.of(Strictness.NORMAL).postponeLimit, r.postponeLimit)
+        assertEquals(Strictness.CLEAR, r.strictness)
+        assertEquals(Presets.of(Strictness.CLEAR).postponeLimit, r.postponeLimit)
     }
 
     // Das Verschiebe-Limit pro Woche oder Monat auch über die Schnittstelle (Z2b); neu pro Termin wie die Vorlagen.

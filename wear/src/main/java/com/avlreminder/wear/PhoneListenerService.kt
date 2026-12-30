@@ -8,7 +8,7 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 
 /**
- * Messages of the phone (design.md 17): the state, a check that rings and its end, the answer to a
+ * Messages of the phone (design.md 17): the state, a check or reminder that rings and its end, the answer to a
  * button. Play services start the service only for them; the watch app has no service of its own
  * and no alarm (battery).
  */
@@ -32,7 +32,11 @@ object PhoneMessages {
                 SessionTileService.update(context)
             }
             Watch.PATH_CHECK -> WatchCodec.decodeCheck(data)?.let { WearNotifications.check(context, it) }
-            Watch.PATH_CHECK_END -> WatchCodec.decodeId(data)?.let { WearNotifications.endCheck(context, it) }
+            Watch.PATH_SIGNAL -> WatchCodec.decodeSignal(data)?.let { WearSignal.give(context, it) }
+            Watch.PATH_CHECK_END -> WatchCodec.decodeId(data)?.let {
+                WearNotifications.endCheck(context, it)
+                WearSignal.stop(context, it)
+            }
             Watch.PATH_RESULT -> graph.result(data)
         }
     }

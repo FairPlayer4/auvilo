@@ -249,12 +249,15 @@ class TodayCardsUiTest {
     // --- Ruhigere Karten (UX9) ---
 
     @Test
-    fun `die Uhrzeit steht nur einmal, normal gar nicht`() {
+    fun `die Uhrzeit steht nur einmal, deutlich gar nicht`() {
         val once = daily.copy(schedule = Schedule.Once(LocalDateTime.of(2026, 12, 28, 15, 20)))
         app(state(once, later))
         compose.onNodeWithText("15:20").assertExists()
         compose.onNodeWithText("einmalig", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("normal").assertDoesNotExist()
+        compose.runOnIdle { current = state(once.copy(strictness = Strictness.CLEAR), later) }
+        compose.onNodeWithText("deutlich").assertDoesNotExist()
+        compose.runOnIdle { current = state(daily.copy(strictness = Strictness.NORMAL), later) }
+        compose.onNodeWithText("normal").assertExists()
         compose.runOnIdle { current = state(daily.copy(strictness = Strictness.STRICT), later) }
         compose.onNodeWithText("täglich").assertExists()
         compose.onNodeWithText("streng").assertExists()

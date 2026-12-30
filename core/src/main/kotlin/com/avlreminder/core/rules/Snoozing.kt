@@ -68,7 +68,8 @@ object Snoozing {
 
     fun lower(s: Strictness): Strictness? = when (s) {
         Strictness.STRICT -> Strictness.NORMAL
-        Strictness.NORMAL -> Strictness.RELAXED
+        Strictness.NORMAL -> Strictness.CLEAR
+        Strictness.CLEAR -> Strictness.RELAXED
         Strictness.RELAXED -> null
     }
 }

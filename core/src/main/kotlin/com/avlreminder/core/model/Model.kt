@@ -7,7 +7,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-enum class Strictness { RELAXED, NORMAL, STRICT }
+/** From the mildest to the strictest; "one step stricter" is the next one (7.39 DS1: [CLEAR] since V1.4a7). */
+enum class Strictness { RELAXED, CLEAR, NORMAL, STRICT }
 
 /** Why a reminder exists: to push through something unpleasant, or just to keep a record. */
 enum class Character { OVERCOME, DOCUMENT }
@@ -97,6 +98,8 @@ enum class EventType {
     ABORTED,
     /** The running session goes on with another point of the stock (7.13 C10b); detail = its title. */
     ITEM_STARTED,
+    /** The clear signal of [Strictness.CLEAR] was given audibly (7.39 DS2): the next one comes an hour later. */
+    CLEAR_SIGNAL,
 }
 
 /** When a reminder is due. */

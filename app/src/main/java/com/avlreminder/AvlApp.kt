@@ -209,6 +209,7 @@ class AppGraph(private val context: Context, watchLink: WatchLink) : ClaudeApi.A
             override fun ring(ring: Ring) {
                 Ringer.ring(context, ring)
                 Watch.check(ring)?.let { scope.launch { runCatching { watch.check(it) } } }
+                Watch.signal(ring)?.let { scope.launch { runCatching { watch.signal(it) } } }
             }
 
             override fun end(occurrenceId: Long) {

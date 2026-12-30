@@ -99,7 +99,20 @@ object WatchCodec {
         WatchCheck(readLong(), readUTF(), readBoolean(), readBoolean())
     }
 
-    /** The end of a check ([Watch.PATH_CHECK_END]) and "hello" carry only an occurrence id or nothing. */
+    fun encode(signal: WatchSignal): ByteArray = write {
+        writeLong(signal.occurrenceId)
+        writeInt(signal.pattern.size)
+        signal.pattern.forEach { writeLong(it) }
+        writeBoolean(signal.evenInDnd)
+    }
+
+    /** Null also for a pattern Android would refuse (nothing to feel) or that never ends. */
+    fun decodeSignal(bytes: ByteArray): WatchSignal? = read(bytes) {
+        val signal = WatchSignal(readLong(), List(readCount()) { readLong().also { require(it in 0..MAX_SIGNAL_MS) } }, readBoolean())
+        signal.takeIf { it.pattern.sum() in 1..MAX_SIGNAL_MS }
+    }
+
+    /** The end of a check or signal ([Watch.PATH_CHECK_END]) and "hello" carry only an occurrence id or nothing. */
     fun encodeId(occurrenceId: Long): ByteArray = write { writeLong(occurrenceId) }
 
     fun decodeId(bytes: ByteArray): Long? = read(bytes) { readLong() }
@@ -111,7 +124,7 @@ object WatchCodec {
     }
 
     /** Null for another version, a message cut short, an unknown value or bytes left over. */
-    private fun <T> read(bytes: ByteArray, block: DataInputStream.() -> T): T? = try {
+    private fun <T> read(bytes: ByteArray, block: DataInputStream.() -> T?): T? = try {
         DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             if (input.readUnsignedByte() != VERSION) return null
             input.block().takeIf { input.read() == -1 }
@@ -141,4 +154,5 @@ object WatchCodec {
 
     private const val NONE = Long.MIN_VALUE
     private const val MAX_COUNT = 1_000
+    private const val MAX_SIGNAL_MS = 60_000L
 }

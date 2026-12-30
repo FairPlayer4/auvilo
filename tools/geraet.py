@@ -286,6 +286,16 @@ class Geraet:
         x = x[:x.find("mArchive")] if "mArchive" in x else x
         return "\n".join(t for t in x.split("NotificationRecord(")[1:] if f"pkg={PAKET} " in t[:200])
 
+    def alarm_vibrationen(self) -> list[tuple[str, int]]:
+        """Beendete Vibrationen der Test-App als Alarm: Zeile und Dauer in ms, die neueste zuletzt."""
+        zeilen = [z for z in self.sh("dumpsys vibrator_manager").splitlines() if PAKET in z and "usage: ALARM" in z]
+        return [(z, int(m.group(1))) for z in zeilen if (m := re.search(r"duration: *(\d+)ms", z)) and "| start: " in z]
+
+    def neue_vibration(self, vorher: list[tuple[str, int]]) -> int | None:
+        """Dauer der neuesten, die in `vorher` fehlt; Android behält die Liste auch nach dem Leeren der App."""
+        neu = [v for v in self.alarm_vibrationen() if v not in vorher]
+        return neu[-1][1] if neu else None
+
     # -- Zeit und Display -----------------------------------------------------------------------
     def jetzt(self) -> datetime:
         return datetime.strptime(self.sh("date +%Y-%m-%dT%H:%M:%S").strip(), "%Y-%m-%dT%H:%M:%S")
@@ -927,6 +937,29 @@ def k67(g: Geraet):
     g.pruefe("der Termin wartet auf den Nachweis", g.termin(nr))
 
 
+@ablauf("K68", "deutlich: volles Signal ohne Vollbild, dazwischen kurz, nach einer Stunde wieder")
+def k68(g: Geraet):
+    g.leer()
+    vorher = g.alarm_vibrationen()
+    nr, um = g.neu("Test Deutlich", strictness="CLEAR")
+    g.sperren()
+    g.pruefe("zur Uhrzeit das volle Signal", g.klingelt(um, vollbild=False) == "CLEAR")
+    time.sleep(1)
+    g.pruefe("kein Vollbild", "AlarmActivity" not in g.vorn(), g.vorn())
+    g.pruefe("Banner ist da", "Test Deutlich" in g.meldungen())
+    dauer = g.bis(lambda: g.neue_vibration(vorher), 9, 1)
+    g.pruefe("vibriert 5 s als Alarm", dauer and 4_800 <= dauer <= 5_600, dauer)
+    stufen = []
+    for _ in range(6):  # die nächste Runde zählt ab dem wirklichen Klingeln, nicht ab dem Plan
+        zuletzt = [z for z in g.diag(12) if " ring occ=" in z][-1][:19]
+        stufen.append(g.klingelt(datetime.fromisoformat(zuletzt) + timedelta(minutes=10), vollbild=False))
+    g.pruefe("fünf kurze Runden, nach einer Stunde wieder voll", stufen == ["BANNER"] * 5 + ["CLEAR"], stufen)
+    g.oeffne()
+    g.tippe("+10 min")
+    neu = datetime.fromisoformat(g.bis(lambda: (t := g.termin(nr)) and t["currentAt"] != t["dueAt"] and t["currentAt"], 6) or um.isoformat())
+    g.pruefe("nach +10 min wieder voll", g.klingelt(neu, vollbild=False) == "CLEAR")
+
+
 # Mit der Uhr: nur auf den echten Geräten, in echter Zeit.
 
 def an_der_uhr(g: Geraet, titel: str, **felder) -> tuple[Geraet, int]:
@@ -987,6 +1020,30 @@ def k60(g: Geraet):
     g.pruefe("die Uhr zeigt den Wechsel zu Punkt 3", u.warte("Test Punkt 3", 12, teil=True))
 
 
+@ablauf("K69", "Uhr: vibriert je Stufe über die Watch-App, Erledigt am Handy beendet es", nur_emulator=False)
+def k69(g: Geraet):
+    if g.uhr is None:
+        raise Abbruch("braucht --uhr")
+    g.leer()
+    for stufe, soll in (("RELAXED", 1_500), ("CLEAR", 5_000), ("NORMAL", 10_000)):
+        vorher = g.uhr.alarm_vibrationen()
+        nr, um = g.neu(f"Test {stufe}", strictness=stufe)
+        g.klingelt(um, vollbild=False)
+        g.pruefe(f"{stufe}: das Signal ging an die Uhr", g.bis(lambda: any("/avl/signal" in z and "sent=true" in z for z in g.diag()), 10, 1))
+        time.sleep(soll / 1000 + 1)
+        dauer = g.bis(lambda: g.uhr.neue_vibration(vorher), 8, 1)
+        g.pruefe(f"{stufe}: die Uhr vibriert {soll / 1000} s", dauer and soll - 300 <= dauer <= soll + 800, dauer)
+        g.api("archive", {"id": nr})
+    vorher = g.uhr.alarm_vibrationen()
+    nr, um = g.neu("Test Ende", strictness="NORMAL")
+    g.klingelt(um, vollbild=False)
+    time.sleep(3)
+    g.api("archive", {"id": nr})
+    time.sleep(2)
+    dauer = g.uhr.neue_vibration(vorher)
+    g.pruefe("das Ende am Handy beendet die Vibration der Uhr", dauer and dauer < 9_000, dauer)
+
+
 # -- Aufruf -------------------------------------------------------------------------------------
 
 def emulator_starten():
@@ -1025,7 +1082,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description="Gerätetests mit der Test-App", epilog="Einzelheiten im Kopf des Skripts")
     p.add_argument("was", nargs="*", help="start, installieren, stop oder K-Nummern")
     p.add_argument("--serial", default=f"emulator-{PORT}")
-    p.add_argument("--uhr", help="Seriennummer der Uhr, für K45, K46 und K60")
+    p.add_argument("--uhr", help="Seriennummer der Uhr, für K45, K46, K60 und K69")
     p.add_argument("--alt", help="Test-App von V1.4a3 (Schema 16), für K61")
     p.add_argument("--list", action="store_true")
     p.add_argument("--gegenprobe", action="store_true", help="K4 mit pausierten Alarmen; muss rot werden")
@@ -1074,7 +1131,7 @@ def main() -> int:
         if nur and not g.emulator:
             ergebnis[nr] = "übersprungen (nur Emulator)"
             continue
-        if f in (k45, k46, k60) and g.uhr is None:
+        if f in (k45, k46, k60, k69) and g.uhr is None:
             ergebnis[nr] = "übersprungen (braucht --uhr)"
             continue
         if f is k61 and g.alt is None:

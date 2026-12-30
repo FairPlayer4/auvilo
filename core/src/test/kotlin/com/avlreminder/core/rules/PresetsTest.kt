@@ -11,6 +11,7 @@ import com.avlreminder.core.reminder
 import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -19,6 +20,7 @@ class PresetsTest {
     @Test
     fun `presets carry the agreed start values`() {
         assertEquals(Preset(ProofSpec.CONFIRM, null, null), Presets.of(Strictness.RELAXED))
+        assertEquals(Preset(ProofSpec.CONFIRM, null, null), Presets.of(Strictness.CLEAR))
         assertEquals(Preset(ProofSpec.CONFIRM, 3, null), Presets.of(Strictness.NORMAL))
         assertEquals(Preset(ProofSpec.PHOTO, 1, 1), Presets.of(Strictness.STRICT))
     }
@@ -71,7 +73,7 @@ class PresetsTest {
         assertEquals(Schedule.Once(LocalDateTime.of(2026, 10, 26, 14, 35)), m.schedule)
         assertEquals(ProofSpec.NONE, m.proof)
         assertEquals(Character.DOCUMENT, m.character)
-        assertEquals(3, m.postponeLimit)
+        assertNull(m.postponeLimit)
         assertTrue(Validation.problems(m).isEmpty())
     }
 
@@ -79,7 +81,7 @@ class PresetsTest {
     fun `a new reminder starts with the preset of its strictness`() {
         val r = Presets.newReminder("Lesen", Schedule.Daily(java.time.LocalTime.NOON), at(26, 14))
         assertEquals(Character.DOCUMENT, r.character)
-        assertEquals(Presets.apply(r, Strictness.NORMAL), r)
+        assertEquals(Presets.apply(r, Strictness.CLEAR), r)
         val strict = Presets.newReminder("Lesen", Schedule.Daily(java.time.LocalTime.NOON), at(26, 14), Strictness.STRICT)
         assertEquals(ProofSpec.PHOTO, strict.proof)
         assertEquals(1, strict.minimumLimitPerWeek)

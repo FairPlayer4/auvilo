@@ -48,6 +48,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,6 +101,19 @@ class FlowsTest {
         recorder = { onRecorded -> Button(onClick = { onRecorded("/audio/a.m4a", 12) }) { Text("Fake-Aufnahme") } },
         play = {},
     )
+
+    @Test
+    fun aNewReminderIsClearAndTheFormSaysWhatThatMeans() {
+        val actions = FakeActions()
+        compose.setContent { AvlTheme(dark = false) { AvlAppUi(emptyState, actions, now, zone) } }
+        compose.onNodeWithContentDescription("Neuer Reminder").performClick()
+        compose.onNodeWithTag("title").performTextInput("Blumen gießen")
+        listOf("locker", "deutlich", "normal", "streng").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("5 s kräftige Vibration", substring = true).assertExists()
+        compose.onNodeWithText("Speichern").performClick()
+        assertEquals(Strictness.CLEAR, actions.saved.single().strictness)
+        assertNull(actions.saved.single().postponeLimit)
+    }
 
     @Test
     fun createStrictReminder() {

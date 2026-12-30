@@ -57,7 +57,7 @@ object Intro {
         "ein bis zwei Minuten klingelt. Sperr das Handy ruhig und tippe dann auf Erledigt. Der Probealarm bleibt " +
         "danach im Verlauf; unter Reminder kannst du ihn löschen."
     const val FIRST = "Neue Reminder legst du mit dem Plus auf Heute an. Wichtig sind der Titel, die Uhrzeit und " +
-        "wie streng: Locker erinnert, Normal lässt dich nur begrenzt verschieben, Streng will einen Nachweis, " +
+        "wie streng: Locker erinnert, Deutlich vibriert kräftig, Normal klingelt wie ein Wecker, Streng will einen Nachweis, " +
         "z. B. ein Foto. Fang locker an und zieh später an."
     const val FEEDBACK = "Ideen und Fehler: Die Glühbirne oben rechts öffnet auf jeder Seite ein Notizfeld. Unter " +
         "Einstellungen → Verbesserungen sammelt die App deine Notizen; mit Teilen schickst du sie weiter. Oder schreib " +

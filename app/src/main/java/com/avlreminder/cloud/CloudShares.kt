@@ -2,7 +2,6 @@ package com.avlreminder.cloud
 
 import com.avlreminder.core.model.Character
 import com.avlreminder.core.model.ChecklistItem
-import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.ports.ReminderRepository
 import com.avlreminder.core.rules.Presets
 import com.avlreminder.core.rules.Shared
@@ -439,7 +438,7 @@ class CloudShares(
             val title = remote.title
             val takt = remote.schedule
             if (title == null || takt == null) return@online "Die Einladung lässt sich nicht lesen. Vielleicht hilft eine neuere App-Version."
-            val reminder = Presets.newReminder(title, takt, clock(), Strictness.NORMAL).copy(
+            val reminder = Presets.newReminder(title, takt, clock()).copy(
                 character = Character.DOCUMENT,
                 why = remote.why?.ifEmpty { null },
                 checklist = remote.items.map { ChecklistItem(title = it.title, sharedId = it.id) },

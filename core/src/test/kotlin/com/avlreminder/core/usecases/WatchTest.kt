@@ -11,10 +11,12 @@ import com.avlreminder.core.model.ProofSpec
 import com.avlreminder.core.model.Reminder
 import com.avlreminder.core.model.Schedule
 import com.avlreminder.core.model.SessionSpec
+import com.avlreminder.core.model.Strictness
 import com.avlreminder.core.reminder
 import com.avlreminder.core.rules.Action
 import com.avlreminder.core.rules.AlertSettings
 import com.avlreminder.core.rules.SessionAnswer
+import com.avlreminder.core.rules.Signals
 import com.avlreminder.core.rules.TransitionResult
 import java.time.LocalTime
 import kotlinx.coroutines.test.runTest
@@ -193,5 +195,29 @@ class WatchTest {
         clock.now = at(26, 18, 50)
         assertInstanceOf(TransitionResult.Ok::class.java, engine.act(o, WatchAction.DONE.toAction()!!))
         assertTrue(state().sessions.isEmpty())
+    }
+
+    @Test
+    fun `die Uhr vibriert je Stufe anders, still gar nicht`() = runTest {
+        suspend fun signal(title: String, hour: Int, edit: (Reminder) -> Reminder): Pair<Long, WatchSignal?> {
+            val o = open(save(title, hour, edit)).id
+            clock.now = at(26, hour)
+            return o to Watch.signal(engine.onAlarm(o)!!)
+        }
+        val (relaxed, short) = signal("Locker", 9) { it.copy(strictness = Strictness.RELAXED) }
+        assertEquals(WatchSignal(relaxed, Signals.TWICE, evenInDnd = false), short)
+        val clear = signal("Deutlich", 10) { it.copy(strictness = Strictness.CLEAR, ignoreDnd = true) }.second!!
+        assertEquals(5_000, clear.pattern.sum())
+        assertTrue(clear.evenInDnd)
+        assertEquals(10_000, signal("Normal", 11) { it.copy(strictness = Strictness.NORMAL) }.second!!.pattern.sum())
+        device.dnd = true
+        assertNull(signal("Still", 12) { it }.second)
+    }
+
+    @Test
+    fun `eine Nachfrage vibriert ueber ihre eigene Benachrichtigung, nicht noch einmal`() = runTest {
+        val o = started(training())
+        clock.now = at(26, 18, 12)
+        assertNull(Watch.signal(engine.onAlarm(o)!!))
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import com.avlreminder.core.usecases.Watch
 import com.avlreminder.core.usecases.WatchCheck
 import com.avlreminder.core.usecases.WatchCodec
+import com.avlreminder.core.usecases.WatchSignal
 import com.avlreminder.core.usecases.WatchState
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.Node
@@ -57,7 +58,7 @@ class PlayWatchLink(private val context: Context) : WatchLink {
 
 /**
  * Keeps the watch app up to date (design.md 17): after every command the state, when a check
- * rings the check and its end. Sends only what changed, and only to watches nearby.
+ * or a reminder rings that and its end. Sends only what changed, and only to watches nearby.
  */
 class WatchSync(
     private val link: WatchLink,
@@ -76,8 +77,8 @@ class WatchSync(
     /** The state last sent to all watches nearby; null after a failure or without any. */
     private var sent: ByteArray? = null
 
-    /** Checks the watch was told about, so only their end is sent. */
-    private val checks = mutableSetOf<Long>()
+    /** Checks and signals the watch was told about, so only their end is sent. */
+    private val told = mutableSetOf<Long>()
 
     /** Sends the state if it changed; [force] (the watch asked or came near) also unchanged, to [to] only if given. */
     suspend fun push(force: Boolean = false, to: String? = null) = mutex.withLock {
@@ -93,16 +94,25 @@ class WatchSync(
     }
 
     /** A check of a running session rings: the watch vibrates and shows the answers. */
-    suspend fun check(check: WatchCheck) = mutex.withLock {
+    suspend fun check(check: WatchCheck) = tell(check.occurrenceId, Watch.PATH_CHECK, WatchCodec.encode(check))
+
+    /**
+     * A reminder rings: the watch app vibrates (7.39 UV1). The mirrored copy with its buttons comes
+     * as well; without the watch app nearby it is all there is.
+     */
+    suspend fun signal(signal: WatchSignal) = tell(signal.occurrenceId, Watch.PATH_SIGNAL, WatchCodec.encode(signal))
+
+    private suspend fun tell(occurrenceId: Long, path: String, data: ByteArray) = mutex.withLock {
         val watches = watches()
         if (watches.isEmpty()) return@withLock
-        synchronized(checks) { checks += check.occurrenceId }
-        watches.forEach { link.send(it, Watch.PATH_CHECK, WatchCodec.encode(check)) }
+        synchronized(told) { told += occurrenceId }
+        val ok = watches.map { link.send(it, path, data) }.all { it }
+        log("watch $path occ=$occurrenceId sent=$ok")
     }
 
-    /** [occurrenceId] rings no more: the watch takes its check away. */
+    /** [occurrenceId] rings no more: the watch takes its check away and stops vibrating. */
     suspend fun ended(occurrenceId: Long) = mutex.withLock {
-        if (!synchronized(checks) { checks.remove(occurrenceId) }) return@withLock
+        if (!synchronized(told) { told.remove(occurrenceId) }) return@withLock
         watches().forEach { link.send(it, Watch.PATH_CHECK_END, WatchCodec.encodeId(occurrenceId)) }
     }
 

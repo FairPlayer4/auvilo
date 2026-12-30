@@ -165,6 +165,7 @@ class EverydayRulesTest {
         assertNull(Snoozing.hint(relaxed, recent, null, at(29, 8), ZONE))
         val strict = relaxed.copy(strictness = Strictness.STRICT)
         assertEquals(Strictness.NORMAL, Snoozing.hint(strict, recent, null, at(29, 8), ZONE)!!.relax)
+        assertEquals(Strictness.RELAXED, Snoozing.hint(relaxed.copy(strictness = Strictness.CLEAR), recent, null, at(29, 8), ZONE)!!.relax)
         // Quiet until later, or only older occurrences: no hint.
         assertNull(Snoozing.hint(strict, recent, at(30, 8), at(29, 8), ZONE))
         assertNull(Snoozing.hint(strict, recent, at(27, 0), at(29, 8), ZONE))

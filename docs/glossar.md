@@ -11,7 +11,8 @@
 | **Termin** (`Occurrence`, auch *Fälligkeit*) | Ein einzelnes Mal, z. B. Training am Montag 18:30. Pro Reminder ist höchstens einer offen |
 | **Takt** (`Schedule`) | Wann der nächste Termin kommt: einmalig, täglich, Wochentage, nach Erledigung, bei Ankunft, Frist, Tagesziel |
 | **Charakter** | *Überwindung* (kostet Kraft, mit Startklar-Fragen) oder *Dokumentation* |
-| **Strenge** | *locker*, *normal*, *streng*: wie deutlich sich der Reminder meldet |
+| **Strenge** (auch *Stufe*) | *locker*, *deutlich*, *normal*, *streng*: wie auffällig sich der Reminder meldet. Standard ist *deutlich* |
+| **Volles Signal** (`AlarmLevel.CLEAR`) | Die kräftige Vibration von *deutlich*: zur Uhrzeit, ohne Reaktion stündlich wieder |
 | **Runde** | Einmal klingeln; ohne Reaktion kommt die nächste Runde |
 | **Laut ab** | Uhrzeit, ab der ein strenger Reminder mit Alarmton klingelt |
 | **Tagesgrenze** | Uhrzeit, ab der ein offener Termin als verpasst gilt |

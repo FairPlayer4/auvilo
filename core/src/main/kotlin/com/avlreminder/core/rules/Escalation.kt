@@ -85,6 +85,8 @@ enum class AlarmLevel {
     SILENT,
     /** Heads-up notification with vibration. */
     BANNER,
+    /** Heads-up notification with the pattern of a full-screen alarm for [Escalation.CLEAR_SIGNAL]. */
+    CLEAR,
     /** Full screen with looping vibration. */
     FULLSCREEN,
     /** Full screen, vibration and alarm tone. */
@@ -98,9 +100,14 @@ object Escalation {
     val REPEAT: Duration = Duration.ofMinutes(10)
     /** After leaving the proof the escalation goes on this much later. */
     val PROOF_GRACE: Duration = Duration.ofMinutes(1)
+    /** How long the signal of [Strictness.CLEAR] vibrates (7.39 DS2; Kevin tries out what fits). */
+    val CLEAR_SIGNAL: Duration = Duration.ofSeconds(5)
+    /** Without reaction the clear signal comes again this much later; the rounds in between are [AlarmLevel.BANNER]. */
+    val CLEAR_REPEAT: Duration = Duration.ofHours(1)
 
     /**
      * [doNotDisturb]: the phone is on "do not disturb"; [ignoreDnd]: the reminder rings anyway.
+     * [clearDue]: for [Strictness.CLEAR], whether this round is one with the clear signal.
      */
     fun level(
         strictness: Strictness,
@@ -108,14 +115,25 @@ object Escalation {
         settings: AlertSettings,
         doNotDisturb: Boolean = false,
         ignoreDnd: Boolean = false,
+        clearDue: Boolean = true,
     ): AlarmLevel {
         if (doNotDisturb && !ignoreDnd) return AlarmLevel.SILENT
         return when (strictness) {
             Strictness.RELAXED -> AlarmLevel.BANNER
+            Strictness.CLEAR -> if (clearDue) AlarmLevel.CLEAR else AlarmLevel.BANNER
             Strictness.NORMAL -> AlarmLevel.FULLSCREEN
             Strictness.STRICT -> if (settings.isLoud(time)) AlarmLevel.FULLSCREEN_LOUD else AlarmLevel.FULLSCREEN
         }
     }
+
+    /**
+     * Whether the clear signal is due at [now] (7.39 DS2): not given yet for the time agreed on
+     * ([currentAt], so anew after snoozing), or [CLEAR_REPEAT] after the [last] one. Only audible
+     * ones count: one kept silent by "do not disturb" is made up for in the next audible round.
+     * [tolerance]: how much too early an alarm may come.
+     */
+    fun clearDue(last: Instant?, currentAt: Instant, now: Instant, tolerance: Duration): Boolean =
+        last == null || last <= currentAt.minus(tolerance) || now >= last.plus(CLEAR_REPEAT).minus(tolerance)
 
     /** When to ring again for an open, already fired occurrence. */
     fun nextRound(now: Instant): Instant = now.plus(REPEAT)

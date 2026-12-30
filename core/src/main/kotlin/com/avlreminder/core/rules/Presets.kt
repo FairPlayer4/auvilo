@@ -22,9 +22,9 @@ import java.time.temporal.TemporalAdjusters
 data class Preset(val proof: ProofSpec, val postponeLimit: Int?, val minimumLimitPerWeek: Int?)
 
 object Presets {
-    /** What a new reminder starts with: "festhalten", normal (form, interface for Claude, widget). */
+    /** What a new reminder starts with: "festhalten", deutlich (7.39 DS4; form, interface for Claude, widget, voice). */
     val DEFAULT_CHARACTER = Character.DOCUMENT
-    val DEFAULT_STRICTNESS = Strictness.NORMAL
+    val DEFAULT_STRICTNESS = Strictness.CLEAR
 
     /**
      * A new reminder with the start values everyone uses (Review-Lauf 5, E21): the form, the
@@ -44,14 +44,14 @@ object Presets {
         LocalDateTime.ofInstant(now, zone).truncatedTo(ChronoUnit.MINUTES).plusMinutes(PROBE_MINUTES)
 
     /**
-     * The test alarm of the intro (Anf. 7.28 PS15): normal, "Dokumentieren" whatever the default is
+     * The test alarm of the intro (Anf. 7.28 PS15): normal, so it shows the full screen, "Dokumentieren" whatever the default is
      * (no "Startklar" questions), once at [probeAt].
      */
     fun probe(title: String, now: Instant, zone: ZoneId): Reminder =
-        newReminder(title, Schedule.Once(probeAt(now, zone)), now).copy(character = Character.DOCUMENT)
+        newReminder(title, Schedule.Once(probeAt(now, zone)), now, Strictness.NORMAL).copy(character = Character.DOCUMENT)
 
     fun of(strictness: Strictness): Preset = when (strictness) {
-        Strictness.RELAXED -> Preset(ProofSpec.CONFIRM, postponeLimit = null, minimumLimitPerWeek = null)
+        Strictness.RELAXED, Strictness.CLEAR -> Preset(ProofSpec.CONFIRM, postponeLimit = null, minimumLimitPerWeek = null)
         Strictness.NORMAL -> Preset(ProofSpec.CONFIRM, postponeLimit = 3, minimumLimitPerWeek = null)
         Strictness.STRICT -> Preset(ProofSpec.PHOTO, postponeLimit = 1, minimumLimitPerWeek = 1)
     }
@@ -163,10 +163,10 @@ object Weeks {
 
 /** One-tap reminders from the widget. */
 object QuickReminders {
-    /** Normal, but without even a confirmation. */
+    /** With the default strictness, but without even a confirmation. */
     fun meeting(minutes: Long, now: Instant, zone: ZoneId): Reminder = inMinutes("Meeting", minutes, now, zone)
 
-    /** One-off reminder [minutes] from [now], normal, no proof (meeting buttons, voice, Anf. 7.35). */
+    /** One-off reminder [minutes] from [now], default strictness, no proof (meeting buttons, voice, Anf. 7.35). */
     fun inMinutes(title: String, minutes: Long, now: Instant, zone: ZoneId): Reminder = Presets.newReminder(
         title = title,
         schedule = Schedule.Once(now.plusSeconds(minutes * 60).atZone(zone).toLocalDateTime().withNano(0)),

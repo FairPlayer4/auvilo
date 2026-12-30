@@ -141,14 +141,14 @@ object Notifications {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             // Sound and vibration come from AlarmService, so the channel itself stays quiet.
-            NotificationChannel(CHANNEL_ALARM, "Alarm (streng)", NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(CHANNEL_ALARM, "Alarm (normal, streng)", NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null)
                 enableVibration(false)
                 setBypassDnd(true)
             },
         )
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_BANNER, "Erinnerung (normal)", NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(CHANNEL_BANNER, "Erinnerung (locker, deutlich)", NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null)
                 enableVibration(true)
             },

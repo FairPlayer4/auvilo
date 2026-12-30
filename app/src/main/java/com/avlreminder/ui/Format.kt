@@ -87,6 +87,7 @@ object Format {
 
     fun strictness(s: Strictness) = when (s) {
         Strictness.RELAXED -> "locker"
+        Strictness.CLEAR -> "deutlich"
         Strictness.NORMAL -> "normal"
         Strictness.STRICT -> "streng"
     }

@@ -266,7 +266,7 @@ class CloudSharesTest {
         assertEquals(bathroom.schedule, r.schedule)
         assertEquals(listOf("Spiegel", "Boden"), r.checklist.map { it.title })
         assertEquals(kevin.reminder().checklist.map { it.sharedId }, r.checklist.map { it.sharedId })
-        assertEquals(Strictness.NORMAL, r.strictness)
+        assertEquals(Strictness.CLEAR, r.strictness)
         assertEquals(listOf(null, null), listOf(r.goal, r.minimum))
         assertFalse(r.proof.needsEvidence)
         assertTrue(anna.shown.isEmpty())

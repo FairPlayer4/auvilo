@@ -336,6 +336,7 @@ PLANNED/DUE/ESCALATING ─Ich starte jetzt─► RUNNING ─Fertig────�
 | Strenge | normal | „Nicht stören“ aktiv | … und `ignoreDnd` |
 |---|---|---|---|
 | `RELAXED` | Banner + Vibration | still | Banner + Vibration |
+| `CLEAR` (*deutlich*, Anf. 7.39) | volles Signal: Banner + `CLEAR_SIGNAL` (z. B. 5 s) Vibration wie `NORMAL`; dazwischen Banner + Vibration | still | wie normal |
 | `NORMAL` | Vollbild + Vibration (Wecker ohne Ton) | still | Vollbild + Vibration |
 | `STRICT` | Vollbild + Vibration, ab `loudFrom` mit Alarmton | still | wie normal |
 
@@ -343,6 +344,13 @@ PLANNED/DUE/ESCALATING ─Ich starte jetzt─► RUNNING ─Fertig────�
   (`REPEAT`) nach dem letzten Klingeln (`DUE`, `ESCALATED`), abgehakten Punkt oder
   *Zurücknehmen*, bis zur Reaktion; ein `sync` verschiebt sie nicht, eine verpasste Runde
   (Handy aus) klingelt sofort. Während „Nicht stören“ laufen die Runden still weiter.
+- **Volles Signal von *deutlich*** (`Escalation.clearDue`): zur vereinbarten Zeit (`currentAt`), danach
+  `CLEAR_REPEAT` (z. B. 1 h) nach dem letzten. Nur hörbar gegebene zählen, sie stehen als Ereignis
+  `CLEAR_SIGNAL` am Termin: Ein von „Nicht stören“ verschlucktes kommt in der nächsten hörbaren Runde.
+  Nachfragen einer Sitzung sind jedes Mal eine neue Frage und bekommen es immer. Am Handy vibriert
+  `ClearSignal` direkt als Alarm (`USAGE_ALARM`), also auch bei lautlosem Handy und ohne neuen Kanal, wenn
+  sich die Dauer ändert. Läuft gerade ein Vollbild-Alarm, bleibt dessen Schleife, und Erledigen des
+  anderen stoppt sie nicht.
 - **Mehrere gleichzeitig:** Der zweite Alarm überschreibt den ersten im `AlarmService`;
   die Runden des ersten laufen weiter. *Ein Vollbild zur Zeit, +1 wartet* (Anf. 7.3) ist
   noch offen ([stand.md](stand.md)).
@@ -374,11 +382,11 @@ PLANNED/DUE/ESCALATING ─Ich starte jetzt─► RUNNING ─Fertig────�
   `AlarmView.postponeAgainAt` den Beginn des nächsten Zeitraums („wieder ab Mo 02.11.“).
   Verschieben ist nicht zurücknehmbar, deshalb reichen die Ereignisse als Zählung.
 - **Minimum:** ausgegraut, wenn das Wochenlimit erreicht ist (mehrere Uhrzeiten: Tage mit Minimum).
-- **Startwerte der Strenge** (`Presets`, pro Reminder änderbar): locker – Quittieren,
-  Verschieben unbegrenzt; normal – Quittieren, 3× Verschieben; streng – Foto, 1×
+- **Startwerte der Strenge** (`Presets`, pro Reminder änderbar): locker und deutlich –
+  Quittieren, Verschieben unbegrenzt; normal – Quittieren, 3× Verschieben; streng – Foto, 1×
   Verschieben, Minimum 1×/Woche. Streng verlangt immer einen Nachweis.
 - **Stufe hoch:** *knappes* Wochenziel (10.1) und letzter Tag einer Frist (7.) machen
-  den Alarm eine Stufe strenger.
+  den Alarm eine Stufe strenger (*locker* → *deutlich* → *normal* → *streng*).
 
 ## 5. Nachweis
 
@@ -794,7 +802,7 @@ https://claude.ai/artifact/PXA9YgWi8XoHupYnN7Z3cS
   Zusammenfassung bietet *Anlegen*, *Bearbeiten*, *Nochmal*, *Abbrechen*. *Bearbeiten* öffnet
   `MainActivity` mit Titel und Zeit (`Routes.spoken`, volle Minute aufgerundet:
   `VoiceReminders.formTime`), das Formular zählt sie als ungespeichert. Angelegt wird wie *Meeting*:
-  einmalig, *normal*, ohne Nachweis. Aufnahme und Text werden nicht gespeichert, ins
+  einmalig, *deutlich* (Standard), ohne Nachweis. Aufnahme und Text werden nicht gespeichert, ins
   Diagnose-Log gehen nur Fehlercodes. Noch nicht: Zeitknöpfe *+5/+20/+60* (SR1),
   Bestätigung als Benachrichtigung (SR5), Cloud-KI (SR7).
 
@@ -848,7 +856,7 @@ umgesetzt / verworfen. Liste in den Einstellungen, *Teilen* als Markdown.
 
 | Thema | Lösung |
 |---|---|
-| Alarm | `setAlarmClock()` für normal/streng, `setExactAndAllowWhileIdle()` für locker; Übersicht und Vorab-Reminder mit `setWindow()`; Prüf-Alarme der Orte exakt bzw. `setWindow()` (6.) |
+| Alarm | `setAlarmClock()` für deutlich/normal/streng, `setExactAndAllowWhileIdle()` für locker; Übersicht und Vorab-Reminder mit `setWindow()`; Prüf-Alarme der Orte exakt bzw. `setWindow()` (6.) |
 | Exakte Alarme | `SCHEDULE_EXACT_ALARM` (Anf. 7.28 PS10), vom Nutzer in *Wecker und Erinnerungen* erteilt und entziehbar. Alles Exakte läuft über `ExactAlarms.set`: ohne Erlaubnis `setAndAllowWhileIdle()` (kommt auch in Doze, bis zu einer Stunde zu spät), Eintrag im Diagnose-Log und eine Benachrichtigung „Erlaubnis fehlt“. Erteilen schickt `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` an den `SystemReceiver` (Neuaufbau, Benachrichtigung weg); Entziehen beendet die App, und der nächste Start plant ungenau |
 | Dauer-Alarm, Sitzung | Foreground-Services Typ `systemExempted` (`AlarmService`, `SessionService`); der Typ braucht exakte Alarme, ohne Erlaubnis starten sie nicht, sondern zeigen eine Benachrichtigung |
 | Vollbild | Full-Screen-Intent + Activity mit `showWhenLocked`/`turnScreenOn`. **Bekannte Grenze** (Kevin, 2026-11-19): Ohne *Wecker und Erinnerungen* gibt es kein Vollbild; der Dauer-Alarm startet nicht, strenge Alarme kommen nur als Banner. Die Erlaubnis ist Kernfunktion (PS10), die App muss ohne sie nicht gut funktionieren |
@@ -1120,6 +1128,11 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
   auf dem stillen Kanal. Am Handy klingelt sie wie bisher nach ihrer Strenge; eine Antwort
   auf der Uhr beendet sie über die Engine (`RingPort.end`), die Uhr nimmt sie dann weg.
   *Noch dran* fehlt beim letzten Reminder (D5).
+- **Signal für klingelnde Reminder** (V1.4a7, Anf. 7.39 UV1–UV4): `WearSignal` vibriert, sonst nichts; Titel
+  und Knöpfe sind auf der gespiegelten Kopie. `Watch.signal` wählt das Muster (`Signals`): `BANNER` zweimal
+  lang, `CLEAR` so lang wie am Handy, Vollbild `Watch.FULLSCREEN_SIGNAL` (z. B. 10 s). Es zählt als
+  Alarm (`USAGE_ALARM`), damit die kurze Vibration der Kopie es nicht ersetzt **[P]**; deshalb fragt die Uhr
+  „Nicht stören“ und Kinomodus (`theater_mode_on`) selbst ab, außer bei `ignoreDnd`.
 - ***Ich starte jetzt*** (G7, ohne Checklisten-Punkte): `Watch.state` nimmt bis zu
   `Watch.STARTABLE` (z. B. 3) Reminder mit Sitzung, die `canStart` haben und noch nicht
   laufen: klingelnde zuerst, dann später heute (Vorab-Start, 7.20 V2).
@@ -1144,10 +1157,10 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
 **Aufbau** (G9: Die Uhr ist Fernbedienung und Anzeige, das Handy das Gehirn):
 
 ```
-:core   Watch.state (was die Uhr zeigt), Watch.check (Nachfrage), WatchAction → Action,
+:core   Watch.state (was die Uhr zeigt), Watch.check (Nachfrage), Watch.signal (Vibration), WatchAction → Action,
         WatchCodec (Nachrichten als Bytes), WatchScreen (Texte, wann Knöpfe frei sind)
 :app    watch/WatchSync (Zustand und Nachfragen an die Uhr), WatchCommandService (Befehle)
-:wear   WatchActivity/WatchRoute, SessionTileService, PhoneListenerService, WearNotifications
+:wear   WatchActivity/WatchRoute, SessionTileService, PhoneListenerService, WearNotifications, WearSignal
 ```
 
 - **Kein eigenes Modul für die Verbindung:** Pfade, Fähigkeiten und `WatchCodec` stehen im
@@ -1183,12 +1196,14 @@ Hand zu nehmen (G10); nur ein Nachweis mit Foto, Text oder Audio bleibt am Handy
   bis die Antwort da ist; nach `Watch.ANSWER_TIMEOUT_MS` (z. B. 10 s) zeigt sie
   `WatchScreen.NO_ANSWER` und gibt sie frei. Ins Diagnose-Log geht
   `watch action occ=… DONE → Ok`, wie bei den Knöpfen der Benachrichtigung.
-- **Nachfrage** (`/avl/check`, `/avl/check-end`): `RingPort.ring` schickt `Watch.check`,
-  `RingPort.end` das Ende, aber nur für Nachfragen, die die Uhr bekommen hat.
+- **Nachfrage und Signal** (`/avl/check`, `/avl/signal`, `/avl/check-end`): `RingPort.ring` schickt `Watch.check`
+  oder `Watch.signal`, `RingPort.end` das Ende, aber nur für das, was die Uhr bekommen hat. Der neue Weg
+  kam ohne neue `WatchCodec.VERSION`: Eine ältere Watch-App ignoriert ihn und zeigt weiter nur die Kopie.
+  Ins Diagnose-Log geht `watch /avl/signal occ=… sent=true`.
 - **Kein Doppel auf der Uhr:** War die Watch-App beim letzten Blick in der Nähe
   (`WatchSync.nearby`, bei jedem Senden und bei `onCapabilityChanged` neu), ist die
   Benachrichtigung einer Nachfrage `setLocalOnly` und ihre spiegelbare Kopie fällt weg;
-  sonst bleibt alles wie bisher. Alarme ohne Sitzung kommen weiter über die Spiegelung.
+  sonst bleibt alles wie bisher. Alarme ohne Sitzung kommen weiter über die Spiegelung, die Watch-App vibriert nur dazu.
   **[P]** ob der Wechsel bei einem Verbindungsverlust schnell genug greift.
 - **Akku** (der Akku der Watch 4 lässt nach): kein eigener Dienst und kein Wecker auf der
   Uhr; sie arbeitet nur, wenn eine Nachricht kommt. Die Ansicht zählt die Sekunden nur,
@@ -1210,7 +1225,8 @@ Nachfrage und ihr Ende, Spiegelung mit und ohne Watch-App. `:wear` (Robolectric)
 `PhoneListenerTest` durch den echten Dienst, `WatchRouteTest` (Knöpfe, Doppeltipp,
 ohne Verbindung, keine Antwort, abgelehnt, *Rückgängig*, *Ich starte jetzt*),
 `TileAndActivityTest` (Kachel je Fall; Start von der Kachel und Erlaubnis durch die echte
-Activity, mit Neuaufbau; Suche nach dem Handy). Mutanten M17–M25, M119 und M120 in `tools/mutate.py`.
+Activity, mit Neuaufbau; Suche nach dem Handy). Signal: `ClearSignalEngineTest`, `ClearSignalTest`, `WatchGlueTest`, `PhoneListenerTest`.
+Mutanten M17–M25, M119, M120 und M157–M166 in `tools/mutate.py`.
 
 **Uhr als Gerät:** Installieren per adb über WLAN (auf der Uhr *Entwickleroptionen →
 ADB-Debugging* und *Debugging über WLAN*, *Neues Gerät koppeln*; am Rechner `adb pair` und
