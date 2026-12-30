@@ -1,9 +1,16 @@
 # Stand und nächste Schritte
 
-Stand: 2026-12-29. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
+Stand: 2026-12-30. Bei jedem größeren Schritt aktualisieren. Erledigtes steht in git, in
 anforderungen.md Kap. 10.1 und in den Review-Berichten (`.review/runs/`), nicht hier.
 
 ## Auf dem Gerät (S24)
+- **V1.4a7, Stand `74771c7`** (`versionCode` 43), gebaut am 2026-12-30, **noch nicht installiert**, für
+  Handy **und Uhr**: Stufe *deutlich* als Standard und Signal der Uhr über die Watch-App (anforderungen.md
+  7.39, design.md 4 und 17). Keine Migration (Schema 17); zurück auf eine ältere Version geht nicht mehr,
+  sobald ein Reminder *deutlich* ist, die ältere kann den Namen nicht lesen. **Vor der Installation:**
+  Diagnose-Log lesen (pünktliche Alarme seit V1.4a6, `watch nearby`). Geprüft: Mutations-Suite 159/159
+  (Gegenprobe 900 Tests), alle 25 Abläufe im Emulator grün, vier davon erst in der Wiederholung (Emulator und
+  Skript, nicht die App); die Uhr nur in Tests, noch nicht auf dem Gerät. **Danach am Gerät:** K68 und K69.
 - **V1.4a6, Stand `6d38894`** (`versionCode` 42), nur auf dem Handy installiert am 2026-12-29 über
   V1.4a5 (USB): UX-Etappe Teil 2, *Heute* (anforderungen.md 7.38 UX7–UX9, design.md 8 und 11.1).
   Keine Migration (Schema 17). Alle 20 Alarme vorher und nachher gleich, Berechtigungen und
@@ -148,16 +155,18 @@ dem Leeren, Bluetooth aus und an ohne Neustart der App.
    Kevins Punkte, seine Nutzung in Anzahlen und ein Durchgang durch die Oberfläche im Emulator.
    Teil 1 ist installiert (V1.4a5, oben), mit *Verwerfen* und den neuen Wörtern zu „Pause“. Von Kevin zu
    bestätigen: die Vorschläge in 7.38 zu Teil 3 und 4. Teil 2 ist installiert (V1.4a6, oben). Die Abläufe
-   (V1.4b) sind nur noch Kandidat.
+   (V1.4b) sind nur noch Kandidat. **Seit 2026-12-30 davor:** deutlicher erinnern (anforderungen.md 7.39).
+   Stufe *deutlich* und Signal der Uhr sind gebaut (V1.4a7, oben), als Nächstes kommt „Ich bin wach“
+   (AZ1–AZ6). Kevin probiert aus, ob 5 s passen (`Escalation.CLEAR_SIGNAL`; nur das Handy).
 1. **Gerätetests, die noch offen sind** (Tests: [geraetetest.md](geraetetest.md)). Mit der
    Test-App bestanden und deshalb nicht mehr hier (2026-12-25): K23, K27, K29, K30, K34, K37, K41,
    K45, K46, K57, K59, K60. Was die Abläufe dabei auslassen, steht in geraetetest.md F.
    - **S24 im Alltag:** Ankunft K15, K24–K26 (vorher *Zuhause* in *Orte* mit WLAN neu festlegen; im
      `diag.log` keine Ankunft direkt nach „app start“, erste Prüfung pünktlich, `late=`),
-     echte Kamera K42, Sprache K43, Tagesziel K62 und K63.
+     echte Kamera K42, Sprache K43, Tagesziel K62 und K63, *deutlich* K68.
    - **S24, kurz von Hand:** K31–K33, K35, K36, K38 (nur das Antippen), K39 (nur, falls die
      Erlaubnis einmal fehlt), K40.
-   - **Uhr:** K28 (zeigt sie den Chronometer?), K44, K47, K48, K58 (Knöpfe auf der Uhr).
+   - **Uhr:** K28 (zeigt sie den Chronometer?), K44, K47, K48, K58 (Knöpfe auf der Uhr), K69 (Signal je Stufe).
    - **Emulator:** mit Testkonto C15–C20; ohne Vollbild-Erlaubnis ein Alarm
      (playstore-erklaerungen.md P2).
    - **Aus den Reviews:** Ein verpasster Termin und ein Notaus-Skip nehmen die Benachrichtigung

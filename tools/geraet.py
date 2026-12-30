@@ -325,11 +325,15 @@ class Geraet:
     def entsperren(self):
         self.nur_emulator("Entsperren")
         self.sh("input keyevent 224; wm dismiss-keyguard")
-        if self.gesperrt():
+        for _ in range(4):  # gleich nach einem Neustart kommt das PIN-Feld spät, dann geht die Eingabe verloren
+            if not self.gesperrt():
+                return
             time.sleep(1.5)
             self.sh(f"input text {PIN}; input keyevent 66")
-        if not self.bis(lambda: not self.gesperrt(), 8):
-            raise Abbruch("Entsperren hat nicht geklappt")
+            if self.bis(lambda: not self.gesperrt(), 8):
+                return
+            self.sh("input keyevent 224; wm dismiss-keyguard")
+        raise Abbruch("Entsperren hat nicht geklappt")
 
     def gesperrt(self) -> bool:
         return "isKeyguardShowing=true" in self.sh("dumpsys window | grep isKeyguardShowing")

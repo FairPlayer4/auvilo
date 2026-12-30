@@ -147,5 +147,15 @@
  "M153": "core:com.avlreminder.core.usecases.TodayCardEngineTest#a due card offers what its notification does()",
  "M154": "app:com.avlreminder.ui.TodayCardsGlueTest#aPointIsTickedOffAndTakenBack",
  "M155": "app:com.avlreminder.ui.TodayCardsGlueTest#theProofIsOpenRightAwayAndNotAgainAfterLeavingIt",
- "M156": "app:com.avlreminder.ui.TodayCardsUiTest#drei offene Punkte stehen auf der Karte, der Rest klappt auf"
+ "M156": "app:com.avlreminder.ui.TodayCardsUiTest#drei offene Punkte stehen auf der Karte, der Rest klappt auf",
+ "M157": "core:com.avlreminder.core.usecases.ClearSignalEngineTest#clear at the time, short every ten minutes, clear again every hour()",
+ "M158": "core:com.avlreminder.core.usecases.ClearSignalEngineTest#snoozed it is clear at the new time and the hour starts anew()",
+ "M159": "core:com.avlreminder.core.usecases.ClearSignalEngineTest#clear at the time, short every ten minutes, clear again every hour()",
+ "M160": "core:com.avlreminder.core.usecases.ClearSignalEngineTest#the checks of a session are clear each time and leave no signal behind()",
+ "M161": "app:com.avlreminder.alarm.ClearSignalTest#ein klingelnder Vollbild-Alarm vibriert weiter[34]",
+ "M162": "app:com.avlreminder.alarm.ClearSignalTest#ein klingelnder Vollbild-Alarm vibriert weiter[34]",
+ "M163": "app:com.avlreminder.alarm.ClearSignalTest#wer reagiert, beendet das Signal, ein anderer Reminder nicht[34]",
+ "M164": "app:com.avlreminder.watch.WatchGlueTest#klingelt ein Reminder, vibriert die Uhr und die Kopie bleibt[34]",
+ "M165": "wear:com.avlreminder.wear.PhoneListenerTest#Nicht stoeren und Kinomodus der Uhr halten sie still, ausser der Reminder darf[34]",
+ "M166": "wear:com.avlreminder.wear.PhoneListenerTest#ein klingelnder Reminder vibriert mit dem Muster vom Handy, bis er beendet ist[34]"
 }
